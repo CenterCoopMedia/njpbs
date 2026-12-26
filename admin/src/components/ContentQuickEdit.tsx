@@ -20,6 +20,7 @@ import {
 import { LoadSavedVersion } from "./LoadSavedVersion";
 import { AsyncActionButton, Button, InlineMessage, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { failureMessage, requestUnanswered, unansweredChange } from "../lib/upload-failure";
 
 export type ContentQuickEditTarget =
   { kind: "page"; pageId: PublicPageId } | { kind: ActiveRecordKind; recordId: string };
@@ -376,11 +377,12 @@ export function ContentQuickEdit({
       });
     } catch (error) {
       const conflict = typeof error === "object" && error !== null && (error as { status?: unknown }).status === 409;
+      const unanswered = requestUnanswered(error) ? unansweredChange(action.label) : null;
       setMessage({
         tone: "error",
-        title: "Status was not changed",
-        copy: error instanceof Error ? error.message : "The lifecycle request failed. Reload quick edit and try again.",
-        conflict,
+        title: unanswered?.title ?? "Status was not changed",
+        copy: unanswered?.message ?? failureMessage(error, "The request failed. Reload quick edit and try again."),
+        conflict: conflict || unanswered !== null,
       });
     } finally {
       setChangingStatus(false);

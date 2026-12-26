@@ -1,5 +1,5 @@
 import { confirmLoadSaved } from "./helpers/load-saved";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
@@ -14,13 +14,17 @@ import {
 import { MemoryRouter } from "react-router";
 import {
   EditorWorkspace,
+  editorLockSurfaceKey,
+  type Surface,
   type PageContent,
 } from "../src/components/EditorWorkspace";
+import { readRecoveredWork } from "../src/lib/editor-work-recovery";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { ShellProvider } from "../src/routes/ShellContext";
 import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
-import type { AdminBlock } from "../src/lib/block-factory";
+import { createBlock, type AdminBlock } from "../src/lib/block-factory";
+import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type {
   RecordKind,
   SectionId,
@@ -5413,6 +5417,156 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       intervals.mockRestore();
       network.mockRestore();
     }
+  });
+
+  it.each([
+    ["field of a Post", { contentLinkMode: "custom", contentLinkUrl: "www.example.org/story" }, "Review fields"],
+    ["block of a Post", { blocks: [{ ...createBlock("bio_card", "b1"), data: { ...createBlock("bio_card", "b1").data, name: "Sam", sourceUrl: "www.example.org" } }] }, "Review content"],
+    ["block of a page", null, "Review content"],
+  ])("leaves the cursor in the text when autosave refuses a %s, and goes there when staff choose it", async (_name, fields, review) => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    const save = vi.fn();
+    const blocks: AdminBlock[] = [
+      { id: "s1", type: "headline", order: 0, visible: true, data: { text: "Original headline", level: 2 } },
+      { ...createBlock("bio_card", "s2"), order: 1, data: { ...createBlock("bio_card", "s2").data, name: "Sam", sourceUrl: "www.example.org" } },
+    ];
+    try {
+      render(<MemoryRouter><SuccessNoticeProvider routeKey="editor"><EditorWorkspace principal={admin} autoSaveEnabled savePage={save} saveRecord={save}
+        loadPage={async () => ({ status: "draft", version: 4, blocks })}
+        loadRecord={async () => ({ status: "ready", record: { id: "story-1", type: "post", title: "Original title", slug: "story", status: "draft", version: 4, ...fields } })}
+        surface={fields ? { kind: "record", record: "post", id: "story-1" } : { kind: "page", pageId: "home", section: "home" }}
+      /></SuccessNoticeProvider></MemoryRouter>);
+      const text = fields ? await screen.findByRole("textbox", { name: "Post title" }) : await findHeadingField();
+      const tick = intervals.mock.calls.find(([, delay]) => delay === 60_000)![0] as () => void;
+      act(() => text.focus());
+      fireEvent.change(text, { target: { value: "A new headline that I am ty" } });
+      const marks = () => document.querySelectorAll('[aria-invalid="true"], .error-text, .block-card-errors').length;
+      const before = marks();
+      await act(async () => tick());
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+      expect(text).toHaveFocus();
+      expect(marks()).toBe(before);
+      const notices = screen.getByRole("region", { name: "Notifications" });
+      expect(notices).toHaveTextContent("Save stopped.");
+      fireEvent.click(within(notices).getByRole("button", { name: review }));
+      await waitFor(() => expect(text).not.toHaveFocus());
+      expect(marks()).toBeGreaterThan(before);
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      intervals.mockRestore();
+    }
+  });
+
+  it("keeps the open window, the form and the text when autosave gives a new Post its address", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    const created = deferred<Record<string, unknown>>();
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => record.id ? { ...record, version: 2 } : created.promise);
+    const loadRecord = vi.fn();
+    // The lock service has not answered for the new address yet.
+    const locks = { ...fakeEditorLockClient().client, subscribe: vi.fn(() => () => {}) };
+    const loadMedia = vi.fn(async () => ({ success: true as const, records: [], total: 0, allCount: 0, page: 1, pageCount: 1,
+      categoryCounts: {}, kindCounts: { image: 0, document: 0 } }));
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      return <><p data-testid="address">{surface.kind === "record" ? String(surface.id) : ""}</p>
+        <EditorWorkspace principal={admin} autoSaveEnabled saveRecord={saveRecord} loadRecord={loadRecord} loadMedia={loadMedia}
+          editorLockActor={lockActor} editorLockClient={locks} surface={surface} onNavigateSurface={setSurface} newId={counterIds()}
+          requestSavedPreview={vi.fn()} loadPagePreviewStatus={vi.fn()} /></>;
+    }
+    try {
+      render(<MemoryRouter><Host /></MemoryRouter>);
+      const title = await screen.findByRole("textbox", { name: "Post title" });
+      fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+      addBlock("image");
+      fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
+      const chooser = await screen.findByRole("dialog", { name: "Choose an image" });
+      const tick = () => act(async () => (intervals.mock.calls.filter(([, delay]) => delay === 60_000).at(-1)![0] as () => void)());
+      await tick();
+      expect(saveRecord).toHaveBeenCalledOnce();
+      await act(async () => created.resolve({ ...saveRecord.mock.calls[0]![1], id: "story-1", version: 1, status: "draft" }));
+      await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent("story-1"));
+      expect(chooser).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Choose an image" })).toBe(chooser);
+      expect(screen.getByRole("textbox", { name: "Post title", hidden: true })).toBe(title);
+      expect(loadRecord).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Preview", hidden: true })).toBeEnabled();
+    } finally {
+      cleanup();
+      intervals.mockRestore();
+    }
+  });
+
+  it("keeps a recovery copy of text typed before a held first-save address takes effect", async () => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({
+      ...record, id: "story-held-address", version: 1, status: "draft",
+    }));
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      const [address, holdAddress] = useState<Surface | null>(null);
+      return <MemoryRouter>
+        {address ? <button onClick={() => setSurface(address)}>Use the saved address</button> : null}
+        <EditorWorkspace principal={admin} surface={surface} saveRecord={saveRecord}
+          loadRecord={vi.fn()} onNavigateSurface={holdAddress} />
+      </MemoryRouter>;
+    }
+    render(<Host />);
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    fireEvent.change(title, { target: { value: "Flood" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    const move = await screen.findByRole("button", { name: "Use the saved address" });
+    fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+    fireEvent.click(move);
+    expect(screen.getByRole("textbox", { name: "Post title" })).toBe(title);
+    const recoveryKey = editorLockSurfaceKey({ kind: "record", record: "post", id: "story-held-address" })!;
+    await waitFor(() => expect(readRecoveredWork(localStorage, lockActor.id, recoveryKey)).toMatchObject({
+      payload: { draft: { kind: "record", record: { title: "Flood in Trenton" } } },
+    }));
+  });
+
+  it("lets a contributor go on after the first save, because the form takes the owner that the server stored", async () => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({ ...record, id: "story-1", type: "post", status: "draft",
+      createdBy: siteWideContributor.id, createdAt: "2026-12-24T20:00:00.000Z", version: Number(record.version ?? 0) + 1 }));
+    const unsaved: { current: (() => boolean) | null } = { current: null };
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      return <EditorWorkspace principal={siteWideContributor} saveRecord={saveRecord} loadRecord={vi.fn()} surface={surface} onNavigateSurface={setSurface} unsavedProbeRef={unsaved} />;
+    }
+    render(<MemoryRouter><Host /></MemoryRouter>);
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    const store = async (value: string, times: number) => {
+      fireEvent.change(title, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(times));
+      await waitFor(() => expect(unsaved.current?.()).toBe(false));
+    };
+    await store("Flood", 1);
+    fireEvent.change(title, { target: { value: "Flood in" } });
+    expect(unsaved.current?.()).toBe(true);
+    fireEvent.change(title, { target: { value: "Flood" } });
+    expect(unsaved.current?.()).toBe(false);
+    await store("Flood in Trenton", 2);
+    expect(saveRecord.mock.calls[1]![1]).toMatchObject({ id: "story-1", version: 1, title: "Flood in Trenton", createdBy: siteWideContributor.id });
+  });
+
+  it("reads a new Post again when staff left it while its first save ran", async () => {
+    const created = deferred<Record<string, unknown>>();
+    const saveRecord = vi.fn(async () => created.promise);
+    const loadRecord = vi.fn(async () => ({ status: "ready" as const,
+      record: { id: "story-1", type: "post", title: "A colleague changed this", status: "draft", version: 2 } }));
+    const at = (surface: Surface) => <MemoryRouter><EditorWorkspace principal={admin} saveRecord={saveRecord} loadRecord={loadRecord}
+      surface={surface} onNavigateSurface={vi.fn()} /></MemoryRouter>;
+    const { rerender } = render(at({ kind: "record", record: "post", id: null }));
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    fireEvent.change(title, { target: { value: "Flood" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(saveRecord).toHaveBeenCalledOnce());
+    fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+    await act(async () => created.resolve({ id: "story-1", type: "post", title: "Flood", status: "draft", version: 1 }));
+    rerender(at({ kind: "record-list", record: "post" }));
+    rerender(at({ kind: "record", record: "post", id: "story-1" }));
+    await waitFor(() => expect(loadRecord).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Post title" })).toHaveValue("A colleague changed this"));
   });
 
   it("asks for a warm preview renderer when a story opens and after its save", async () => {

@@ -10,6 +10,7 @@ import type { ExitSaveOutcome } from "../lib/exit-save";
 import { NotFoundBody } from "./NotFound";
 import { useShell } from "./ShellContext";
 import "../content-scan-flow.css";
+import { openLayers } from "../lib/history-layers";
 import { canBrowseContentPages, canManageContentRecords, canSaveContent, canUseContentStudio } from "../lib/access";
 import {
   contentLibraryPath,
@@ -74,6 +75,12 @@ export function ContentLayout() {
   // That navigation is safe even though RecordForm has not yet cleared its saving signal, so the
   // next route evaluation may bypass the generic in-flight hold exactly once.
   const committedNavigation = useRef(false);
+  const latestLocation = useRef(location);
+  latestLocation.current = location;
+  // An open window has its own browser-history entry at this address, and closing the window steps back to the entry
+  // below it. The new address therefore waits for the window: a change at once left the create address below, and the
+  // close led staff from their saved story to an empty one.
+  const heldAddress = useRef<{ from: string; surface: EditorSurface } | null>(null);
 
   // Raised by the editor: a page or record save is in flight, and whether any surface holds an
   // in-memory draft (the interim dirty signal; #595 swaps in a clean-baseline comparison here).
@@ -129,21 +136,34 @@ export function ContentLayout() {
                 : next.id === null
                   ? createRecordPath(next.record)
                   : editRecordPath(next.record, next.id);
-      if (options?.committed) committedNavigation.current = true;
+      const { pathname, state } = latestLocation.current;
+      if (options?.committed) {
+        heldAddress.current = openLayers(state).length > 0 ? { from: pathname, surface: next } : null;
+        if (heldAddress.current) return;
+        committedNavigation.current = true;
+      }
       // A committed navigation is the create surface replacing its own URL with the id the server
       // just minted. It is the same editing session at a new address, so the list it was opened
       // from travels with it; without this, Back after the first save falls to the record's own
       // list and quietly drops the filtered library the person started in (#1037).
       navigate(path, {
         replace: options?.replace,
-        state: options?.committed ? location.state : undefined,
+        state: options?.committed ? { ...(state as object | null), committedAddress: true } : undefined,
       });
       // React Router evaluates blockers during this navigation. Clear the escape hatch again at
       // the next microtask as a backstop, so it can never leak into a later unrelated leave.
       if (options?.committed) queueMicrotask(() => (committedNavigation.current = false));
     },
-    [canBrowsePages, location.state, navigate],
+    [canBrowsePages, navigate],
   );
+
+  useEffect(() => {
+    const held = heldAddress.current;
+    if (!held) return;
+    if (location.pathname !== held.from) heldAddress.current = null;
+    else if (!saving && openLayers(location.state).length === 0)
+      navigateToSurface(held.surface, { replace: true, committed: true });
+  }, [location, navigateToSurface, saving]);
 
   // When no editor is mounted (a bad sub-path shows not-found), no save or draft can be
   // outstanding, so clear any stale signal that would otherwise keep the unload warning or the

@@ -22,7 +22,8 @@ interface HistoryLayers {
   show(name: string): () => void;
 }
 
-function readLayers(state: unknown): string[] {
+/** The layers that a history entry lists, bottom first. */
+export function openLayers(state: unknown): string[] {
   const value = (state as { historyLayers?: unknown } | null | undefined)?.historyLayers;
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
@@ -33,7 +34,7 @@ export function HistoryLayersProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
-  const layers = useMemo(() => readLayers(location.state), [location.state]);
+  const layers = useMemo(() => openLayers(location.state), [location.state]);
   // Assigned during render: when a route leaves, its layers unmount after this provider has
   // rendered the next entry, so they see that entry's layers (none) and do not step back.
   const live = useRef(layers);
@@ -100,7 +101,7 @@ export function HistoryLayersProvider({ children }: { children: ReactNode }) {
 export function useBaseLocationKey(): string {
   const location = useLocation();
   const base = useRef(location.key);
-  if (readLayers(location.state).length === 0) base.current = location.key;
+  if (openLayers(location.state).length === 0) base.current = location.key;
   return base.current;
 }
 

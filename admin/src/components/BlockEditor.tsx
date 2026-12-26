@@ -236,6 +236,12 @@ export interface EditorSaveOutcome {
 
 const SAVE_REFUSED: EditorSaveOutcome = { landed: false, clean: false };
 
+/** A save that nobody asked for. When it is refused, a notice says why and the page stays as it is: no focus moves and
+ * no mark appears. `review` is the button of the notice, and runs the save as the Save button does. */
+export interface BackgroundSave {
+  review: () => void;
+}
+
 export interface CapturedEditorSave {
   readonly token: object;
   save(): Promise<EditorSaveOutcome>;
@@ -246,7 +252,7 @@ export interface BlockEditorHandle {
   revealDataHubFigure: (figure: DataHubFigure | "featured") => boolean;
   captureSave: () => CapturedEditorSave;
   validateForPublication: () => boolean;
-  save: (options?: { force?: boolean }) => Promise<EditorSaveOutcome>;
+  save: (options?: { force?: boolean; background?: BackgroundSave }) => Promise<EditorSaveOutcome>;
   // A host that persists a larger document can receive canonical block ids after this editor's
   // local validation has finished. Adopt that receipt into the live list while preserving any
   // body edit made during the outer request.
@@ -1121,18 +1127,25 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     return () => onSavingChange?.(false);
   }, [onSavingChange]);
 
-  function validateContent(complete: boolean): boolean {
+  function validateContent(complete: boolean, background?: BackgroundSave): boolean {
     setSaveError(null);
+    const refuse = (message: string, mark: () => void, action?: { label: string; onClick: () => void }): false => {
+      successNotice.show(`Save stopped. ${message}`, {
+        tone: "error",
+        action: background ? { label: "Review content", onClick: background.review } : action,
+      });
+      setSaved(false);
+      if (!background) mark();
+      return false;
+    };
     // The save boundary: validate the whole page before it leaves the editor, even though
     // the reducer keeps the live list valid. This is the contract validateSection names.
     const invalid = validateSection(section, editor.blocks);
-    if (invalid) {
-      setStructuralError(invalid.reason);
-      successNotice.show(`Save stopped. ${invalid.reason}`, { tone: "error" });
-      setBlockErrors({});
-      setSaved(false);
-      return false;
-    }
+    if (invalid)
+      return refuse(invalid.reason, () => {
+        setStructuralError(invalid.reason);
+        setBlockErrors({});
+      });
     // Structure is valid; now make the softer checks the record form already makes: every
     // required field is filled in, and every URL is one the renderer will keep.
     // validateSection does not look inside a block's data, so an empty heading, a gallery
@@ -1163,21 +1176,21 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     }
     if (Object.keys(errorsByBlock).length > 0) {
       const [firstInvalidBlockId] = Object.keys(errorsByBlock);
-      setBlockErrors(errorsByBlock);
-      setStructuralError(null);
-      setSaved(false);
-      successNotice.show(`Save stopped. ${errorsByBlock[firstInvalidBlockId][0]}`, {
-        tone: "error",
-        action: { label: "Review content", onClick: () => goToBlock(firstInvalidBlockId) },
-      });
-      // Move focus to the first refusal so the banner always points at something the editor
-      // can see and fix immediately.
-      setEditRequest((previous) => ({ id: firstInvalidBlockId, sequence: (previous?.sequence ?? 0) + 1 }));
-      setActiveBlockId(firstInvalidBlockId);
-      setActiveColumn(null);
-      setPendingFocusColumn(null);
-      setPendingFocusId(firstInvalidBlockId);
-      return false;
+      return refuse(
+        errorsByBlock[firstInvalidBlockId][0],
+        () => {
+          setBlockErrors(errorsByBlock);
+          setStructuralError(null);
+          // Move focus to the first refusal so the banner always points at something the editor
+          // can see and fix immediately.
+          setEditRequest((previous) => ({ id: firstInvalidBlockId, sequence: (previous?.sequence ?? 0) + 1 }));
+          setActiveBlockId(firstInvalidBlockId);
+          setActiveColumn(null);
+          setPendingFocusColumn(null);
+          setPendingFocusId(firstInvalidBlockId);
+        },
+        { label: "Review content", onClick: () => goToBlock(firstInvalidBlockId) },
+      );
     }
     // Final guard: the model parser checks each block payload's type and shape, which
     // validateSection (structure) and the required-field check (emptiness) do not. A
@@ -1190,22 +1203,16 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
       homeCompositionVersion !== undefined && parsedForSave.ok
         ? homeCompositionError(pageId ?? "", homeCompositionVersion, parsedForSave.blocks, { complete })
         : null;
-    if (homeError) {
-      setStructuralError(homeError);
-      successNotice.show(`Save stopped. ${homeError}`, { tone: "error" });
-      setBlockErrors({});
-      setSaved(false);
-      return false;
-    }
-    if (!parsedForSave.ok) {
-      successNotice.show("Save stopped. This content has an unsupported block format. Review the page content.", {
-        tone: "error",
+    if (homeError)
+      return refuse(homeError, () => {
+        setStructuralError(homeError);
+        setBlockErrors({});
       });
-      setStructuralError("This page can't be saved because its content doesn't match the saved block format.");
-      setBlockErrors({});
-      setSaved(false);
-      return false;
-    }
+    if (!parsedForSave.ok)
+      return refuse("This content has an unsupported block format. Review the page content.", () => {
+        setStructuralError("This page can't be saved because its content doesn't match the saved block format.");
+        setBlockErrors({});
+      });
     setBlockErrors({});
     setStructuralError(null);
 
@@ -1237,14 +1244,14 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
       },
     };
   }
-  function handleSave(options?: { force?: boolean }): Promise<EditorSaveOutcome> {
+  function handleSave(options?: { force?: boolean; background?: BackgroundSave }): Promise<EditorSaveOutcome> {
     if (readOnly || !canSave || (homeCompositionVersion === 2 && !homeLayoutsEnabled()))
       return Promise.resolve(SAVE_REFUSED);
     return runSave(() => persistBlocks(options));
   }
 
   function persistBlocks(
-    options?: { force?: boolean },
+    options?: { force?: boolean; background?: BackgroundSave },
     capture?: NonNullable<typeof capturedSave.current>,
   ): EditorSaveOutcome | Promise<EditorSaveOutcome> {
     if (homeCompositionVersion === 2 && !homeLayoutsEnabled()) return SAVE_REFUSED;
@@ -1266,7 +1273,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     // drop the banner and re-enable the plain Save button while the claim it sends is still the
     // stale one, so their next save is refused all over again and they are asked the same
     // question they already answered.
-    if (capture ? !capture.valid : !validateContent(!allowIncomplete)) return SAVE_REFUSED;
+    if (capture ? !capture.valid : !validateContent(!allowIncomplete, options?.background)) return SAVE_REFUSED;
 
     const sent = capture?.blocks ?? blocksRef.current;
     const token = capture?.token ?? (capturedSave.current?.blocks === sent ? capturedSave.current.token : {});
@@ -1274,7 +1281,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     // A plain save passes the blocks and nothing else, which is the whole contract for a host
     // that never has to answer a conflict. Only "Save anyway" has more to say, so only it
     // widens the call.
-    const outcome = options ? onSave?.(sent, options) : onSave?.(sent);
+    const outcome = options?.force ? onSave?.(sent, { force: true }) : onSave?.(sent);
     if (isThenable(outcome))
       return (async () => {
         // Async persist path: hold the saving state until the server answers, then either adopt

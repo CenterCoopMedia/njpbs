@@ -33,7 +33,7 @@ import { ElectionResultsHistory } from "./ElectionResultsHistory";
 import { RecordList, type RecordListPage } from "./RecordList";
 import { ContentLibrary } from "./ContentLibrary";
 import { PagesDirectory, type PageDirectoryApi } from "./PagesDirectory";
-import { BlockEditor, type BlockEditorHandle, type CapturedEditorSave } from "./BlockEditor";
+import { BlockEditor, type BackgroundSave, type BlockEditorHandle, type CapturedEditorSave } from "./BlockEditor";
 import { preloadDataHubSectionPreview } from "./BlockPreview";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { SavedPreview, type SavedPreviewProps } from "./SavedPreview";
@@ -99,6 +99,7 @@ import {
   writeRecoveredWork,
   type RecoveredEditorWork,
 } from "../lib/editor-work-recovery";
+import { storedWhereEmpty } from "../lib/record-seed";
 import { recordDestination } from "../lib/content-nav";
 import {
   EditorBackLink,
@@ -1064,12 +1065,18 @@ function EditorWorkspaceContent({
   // session already edited restores from its draft instead of reading, so it skips loading to
   // avoid flashing a spinner over work that never left memory (#579).
   const activeSurfaceKey = surfaceKey(surface);
-  // Document modes follow canonical identity; pane preferences and editor hosts stay mounted.
+  const [renderedSurfaceKey, setRenderedSurfaceKey] = useState(activeSurfaceKey);
+  // The first save of a new record gives it an address. The document stays open as it is: opening it again at the new
+  // address closed the window that staff had open, such as the media chooser, and took the cursor out of the text.
+  const createdRecord = useRef<{ key: string; record: Record<string, unknown> } | null>(null);
+  const [createdSurfaceKey, setCreatedSurfaceKey] = useState<string | null>(null);
+  const [opened, setOpened] = useState({ count: 0, key: activeSurfaceKey });
+  const openedDocument = `${opened.count}:${opened.key}`;
+  // Document modes follow the open document; pane preferences and editor hosts stay mounted.
   const setDocumentIdentity = editorView?.setDocumentIdentity;
   useLayoutEffect(() => {
-    setDocumentIdentity?.(activeSurfaceKey);
-  }, [activeSurfaceKey, setDocumentIdentity]);
-  const [renderedSurfaceKey, setRenderedSurfaceKey] = useState(activeSurfaceKey);
+    setDocumentIdentity?.(openedDocument);
+  }, [openedDocument, setDocumentIdentity]);
   if (activeSurfaceKey !== renderedSurfaceKey) {
     if (activeDraftCheckTimer.current !== null) {
       globalThis.clearTimeout(activeDraftCheckTimer.current);
@@ -1077,18 +1084,33 @@ function EditorWorkspaceContent({
     }
     setRenderedSurfaceKey(activeSurfaceKey);
     setPageUpdateState({ key: "", status: "idle" });
+    const created = createdRecord.current?.key === activeSurfaceKey ? createdRecord.current : null;
+    // Another surface closed the document, so the saved record is read again when staff open it.
+    if (!created) createdRecord.current = null;
+    // A key that was typed while the address changed belongs to the saved record.
+    const typed = created && drafts.current.get(renderedSurfaceKey);
+    if (typed) {
+      drafts.current.set(activeSurfaceKey, typed);
+      drafts.current.delete(renderedSurfaceKey);
+      draftLabels.current.set(activeSurfaceKey, labelForSurface(surface));
+      draftLabels.current.delete(renderedSurfaceKey);
+    }
     // These lookups normalize drafts that match their clean baselines by deleting them. Compute
     // dirty state only after that normalization; otherwise a returned-to-clean page claims and
     // heartbeats a courtesy lease merely because the pre-normalized map still had an entry.
     const restoredPageLoad = restoredPageLoadFor(surface);
     const restoringRecord = recordDraftFor(surface) !== undefined;
+    setCreatedSurfaceKey(created ? activeSurfaceKey : null);
+    if (!created) setOpened(({ count }) => ({ count: count + 1, key: activeSurfaceKey }));
     setDirty(drafts.current.size > 0 || pageMetadataDrafts.current.size > 0);
     setActiveSurfaceDirty(surfaceHasDraft(surface));
     setPageLoad(restoredPageLoad ?? (surface.kind === "page" && loadPage ? { status: "loading" } : { status: "idle" }));
     setRecordLoad(
-      surface.kind === "record" && surface.id !== null && loadRecord && !restoringRecord
-        ? { status: "loading" }
-        : { status: "idle" },
+      created
+        ? { status: "ready", record: created.record, initialIsClean: true }
+        : surface.kind === "record" && surface.id !== null && loadRecord && !restoringRecord
+          ? { status: "loading" }
+          : { status: "idle" },
     );
   }
 
@@ -1274,8 +1296,9 @@ function EditorWorkspaceContent({
         ? readRecoveredWork(recoveryStorage, recoveryOwner, activeEditorLockSurfaceKey)
         : null;
     setRecoveryOffer(stored);
+    if (createdSurfaceKey === activeSurfaceKey && surfaceHasDraft(active)) refreshDirty(active);
     return flushWorkspaceSnapshot;
-  }, [activeEditorLockSurfaceKey, recoveryOwner, recoveryStorage, flushWorkspaceSnapshot]);
+  }, [activeEditorLockSurfaceKey, createdSurfaceKey, recoveryOwner, recoveryStorage, flushWorkspaceSnapshot]);
 
   useEffect(() => {
     const previous = activeEditorLockSurfaceKey && heldSnapshots.current.get(activeEditorLockSurfaceKey);
@@ -1970,6 +1993,7 @@ function EditorWorkspaceContent({
   function savePageSurface(
     pageSurface: Extract<Surface, { kind: "page" }>,
     capture?: PageSaveCapture,
+    background?: BackgroundSave,
   ): Promise<{
     landed: boolean;
     allCurrent: boolean;
@@ -1980,12 +2004,13 @@ function EditorWorkspaceContent({
     if (surfaceKey(activeSurfaceRef.current) !== surfaceKey(pageSurface)) {
       return Promise.resolve({ landed: false, allCurrent: false });
     }
-    return runPageSave(() => persistPageSurface(pageSurface, capture));
+    return runPageSave(() => persistPageSurface(pageSurface, capture, background));
   }
 
   async function persistPageSurface(
     pageSurface: Extract<Surface, { kind: "page" }>,
     capture?: PageSaveCapture,
+    background?: BackgroundSave,
   ): Promise<{ landed: boolean; allCurrent: boolean; receipt?: SavedEditorReceipt; capture?: object }> {
     const pageKey = surfaceKey(pageSurface);
     const blockDraft = drafts.current.get(pageKey);
@@ -2021,7 +2046,7 @@ function EditorWorkspaceContent({
     let failedPanel: "content" | "metadata" | undefined;
     try {
       if (blocksDirty) {
-        const outcome = await (capture ? capture.blocks?.save() : pageBlocksEditorRef.current?.save());
+        const outcome = await (capture ? capture.blocks?.save() : pageBlocksEditorRef.current?.save({ background }));
         blockToken = outcome?.capture;
         landedAll = outcome?.landed === true;
         cleanAll = outcome?.clean === true;
@@ -2029,7 +2054,9 @@ function EditorWorkspaceContent({
         if (!landedAll) failedPanel = "content";
       }
       if (landedAll && metadataDirty) {
-        const outcome = await (capture ? capture.metadata?.save() : pageMetadataEditorRef.current?.save());
+        const outcome = await (capture
+          ? capture.metadata?.save()
+          : pageMetadataEditorRef.current?.save({ background }));
         metadataToken = outcome?.capture;
         landedAll = outcome?.landed === true;
         cleanAll = cleanAll && outcome?.clean === true;
@@ -2041,7 +2068,7 @@ function EditorWorkspaceContent({
       const blocksRemainDirty = drafts.current.get(pageKey)?.kind === "page";
       const metadataRemainsDirty = pageMetadataDrafts.current.has(pageMetadataKey(pageSurface));
       const allCurrent = landedAll && cleanAll && !blocksRemainDirty && !metadataRemainsDirty;
-      if (failedPanel && !reportingValidationRevealed.current) {
+      if (failedPanel && !background && !reportingValidationRevealed.current) {
         revealBentoPanel(failedPanel);
       }
       setPageUpdateState({
@@ -2219,6 +2246,8 @@ function EditorWorkspaceContent({
         (surface.id === null || (recordLoad.status === "ready" && recordLoad.record.status === "draft"));
   // The save itself reports its result: the header says "Saving…" and "Draft saved", and a refused
   // save keeps a floating notice open. A line above the editor moved the text under the cursor.
+  const latestSave = useRef(saveActiveSurface);
+  latestSave.current = saveActiveSurface;
   useDraftAutosave({
     identity: surfaceKey(surface),
     enabled:
@@ -2255,8 +2284,9 @@ function EditorWorkspaceContent({
     },
     save: async () => {
       const active = activeSurfaceRef.current;
-      if (active.kind === "page") return (await savePageSurface(active)).landed;
-      return (await recordEditorRef.current?.save())?.landed === true;
+      const background = { review: () => void latestSave.current() };
+      if (active.kind === "page") return (await savePageSurface(active, undefined, background)).landed;
+      return (await recordEditorRef.current?.save({ background }))?.landed === true;
     },
   });
 
@@ -2521,6 +2551,9 @@ function EditorWorkspaceContent({
     },
     onPageReadError: (message) => setPageLoad({ status: "error", message }),
     restoreRecordDraft: (surface) => {
+      const created = createdRecord.current;
+      createdRecord.current = null;
+      if (created?.key === surfaceKey(surface)) return true;
       const draft = recordDraftFor(surface);
       if (!draft) return false;
       setRecordLoad({ status: "ready", record: draft, initialIsClean: false });
@@ -2929,7 +2962,7 @@ function EditorWorkspaceContent({
         )}
         <RecordForm
           ref={recordEditorRef}
-          key={`${key}:${recordMutationRevision}`}
+          key={`${openedDocument}:${recordMutationRevision}`}
           kind={recordSurface.record}
           capturePostTemplate={recordSurface.record === "post" && editionOf === null ? capturePostTemplate : undefined}
           electionSourceHost={
@@ -3072,7 +3105,12 @@ function EditorWorkspaceContent({
                     const draft = drafts.current.get(key);
                     if (draft?.kind === "record") delete draft.restoredCreate;
                   }
-                  rememberPreviewReceipt(recordSurface, savedDocument.version);
+                  // The first save gives the record its id. Its address shows this save without another read.
+                  const savedSurface =
+                    recordSurface.id === null && typeof savedDocument.id === "string"
+                      ? { ...recordSurface, id: savedDocument.id }
+                      : recordSurface;
+                  rememberPreviewReceipt(savedSurface, savedDocument.version);
                   // RecordForm adopts server identity/version fields and reconciles canonical
                   // block ids. Keep the workspace clean point in that same form shape rather
                   // than replacing editor-owned fields with the full server echo.
@@ -3092,6 +3130,7 @@ function EditorWorkspaceContent({
                   if (Array.isArray(savedDocument.previousSlugs)) identity.previousSlugs = savedDocument.previousSlugs;
                   recordBaselines.current.set(key, {
                     ...record,
+                    ...storedWhereEmpty(record, savedDocument),
                     ...(receipt && Array.isArray(savedDocument.blocks) ? { blocks: savedDocument.blocks } : {}),
                     ...identity,
                   });
@@ -3106,6 +3145,11 @@ function EditorWorkspaceContent({
                       initialIsClean: true,
                     });
                     setRecordHistoryRevision((revision) => revision + 1);
+                  } else if (typeof savedDocument.id === "string") {
+                    createdRecord.current = {
+                      key: surfaceKey(savedSurface),
+                      record: { ...record, ...savedDocument },
+                    };
                   }
                   return saved;
                 }
@@ -3146,14 +3190,14 @@ function EditorWorkspaceContent({
           onSaved={(saved) => {
             // RecordForm raises this only when the committed snapshot is still the live form —
             // never when the person typed during the request. Clear the create draft explicitly
-            // because canonicalizing the URL unmounts that form before its settle effect can.
+            // because its settle effect runs under the new address.
             if (recordSurface.id === null && typeof saved.id === "string" && onNavigateSurface) {
+              const address: Surface = { kind: "record", record: recordSurface.record, id: saved.id };
+              const baseline = recordBaselines.current.get(key);
+              if (baseline) recordBaselines.current.set(surfaceKey(address), baseline);
               drafts.current.delete(key);
               refreshDirty();
-              onNavigateSurface(
-                { kind: "record", record: recordSurface.record, id: saved.id },
-                { replace: true, committed: true },
-              );
+              onNavigateSurface(address, { replace: true, committed: true });
             }
           }}
           preserveSuccessNoticeOnNextRoute={recordSurface.id === null && !!onNavigateSurface}
@@ -3889,7 +3933,7 @@ function EditorWorkspaceContent({
                   : "editor-form-region"
               }
             >
-              {editorLockCanGateActiveEditor && editorLock.checking ? (
+              {editorLockCanGateActiveEditor && editorLock.checking && createdSurfaceKey !== activeSurfaceKey ? (
                 <>
                   {readOnlyVersionBand}
                   <div className="editor-loading">
@@ -4011,52 +4055,54 @@ function EditorWorkspaceContent({
                       persistentEditorDirty={dirty}
                     />
                   ) : surface.kind === "record" ? (
-                    surface.id === null ? (
-                      <>
-                        {newRecordRecoveryNotice()}
-                        {heldCreates.length === 0 && (!restoredCreate || (!recoveryUnavailable && recoveryAreasReady))
-                          ? recordFormFor(surface, recordDraftFor(surface))
-                          : null}
-                      </>
-                    ) : !loadRecord ? (
-                      unavailableRecord(
-                        surface,
-                        "Record editing unavailable",
-                        "This editor has no record data source, so it cannot safely open the addressed record.",
-                        false,
-                      )
-                    ) : recordLoad.status === "ready" ? (
-                      loadedRecordFormFor(surface, recordLoad)
-                    ) : recordLoad.status === "missing" ? (
-                      unavailableRecord(
-                        surface,
-                        `This ${labelForSurface(surface).toLowerCase()} could not be found`,
-                        "It may have been removed, or the link may be out of date.",
-                      )
-                    ) : recordLoad.status === "deleted" ? (
-                      unavailableRecord(
-                        surface,
-                        `This ${labelForSurface(surface).toLowerCase()} was deleted`,
-                        "Deleted records cannot be edited here.",
-                        false,
-                      )
-                    ) : recordLoad.status === "invalid" ? (
-                      unavailableRecord(
-                        surface,
-                        "This record cannot be opened",
-                        "Its stored type does not match this address, so editing is disabled.",
-                        false,
-                      )
-                    ) : recordLoad.status === "error" ? (
-                      <InlineMessage tone="error" title="Record editing unavailable">
-                        <span className="error-text">
-                          {recordLoad.message} Editing is disabled so a save cannot overwrite the stored record.
-                        </span>
-                        <Button onClick={reloadRecord}>Try loading the record again</Button>
-                      </InlineMessage>
-                    ) : (
-                      <EditorFormSkeleton label="Loading the record" />
-                    )
+                    // One place for the form of a new and of a saved record, so that it stays when the first save lands.
+                    <>
+                      {surface.id === null ? newRecordRecoveryNotice() : null}
+                      {surface.id === null ? (
+                        heldCreates.length === 0 &&
+                        (!restoredCreate || (!recoveryUnavailable && recoveryAreasReady)) ? (
+                          recordFormFor(surface, recordDraftFor(surface))
+                        ) : null
+                      ) : !loadRecord ? (
+                        unavailableRecord(
+                          surface,
+                          "Record editing unavailable",
+                          "This editor has no record data source, so it cannot safely open the addressed record.",
+                          false,
+                        )
+                      ) : recordLoad.status === "ready" ? (
+                        loadedRecordFormFor(surface, recordLoad)
+                      ) : recordLoad.status === "missing" ? (
+                        unavailableRecord(
+                          surface,
+                          `This ${labelForSurface(surface).toLowerCase()} could not be found`,
+                          "It may have been removed, or the link may be out of date.",
+                        )
+                      ) : recordLoad.status === "deleted" ? (
+                        unavailableRecord(
+                          surface,
+                          `This ${labelForSurface(surface).toLowerCase()} was deleted`,
+                          "Deleted records cannot be edited here.",
+                          false,
+                        )
+                      ) : recordLoad.status === "invalid" ? (
+                        unavailableRecord(
+                          surface,
+                          "This record cannot be opened",
+                          "Its stored type does not match this address, so editing is disabled.",
+                          false,
+                        )
+                      ) : recordLoad.status === "error" ? (
+                        <InlineMessage tone="error" title="Record editing unavailable">
+                          <span className="error-text">
+                            {recordLoad.message} Editing is disabled so a save cannot overwrite the stored record.
+                          </span>
+                          <Button onClick={reloadRecord}>Try loading the record again</Button>
+                        </InlineMessage>
+                      ) : (
+                        <EditorFormSkeleton label="Loading the record" />
+                      )}
+                    </>
                   ) : !loadPage ? (
                     // Bare render (tests) with no hydration source: the editor starts empty, every
                     // time. Production always injects loadPage, so this path is a test-only

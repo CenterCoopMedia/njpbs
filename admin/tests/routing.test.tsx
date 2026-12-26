@@ -3233,6 +3233,31 @@ describe("editor Back action and the primary rail", () => {
       ),
     ).toHaveAttribute("href", "/content/library?status=draft");
   }, 30_000);
+
+  it("shows the saved story, not an empty one, when staff close a window that was open during the first save", async () => {
+    const router = createMemoryRouter(buildRoutes(), { initialEntries: ["/content/post", "/content/post/+"] });
+    render(<ShellProvider value={shellFor(adminPrincipal)}><RouterProvider router={router} /></ShellProvider>);
+    const title = await screen.findByRole("textbox", { name: "Headline" }, { timeout: 10_000 });
+    let answer: (saved: unknown) => void = () => undefined;
+    functionMocks.cmsSaveContent.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Area/ }), { target: { value: "watch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionMocks.cmsSaveContent).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Choose lead media" }));
+    const open = await screen.findByRole("dialog", { name: "Lead media" });
+    await waitFor(() => expect(router.state.location.state).toMatchObject({ historyLayers: ["lead-media"] }));
+    await act(async () => answer({ success: true, collection: "cmsPosts", id: "post-9", created: true,
+      document: { id: "post-9", type: "post", title: "Flood in Trenton", section: "watch", status: "draft", version: 1 } }));
+    expect(open).toBeInTheDocument();
+
+    fireEvent.click(within(open).getByRole("button", { name: "Close Lead media" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/content/post/post-9/edit"));
+    expect(screen.getByRole("textbox", { name: "Headline" })).toBe(title);
+    expect(title).toHaveValue("Flood in Trenton");
+    await act(async () => { await router.navigate(-1); });
+    expect(router.state.location.pathname).toBe("/content/post");
+  }, 30_000);
 });
 
 // The canonical editorial task flow (#1036, the Aug. 20 acceptance addition). The hierarchy work is

@@ -10,7 +10,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
-import { HttpError, type TransitionContentRequest, type TransitionContentResponse } from "../src/lib/functions";
+import {
+  CONNECTION_FAILED_MESSAGE,
+  HttpError,
+  RequestNotDispatchedError,
+  type TransitionContentRequest,
+  type TransitionContentResponse,
+} from "../src/lib/functions";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { spoken } from "./helpers/announcement";
 
@@ -301,6 +307,38 @@ describe("LifecycleActionsPanel", () => {
       actions.remove();
       feedback.remove();
     }
+  });
+
+  it.each([
+    ["Publish", new TypeError(CONNECTION_FAILED_MESSAGE)],
+    ["Publish", new HttpError(504, "The server could not finish this request. Try again.")],
+    ["Publish", new HttpError(502, "CMS service is unavailable", { error: "CMS service is unavailable" })],
+    ["Unpublish", new TypeError(CONNECTION_FAILED_MESSAGE)],
+  ])("does not say that %s failed when no answer came", async (label, error) => {
+    const reload = vi.fn();
+    render(<SuccessNoticeProvider routeKey="post-1"><LifecycleActionsPanel baseVersion={44} collection="cmsPosts" documentId="post-1"
+      status={label === "Publish" ? "approved" : "published"} canPublish canArchive canRestore canUnpublish publicationSupported
+      onPublish={vi.fn().mockRejectedValue(error)} onTransition={vi.fn().mockRejectedValue(error)} onReload={reload} /></SuccessNoticeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    if (label === "Unpublish") fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload content" }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(document.body).toHaveTextContent(`No answer came for “${label}”`);
+    expect(document.body).toHaveTextContent("It may be done already.");
+    expect(document.body).not.toHaveTextContent(/did not start|was not unpublished|then try again/);
+  });
+
+  it.each([
+    ["the service says that it is paused", new HttpError(503, "Publishing is paused for a short update.", { error: "paused" })],
+    ["the server says that it could not do it", new HttpError(500, "The change could not be completed.", { error: "The change could not be completed." })],
+    ["the request never left the browser", new RequestNotDispatchedError(new TypeError("Failed to fetch"))],
+  ])("still says that publication did not start when %s", async (_name, error) => {
+    render(<LifecycleActionsPanel baseVersion={44} collection="cmsPosts" documentId="post-1" status="approved"
+      canPublish canArchive canRestore canUnpublish publicationSupported
+      onPublish={vi.fn().mockRejectedValue(error)} onTransition={vi.fn()} onReload={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Publication did not start");
+    expect(screen.queryByRole("button", { name: "Reload content" })).toBeNull();
   });
 
   it("announces a pending lifecycle action and prevents duplicate submission", async () => {

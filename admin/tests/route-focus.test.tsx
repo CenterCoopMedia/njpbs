@@ -29,6 +29,9 @@ function FocusShell() {
         <Link to="/b">to b</Link>
         <Link to="/guide">to guide section</Link>
         <Link to="/a?q=1">filter a</Link>
+        <button type="button" onClick={() => navigate("/b", { replace: true, state: { committedAddress: true } })}>
+          first save
+        </button>
         <button type="button" onClick={() => navigate(-1)}>
           back
         </button>
@@ -91,6 +94,23 @@ describe("route focus manager", () => {
     );
     expect(heading()).not.toBe(document.activeElement);
     expect(screen.getByTestId("announced")).toHaveTextContent("");
+  });
+
+  it("leaves the focus where the person works when the first save gives the document its address", async () => {
+    renderFocus(["/a"]);
+    const control = screen.getByRole("button", { name: "first save" });
+    control.focus();
+    fireEvent.click(control);
+    await screen.findByText("body b");
+    expect(control).toHaveFocus();
+    expect(screen.getByTestId("announced")).toHaveTextContent("");
+    // The control that had the focus is gone.
+    control.blur();
+    fireEvent.click(screen.getByRole("link", { name: "to a" }));
+    await screen.findByText("body a");
+    screen.getByRole("heading", { name: "Page A" }).blur();
+    fireEvent.click(control);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Page B" })).toHaveFocus());
   });
 
   it("uses a route-owned heading when the page supplies one", async () => {

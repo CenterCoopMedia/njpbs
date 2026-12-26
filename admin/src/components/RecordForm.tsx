@@ -43,7 +43,7 @@ import type { ReadOnlyNotice } from "../lib/editor-save-decisions";
 import { invalidEditorFields } from "../lib/field-validation";
 import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
-import { seedRecord } from "../lib/record-seed";
+import { isEmptyField, seedRecord, storedWhereEmpty } from "../lib/record-seed";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
 import { conflictNoticeOptions } from "../lib/conflict-notice";
@@ -67,7 +67,7 @@ import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { defaultStoryCredits } from "../../../packages/content-core/src/story-credits";
 import { hasExplicitPostTitle } from "../lib/post-title-inheritance";
-import type { BlockEditorHandle, EditorSaveOutcome, CapturedEditorSave } from "./BlockEditor";
+import type { BackgroundSave, BlockEditorHandle, EditorSaveOutcome, CapturedEditorSave } from "./BlockEditor";
 import type { AdminBlock } from "../lib/block-factory";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { SavePostTemplateDialog, type TemplateCaptureFields } from "./SavePostTemplateDialog";
@@ -354,7 +354,7 @@ const LIVE_BLOG_DIRECT_IGNORED_FIELDS = new Set([
 export interface RecordFormHandle {
   captureSave: () => CapturedEditorSave;
   validateForPublication: () => Promise<boolean>;
-  save: (options?: { force?: boolean }) => Promise<EditorSaveOutcome>;
+  save: (options?: { force?: boolean; background?: BackgroundSave }) => Promise<EditorSaveOutcome>;
   // Adopt fields changed by a separate server mutation without remounting the editor. The
   // workspace uses this after assignment changes so the next content save carries the new
   // optimistic version while the assignment confirmation and keyboard focus stay in place.
@@ -1013,19 +1013,20 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     );
   }
 
-  function validateFields(complete: boolean): boolean {
+  function validateFields(complete: boolean, background?: BackgroundSave): boolean {
     publicationValidationError.current = null;
     setSaveError(null);
     if (kind === "post" && presentationTagError) {
-      setSaveError(presentationTagError);
       const reviewPresentation = () => {
         revealPostPanel("post-body");
         setPendingFocusFieldId(`${formId}-presentation`);
       };
       successNotice.show(presentationTagError, {
         tone: "error",
-        action: { label: "Review presentation", onClick: reviewPresentation },
+        action: { label: "Review presentation", onClick: background?.review ?? reviewPresentation },
       });
+      if (background) return false;
+      setSaveError(presentationTagError);
       reviewPresentation();
       return false;
     }
@@ -1166,9 +1167,16 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       if (marked[key] === undefined) marked[key] = message;
     }
     if (Object.keys(marked).length > 0) {
-      setErrors(marked);
       setSaved(false);
       const firstField = fields.find((field) => marked[fieldPathKey(field)] !== undefined);
+      if (background) {
+        successNotice.show(
+          `Save stopped. ${firstField ? `${firstField.label}: ${marked[fieldPathKey(firstField)]}` : Object.values(marked)[0]}`,
+          { tone: "error", action: { label: "Review fields", onClick: background.review } },
+        );
+        return false;
+      }
+      setErrors(marked);
       if (entryIssue) {
         publicationValidationError.current = entryIssue.message;
         revealLiveBlogIssue(entryIssue);
@@ -1254,26 +1262,28 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       },
     };
   }
-  function save(options?: { force?: boolean }): Promise<EditorSaveOutcome> {
+  function save(options?: { force?: boolean; background?: BackgroundSave }): Promise<EditorSaveOutcome> {
     if (interactionLocked || liveBlogPublishInFlight.current || !canSave) return Promise.resolve(RECORD_SAVE_REFUSED);
     return runSave(() => persistRecord(options));
   }
 
   function persistRecord(
-    options?: { force?: boolean },
+    options?: { force?: boolean; background?: BackgroundSave },
     capture?: NonNullable<typeof capturedSave.current>,
   ): EditorSaveOutcome | Promise<EditorSaveOutcome> {
     // Own the flight before awaiting Post body validation, not after the request starts.
     // Repeated callers await the same result without sending competing versions.
     if (conflict && !options?.force) return RECORD_SAVE_REFUSED;
-    if (capture ? !capture.valid : !validateFields(!allowIncomplete)) return RECORD_SAVE_REFUSED;
+    if (capture ? !capture.valid : !validateFields(!allowIncomplete, options?.background)) return RECORD_SAVE_REFUSED;
 
     // The body editor has no persistence of its own in the Post form.
     if (kind === "post")
       return (async () => {
-        const body = await (capture ? capture.body?.save() : postBodyRef.current?.save());
+        const body = await (capture
+          ? capture.body?.save()
+          : postBodyRef.current?.save({ background: options?.background }));
         if (capture ? body?.landed !== true : body?.clean !== true) {
-          revealPostPanel("post-body");
+          if (!options?.background) revealPostPanel("post-body");
           setSaved(false);
           return RECORD_SAVE_REFUSED;
         }
@@ -1294,7 +1304,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     submittedSave.current = { record: source, token };
     const outgoing = kind === "page" && pageId === "data-hub" ? { ...sent } : sent;
     if (outgoing !== sent) delete outgoing._dataHubReportingDrafts;
-    const outcome = options ? onSave?.(outgoing, options) : onSave?.(outgoing);
+    const outcome = options?.force ? onSave?.(outgoing, { force: true }) : onSave?.(outgoing);
     if (isThenable(outcome))
       return (async () => {
         // Async persist path: hold the saving state until the server answers, then either adopt
@@ -1397,7 +1407,11 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           const serverStatus = (persisted as { status?: unknown } | undefined)?.status;
           const serverSection = (persisted as { section?: unknown } | undefined)?.section;
           const serverUnassignedDraft = (persisted as { unassignedDraft?: unknown } | undefined)?.unassignedDraft;
-          const serverFields: Record<string, unknown> = {};
+          const serverFields = Object.fromEntries(
+            Object.entries(persisted ? storedWhereEmpty(sent, persisted) : {}).filter(([name]) =>
+              isEmptyField(recordRef.current[name]),
+            ),
+          );
           if (typeof serverId === "string") serverFields.id = serverId;
           if (typeof serverVersion === "number" && Number.isInteger(serverVersion) && serverVersion >= 1) {
             serverFields.version = serverVersion;

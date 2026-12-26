@@ -42,6 +42,28 @@ export function uploadUnanswered(error: unknown): boolean {
   return connectionFailed(error) || (error instanceof Error && error.name !== "Error" && error.name !== "AbortError");
 }
 
+/** The request left this browser, and no answer says what the server did with it. */
+export function requestUnanswered(error: unknown): boolean {
+  if (
+    error instanceof RequestNotDispatchedError ||
+    String((error as { code?: unknown } | null)?.code).startsWith("auth/")
+  )
+    return false;
+  // The server's own words are an answer, also with a 5xx status. A 502 comes from the service in front of it, which
+  // lost the server and does not know the result.
+  if (error instanceof HttpError && error.status !== 502 && typeof error.data.error === "string") return false;
+  return uploadUnanswered(error);
+}
+
+/** What staff read when a change of the public status got no answer. */
+export function unansweredChange(label: string): { title: string; message: string } {
+  return {
+    title: `No answer came for “${label}”`,
+    message:
+      "It may be done already. Check your connection, then reload the content to see its status before you try again.",
+  };
+}
+
 /** The server refused the file or its details, so staff must change something before it can upload. */
 export function uploadNeedsChanges(error: unknown): boolean {
   return (

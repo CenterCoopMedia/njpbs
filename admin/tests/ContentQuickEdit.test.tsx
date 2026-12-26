@@ -8,6 +8,7 @@ import {
   type ContentQuickActionsApi,
 } from "../src/context/ContentQuickActionsContext";
 import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
+import { CONNECTION_FAILED_MESSAGE } from "../src/lib/functions";
 
 const principal = {
   id: "sa",
@@ -135,6 +136,19 @@ describe("ContentQuickEdit", () => {
       });
     });
     expect(api.saveRecordMetadata).not.toHaveBeenCalled();
+  });
+
+  it("does not say that a status change failed when no answer came", async () => {
+    const api = postApi({
+      loadRecord: vi.fn(async () => ({ id: "event-1", type: "event", title: "Open house", status: "archived", createdBy: "sa", version: 7 })),
+      transition: vi.fn().mockRejectedValue(new TypeError(CONNECTION_FAILED_MESSAGE)),
+    });
+    renderQuickEdit(api, { kind: "event", recordId: "event-1" });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm restore to draft" }));
+    expect(await screen.findByText("No answer came for “Restore to draft”")).toBeInTheDocument();
+    expect(screen.queryByText("Status was not changed")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload quick edit" }));
+    await waitFor(() => expect(api.loadRecord).toHaveBeenCalledTimes(2));
   });
 
   it("loads and saves bounded Post metadata against the opened version", async () => {
