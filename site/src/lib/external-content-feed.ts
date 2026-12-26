@@ -29,7 +29,7 @@ import type { PageBlock } from "../../../packages/content-core/src/content-model
 import { isTableFigure } from "../../../packages/content-core/src/data-figure.ts";
 import type { CmsPostBuildData } from "./cms-posts-loader";
 import { newscastTitleDate } from "../../../packages/content-core/src/home-newscast-source";
-import { pbsImageAtWidth } from "../../../packages/content-core/src/home-rail-render";
+import { pbsArtAtWidth } from "../../../packages/content-core/src/cms-image-variants";
 import type { ExternalRssProvider } from "./external-rss-provider";
 import type { CmsProgramBuildData } from "./cms-programs-loader";
 import { resolveRecordCard, type RecordCardPayload } from "./record-card-resolution";
@@ -409,7 +409,7 @@ function newscastsByDate(provider: ExternalRssProvider | undefined): ReadonlyMap
         kind: "player",
         title: episode.title,
         durationSeconds: episode.durationSeconds,
-        thumbnailUrl: poster ? pbsImageAtWidth(poster, 960) : undefined,
+        thumbnailUrl: poster ? pbsArtAtWidth(poster, 960) : undefined,
       });
     }
   return episodes;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Show pictures load faster",
+  "body": "The home page, the program pages and the page for a wrong address now ask PBS for a copy of each show picture that fits the screen. The home page loads 0.3 to 0.8 MB of show pictures, where it loaded 6.3 MB. The pictures look the same and stay sharp on phones. If PBS cannot make the small copy, the reader gets the full picture.",
+  "prs": []
+}

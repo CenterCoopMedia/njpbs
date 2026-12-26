@@ -98,7 +98,10 @@ describe("shared Home rail content boundary", () => {
         false,
         { title: "Programs", moreLabel: "Browse", presentation, columns: 3 },
       );
-      expect(trusted).toContain('src="https://image.pbs.org/program.jpg"');
+      expect(trusted).toContain(
+        'src="https://image.pbs.org/program.jpg" srcset="https://image.pbs.org/program.jpg?format=webp&amp;resize=320x 320w, ',
+      );
+      expect(trusted).toMatch(/ sizes="auto, [^"]+" alt="" loading="lazy"/);
       expect(trusted).toContain('referrerpolicy="no-referrer"');
     }
   });

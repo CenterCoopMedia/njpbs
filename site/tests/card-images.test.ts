@@ -108,14 +108,12 @@ const OTHER_ADDRESSES: Record<string, string> = {
   "components/record-cards/ProgramCard.astro program.art.url": "Program records do not carry small files here",
   "components/record-cards/SponsorCard.astro sponsor.logoUrl": "a logo",
   "islands/NJHero.astro fallbackSrc": "a file of this site",
-  "pages/404.astro card.image": "a file of this site",
+  "pages/404.astro card.image": "a file of this site, or PBS art with cmsImageSources",
   "pages/_design-system.astro asset.path": "a file of this site",
   "pages/events/[...slug].astro event.image.url": "the one main picture of an Event page",
   "pages/programs/[...index].astro image.url": "Program records do not carry small files here",
-  "pages/watch/programs/[...slug].astro program.image ? pbsImageAtWidth(program.image, 960) : pbsArtworkFallback":
-    "PBS makes the 960 px file",
-  "pages/watch/programs/[...slug].astro episode.image ? pbsImageAtWidth(episode.image, 960) : pbsArtworkFallback":
-    "PBS makes the 960 px file",
+  "pages/watch/programs/[...slug].astro program.image ?? pbsArtworkFallback": "PBS art with cmsImageSources",
+  "pages/watch/programs/[...slug].astro episode.image ?? pbsArtworkFallback": "PBS art with cmsImageSources",
 };
 
 it("lets no new image tag take an original address (#2241)", () => {
