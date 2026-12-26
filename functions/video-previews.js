@@ -8,6 +8,7 @@ const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require(
 const { objectKeyWithinSource } = require("./lib/media-sources");
 const { PREVIEW_JOBS, claimPreview, savePreview, renditionState } = require("./lib/video-preview-job");
 const { createVideoPreviewProcessor } = require("./lib/video-preview-processor");
+const { SourceObjectError } = require("./lib/s3-media-source");
 const { safeStorageDiagnostic } = require("./lib/source-original-state");
 
 const ENABLED = defineString("CMS_MEDIA_PREVIEW_PROCESSING_ENABLED", { default: "false" });
@@ -32,6 +33,25 @@ function previewProcessorConfig() {
     controlRoleArn: CONTROL_ROLE.value(),
     workflowArn: WORKFLOW.value(),
   };
+}
+
+/** Why the conversion ended, when storage or the workflow can prove the outcome. */
+function finalErrorCode(error) {
+  if (["original_archived", "original_restoring"].includes(error?.code)) return "original_archived";
+  if (error instanceof SourceObjectError) return "source_unavailable";
+  return error?.conversionEnded ?? null;
+}
+
+function previewCheckRefused(error) {
+  if (error?.previewCheckRefused) return true;
+  const status = error?.$metadata?.httpStatusCode;
+  const retryable =
+    error?.$retryable ||
+    [408, 429].includes(status) ||
+    /throttl|timeout|tooManyRequests|slowDown/i.test(error?.name ?? "");
+  // The provider can explicitly refuse the request. Throttling and timeouts say
+  // nothing about the conversion, including when the provider reports them as 400.
+  return status >= 400 && status < 500 && !retryable;
 }
 
 async function processPreviewTick({
@@ -76,27 +96,34 @@ async function processPreviewTick({
       }
     } catch (error) {
       // Provider errors may include private URLs. Persist only a fixed diagnostic code.
-      if (["original_archived", "original_restoring"].includes(error?.code)) {
-        await save(
-          { phase: "failed", active: false },
-          renditionState(job, "failed", { errorCode: "original_archived" }),
-        );
+      const errorCode = finalErrorCode(error);
+      if (errorCode) {
+        await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode }));
+        if (errorCode === "processing_failed") {
+          logger.error("Video preview check ended", { jobId: job.id, phase: job.phase, errorCode });
+        }
         continue;
       }
+      if (previewCheckRefused(error)) {
+        await save(
+          { phase: "needs_reconciliation", active: false },
+          renditionState(job, "failed", { errorCode: "processing_failed" }),
+        );
+        logger.error("Video preview check refused", { jobId: job.id, phase: job.phase });
+        continue;
+      }
+      // Without an answer the conversion can still run or be finished, so the next tick asks again.
       const failures = (job.failures ?? 0) + 1;
-      const terminal = failures >= 5;
-      await save(
-        { failures, ...(terminal ? { phase: "needs_reconciliation", active: false } : {}) },
-        terminal ? renditionState(job, "failed", { errorCode: "processing_failed" }) : undefined,
-      );
-      logger.warn("Video preview step failed", {
+      await save({ failures });
+      logger.error("Video preview check will retry", {
         jobId: job.id,
         phase: job.phase,
         failures,
         status: Number.isInteger(error?.$metadata?.httpStatusCode) ? error.$metadata.httpStatusCode : null,
       });
     } finally {
-      await save({ leaseUntil: 0 });
+      // The query takes the job with the oldest check first.
+      await save({ leaseUntil: now() });
       jobs.push({ jobId: job.id, phase: job.phase });
     }
   }

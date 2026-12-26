@@ -967,13 +967,14 @@ export function VideoViewerBody({
   const originalReadyMessage = ["archived", "restoring"].includes(asset.original?.state ?? "")
     ? "The original needs restoration. Check the original status in the video details."
     : "Check the original status in the video details before downloading.";
+  const makeCopyMessage = canReplace && canEditMetadata ? "Under File versions, choose Make a new viewing copy. " : "";
   const emptyPreview =
     viewingCopy?.state === "processing"
       ? { title: "Preparing preview", description: `This can take time for large files. ${originalReadyMessage}` }
       : viewingCopy?.state === "failed"
-        ? { title: "Preview unavailable", description: originalReadyMessage }
+        ? { title: "Preview unavailable", description: `${makeCopyMessage}${originalReadyMessage}` }
         : viewingCopy?.state === "not_prepared"
-          ? { title: "Preview not prepared", description: originalReadyMessage }
+          ? { title: "Preview not prepared", description: `${makeCopyMessage}${originalReadyMessage}` }
           : {
               title: "Download to watch",
               description: "This video format needs a compatible player on your computer.",

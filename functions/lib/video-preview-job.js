@@ -89,11 +89,7 @@ async function savePreview(db, ref, job, changes, rendition) {
       // Ordinary originals can still be converting after a replacement is
       // promoted. Keep polling their exact execution, without publishing its
       // rendition onto the new file, until the provider settles.
-      if (
-        (job.phase === "running" || changes.phase === "running") &&
-        changes.phase !== "needs_reconciliation" &&
-        !terminal
-      ) {
+      if ((job.phase === "running" || changes.phase === "running") && !terminal) {
         tx.update(ref, { ...changes, updatedAt: new Date().toISOString() });
         return true;
       }

@@ -481,8 +481,8 @@ the content that uses it.
 
 - **Replace file** puts another file in place of the original, for example a corrected edit.
 - **Make a new viewing copy** makes the web copy again from the same original, for example when the
-  web copy is too quiet. The original, transcript and clips stay the same. If the original is archived,
-  restore it first.
+  web copy is too quiet or could not be prepared. The original, transcript and clips stay the same. If the
+  original is archived, restore it first.
 
 1. Save or discard any unsaved detail changes.
 2. Select **Replace file** and choose the new file, or select **Make a new viewing copy**.
@@ -490,7 +490,8 @@ the content that uses it.
 4. During an upload, wait or select **Pause upload**. Select **Resume replacement** and choose the same file to continue.
 
 You can leave the video while Boardwalk prepares the new version. The current one stays in use. A
-media alert on Home tells you when the new version is ready to watch, is in use or failed.
+media alert on Home tells you when the new version is ready to watch, is in use or failed. A video that had
+no viewing copy goes back to **Preparing preview** in Videos until its copy is ready.
 
 A video with a transcript gets a new transcript for its new file. Corrections to the current transcript
 do not move to it. A new viewing copy keeps the transcript and its corrections.
@@ -1177,8 +1178,9 @@ checks an authorized staff request.
 
 - If the library says **Video library unavailable**, select **Try again**.
 - If ready playback fails, select **Refresh preview**.
-- If the card says **Preview unavailable**, download the original and report the
-  preview error reference under **File information**.
+- If the card says **Preview unavailable**, open the video and select **Make a new
+  viewing copy** under **File versions**. If it fails again, report the preview
+  error reference under **File information**.
 - If a transfer says **Transfer interrupted**, select the resume control and
   provide the original file when asked.
 - If uploads are unavailable, check for another open Boardwalk tab. If the

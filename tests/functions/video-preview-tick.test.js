@@ -47,7 +47,7 @@ it('finalizes a finished job behind a still-running job in the same tick', async
   const processor = processors.createVideoPreviewProcessor(config, { client: { send: async command =>
     command.input.executionArn === running.job.executionArn ? { status: 'RUNNING' } : succeeded(finished.job) } });
   await previews.processPreviewTick({ firestore: db, config, processor });
-  expect((await db.collection(jobs.PREVIEW_JOBS).doc(running.job.id).get()).data()).toMatchObject({ active: true, phase: 'running', leaseUntil: 0 });
+  expect((await db.collection(jobs.PREVIEW_JOBS).doc(running.job.id).get()).data()).toMatchObject({ active: true, phase: 'running' });
   expect((await db.collection(jobs.PREVIEW_JOBS).doc(finished.job.id).get()).data()).toMatchObject({ active: false, phase: 'ready' });
   expect((await db.collection('mediaSourceAssets').doc(finished.asset.id).get()).data().rendition).toMatchObject({ state: 'ready', attemptId: finished.job.attemptId });
 });
@@ -59,8 +59,75 @@ it('continues to the next job after a provider failure', async () => {
     return succeeded(finished.job);
   } } });
   await previews.processPreviewTick({ firestore: db, config, processor });
-  expect((await db.collection(jobs.PREVIEW_JOBS).doc(failed.job.id).get()).data()).toMatchObject({ active: true, failures: 1, leaseUntil: 0 });
+  expect((await db.collection(jobs.PREVIEW_JOBS).doc(failed.job.id).get()).data()).toMatchObject({ active: true, failures: 1 });
   expect((await db.collection('mediaSourceAssets').doc(finished.asset.id).get()).data().rendition.state).toBe('ready');
+});
+
+it('finds the finished viewing copy after an hour without an answer from the provider', async () => {
+  const [{ asset, job }] = await seed(1);
+  let away = true;
+  const processor = processors.createVideoPreviewProcessor(config, { client: { send: async () => {
+    if (away) throw Object.assign(new Error('connect ETIMEDOUT'), { name: 'TimeoutError' });
+    return succeeded(job);
+  } } });
+  const start = Date.now();
+  const tick = minute => previews.processPreviewTick({ firestore: db, config, processor, now: () => start + minute * 60_000 });
+  const rendition = async () => (await db.collection('mediaSourceAssets').doc(asset.id).get()).data().rendition;
+  for (let minute = 0; minute < 60; minute++) await tick(minute);
+  expect(await rendition()).toBeUndefined();
+  away = false;
+  await tick(60);
+  expect(await rendition()).toMatchObject({ state: 'ready', attemptId: job.attemptId });
+});
+
+it.each([
+  ['the workflow does not know the conversion', () => { throw Object.assign(new Error('gone'), { name: 'ExecutionDoesNotExist' }); }, 'conversion_failed'],
+  ['the output cannot be read', () => ({ status: 'SUCCEEDED', output: '{' }), 'processing_failed'],
+  ['the output names another attempt', job => succeeded({ ...job, attemptId: 'other' }), 'processing_failed'],
+])('ends the job at once when %s', async (_name, answer, errorCode) => {
+  const [{ asset, job }] = await seed(1);
+  const processor = processors.createVideoPreviewProcessor(config, { client: { send: async () => answer(job) } });
+  await previews.processPreviewTick({ firestore: db, config, processor });
+  expect((await db.collection(jobs.PREVIEW_JOBS).doc(job.id).get()).data()).toMatchObject({ active: false, phase: 'failed' });
+  expect((await db.collection('mediaSourceAssets').doc(asset.id).get()).data().rendition).toMatchObject({ state: 'failed', errorCode });
+});
+
+it.each([
+  ['ThrottlingException', 400],
+  ['RequestTimeout', 400],
+  ['TooManyRequestsException', 429],
+  ['ServiceUnavailable', 503],
+])('keeps the same attempt after a %s response', async (name, httpStatusCode) => {
+  const [{ job }] = await seed(1);
+  const processor = processors.createVideoPreviewProcessor(config, { client: { send: async () => {
+    throw Object.assign(new Error('check unanswered'), { name, $metadata: { httpStatusCode } });
+  } } });
+  await previews.processPreviewTick({ firestore: db, config, processor });
+  expect((await db.collection(jobs.PREVIEW_JOBS).doc(job.id).get()).data()).toMatchObject({
+    active: true, phase: 'running', attemptId: job.attemptId, failures: 1,
+  });
+});
+
+it('ends a job whose original is gone from storage', async () => {
+  const [{ asset, job }] = await seed(1);
+  await db.collection(jobs.PREVIEW_JOBS).doc(job.id).update({ phase: 'pending' });
+  const processor = processors.createVideoPreviewProcessor(config, {
+    s3: { send: async () => { throw Object.assign(new Error('missing'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }); } },
+    client: { send: async () => { throw new Error('must not start'); } },
+  });
+  await previews.processPreviewTick({ firestore: db, config, processor });
+  expect((await db.collection('mediaSourceAssets').doc(asset.id).get()).data().rendition).toMatchObject({ state: 'failed', errorCode: 'source_unavailable' });
+});
+
+it('gives a sixth video its turn while five longer ones run', async () => {
+  const entries = await seed(6);
+  const sixth = entries[5];
+  const processor = processors.createVideoPreviewProcessor(config, { client: { send: async command =>
+    command.input.executionArn === sixth.job.executionArn ? succeeded(sixth.job) : { status: 'RUNNING' } } });
+  const start = Date.now();
+  for (let minute = 0; minute < 2; minute++)
+    await previews.processPreviewTick({ firestore: db, config, processor, now: () => start + minute * 60_000 });
+  expect((await db.collection('mediaSourceAssets').doc(sixth.asset.id).get()).data().rendition?.state).toBe('ready');
 });
 
 it('uses all five batch slots for eligible jobs, including a lease expiring now', async () => {

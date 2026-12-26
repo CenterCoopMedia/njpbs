@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Make the viewing copy of a video again after it failed",
+  "body": "When a video had no viewing copy, for example because processing failed, Make a new viewing copy was turned off and the only way out was to upload the whole file again. You can now choose it for every video in Videos. Boardwalk also no longer marks a viewing copy as failed when it only lost its connection for a few minutes.",
+  "prs": []
+}

@@ -68,6 +68,14 @@ function parseReplacementChoice(value) {
   return { ...parseReplacementRequest(video), replacementId, action };
 }
 
+function parseViewingCopyRequest(value) {
+  const { firstCopy, ...request } = value ?? {};
+  if (firstCopy !== undefined && firstCopy !== true) {
+    throw new SourceMediaValidationError("The viewing copy request is invalid");
+  }
+  return { ...parseReplacementRequest(request, true), firstCopy };
+}
+
 const MAX_HISTORY = 20;
 
 async function getReplacement({ firestore, request, now = Date.now() }) {
@@ -153,7 +161,7 @@ const cmsRequestVideoViewingCopy = cmsOnRequest(
   httpOptions,
   makeHandler({
     maxBytes: 4096,
-    parse: (value) => parseReplacementRequest(value, true),
+    parse: parseViewingCopyRequest,
     operation: "metadata",
     usesUploader: false,
     run: async ({ firestore, actor, source, request }) => {

@@ -51,7 +51,7 @@ export function videoUploadCompletionMessage(asset: VideoUploadResult): string {
     : state === "processing"
       ? `${asset.name} uploaded. Its viewing copy is processing.`
       : state === "failed"
-        ? `${asset.name} uploaded. Its viewing copy could not be prepared. Check the video in Videos.`
+        ? `${asset.name} uploaded. Its viewing copy could not be prepared. Open the video in Videos and choose Make a new viewing copy.`
         : `${asset.name} uploaded to the video library.`;
 }
 

@@ -30,6 +30,7 @@ import {
   type BinnedVideo,
   type BinnedVideoUsagePage,
 } from "../../lib/source-media";
+import { VIEWING_COPY_STOPPED } from "../../lib/media-delete";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
 import { newsroomDay, newsroomTime } from "../../lib/newsroom-time";
 import { BinnedAudioUsage } from "../BinnedAudioUsage";
@@ -643,7 +644,7 @@ export function RecycleBin({
               : originalState === "restoring"
                 ? " The archived original is still being retrieved."
                 : "") +
-            (viewingCopyUnavailable ? " The viewing copy is unavailable because processing stopped." : ""),
+            (viewingCopyUnavailable ? VIEWING_COPY_STOPPED : ""),
         );
       } else if (row.kind === "collection") {
         const { collection } = await mutateMediaCollection(token, {

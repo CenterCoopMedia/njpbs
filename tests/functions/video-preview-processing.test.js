@@ -84,11 +84,12 @@ test('a successful step resets accumulated adapter failures',async()=>{
  assert.equal(rows.get(`mediaSourcePreviewJobs/${job.id}`).failures,1);
  assert.equal(rows.get(`mediaSourcePreviewJobs/${job.id}`).active,true);
 });
-test('permanent start errors stop automatic retries without creating a new attempt',async()=>{
- const job={...pendingPreview(asset),failures:4};const {db,rows}=memoryStore(job);
+test('a check without an answer never ends the job or its attempt',async()=>{
+ const job={...pendingPreview(asset),failures:40};const {db,rows}=memoryStore(job);
  await processPreviewTick({firestore:db,config:tickConfig,processor:async()=>{throw Error('permission');}});
  const saved=rows.get(`mediaSourcePreviewJobs/${job.id}`);
- assert.equal(saved.phase,'needs_reconciliation');assert.equal(saved.active,false);assert.equal(saved.attemptId,job.attemptId);
+ assert.equal(saved.phase,'pending');assert.equal(saved.active,true);assert.equal(saved.attemptId,job.attemptId);
+ assert.equal(rows.get('mediaSourceAssets/asset').rendition,undefined);
 });
 test('a replacement during processing cannot receive the stale output',async()=>{
  const job=pendingPreview(asset);const {db,rows}=memoryStore(job);
