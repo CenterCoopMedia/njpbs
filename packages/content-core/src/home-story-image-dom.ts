@@ -4,7 +4,7 @@ const mounted = new WeakSet<HTMLImageElement>();
 export function mountArtworkFallbacks(root: ParentNode = document): void {
   root
     .querySelectorAll<HTMLImageElement>(
-      ':is(img[data-fallback-src], img[srcset*="https://image.pbs.org/"]):not([data-home-hero-image], [data-home-story-image], [data-spotlight-fallback])',
+      ':is(img[data-fallback-src], img[srcset*="image.pbs.org/"]):not([data-home-hero-image], [data-home-story-image], [data-spotlight-fallback])',
     )
     .forEach((image) => {
       if (mounted.has(image)) return;
