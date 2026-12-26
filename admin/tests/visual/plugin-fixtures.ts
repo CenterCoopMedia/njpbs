@@ -21,7 +21,9 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
     ], ...branding } },
   connections,
 });
-const feedFigures = (step: number) => ({
+/** A made-up dataset release; an empty license keeps its public downloads closed. */
+export const release = (license: string) => ({ label: "Made-up electricity price", unit: "cents_kwh", value: 18.4, period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, geography: { level: "state", code: "NJ", label: "New Jersey" }, adjustment: "not_applicable", points: [{ period: "2026-09-01", value: 18.4 }], chartText: "Made-up numbers.", methodNote: "Made-up data.", comparators: [], source: { publisher: "Example agency", title: "Example", url: "https://example.test/rates" }, releasedOn: "2026-10-15", verifiedOn: "2026-10-16", changeKind: "new_release", changeNote: "", reuse: { display: "allowed", exports: license ? "allowed" : "unknown", evidence: "", note: "", license } });
+const feedFigures = (step: number) => ({ ...release(""),
   label: "Average residential price", unit: "cents_kwh", value: 18.4, period: { label: "December 2026", start: "2025-01-01", end: "2026-12-31" }, releasedOn: "2026-12-02",
   source: { publisher: "Example agency", title: "Monthly electricity prices", url: "https://example.org/prices" },
   points: Array.from({ length: 24 }, (_, i) => ({ period: new Date(Date.UTC(2025, i + 1, 0)).toISOString().slice(0, 10), value: Number((18.4 - (23 - i) * step / 4).toFixed(1)) })),
@@ -46,9 +48,6 @@ const PLUGINS = [
     description: "New Jersey figures with sources and embeds." }),
   status("tide-gauges", "Tide gauges", true, [], { summary: "Water levels from coastal gauges, every hour.", description: "Coastal water levels." }),
 ];
-
-/** A made-up dataset release; an empty license keeps its public downloads closed. */
-export const release = (license: string) => ({ label: "Made-up electricity price", unit: "cents_kwh", value: 18.4, period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, geography: { level: "state", code: "NJ", label: "New Jersey" }, adjustment: "not_applicable", points: [{ period: "2026-09-01", value: 18.4 }], chartText: "Made-up numbers.", methodNote: "Made-up data.", comparators: [], source: { publisher: "Example agency", title: "Example", url: "https://example.test/rates" }, releasedOn: "2026-10-15", verifiedOn: "2026-10-16", changeKind: "new_release", changeNote: "", reuse: { display: "allowed", exports: license ? "allowed" : "unknown", evidence: "", note: "", license } });
 
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

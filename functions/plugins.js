@@ -10,6 +10,7 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { fingerprint } = require("./lib/dataset-release-approval");
 const { DATASET_COLLECTION } = require("./lib/datasets");
+const { publicProjection } = require("./lib/dataset-dependencies");
 const {
   GITHUB_LINK_HINT,
   PluginError: ContractError,
@@ -440,19 +441,14 @@ async function remove({ firestore, actor, request, now }) {
 
 // A plugin, its active version and its connections. Only the active version: the staff read of held
 // and failed versions belongs to the plugin page's later slice (docs/cms/plugins.md, item 7).
-/** The numbers a publisher compares before approval: the waiting feed's, and the ones the dataset shows now. */
+/**
+ * What a publisher compares before approval: the waiting feed, and the release that the dataset shows now. The shared
+ * public projection chooses the fields, so the dialog gets everything that an approval publishes and nothing private.
+ */
 async function approvalFigures({ firestore, transaction, connection }) {
   const waiting = connection.pendingData?.release;
   if (!Array.isArray(waiting?.points)) return {};
-  const figures = ({ label, unit, value, period, points, source, releasedOn }) => ({
-    label,
-    unit,
-    value,
-    period,
-    points,
-    source,
-    releasedOn,
-  });
+  const publicRelease = (release) => publicProjection({ release }).release;
   const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
   const releaseId = (await transaction.get(datasetRef)).data()?.approvedReleaseId;
   let current = null;
@@ -462,7 +458,7 @@ async function approvalFigures({ firestore, transaction, connection }) {
     if (revision)
       current = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release;
   }
-  return { pendingRelease: figures(waiting), currentRelease: current ? figures(current) : null };
+  return { pendingRelease: publicRelease(waiting), currentRelease: current ? publicRelease(current) : null };
 }
 
 /** The charts of a version that Boardwalk draws on pages, each with the dataset its address names. */

@@ -293,7 +293,15 @@ describe("plugin host data path", () => {
     expect((await connection()).feedFailure).toBeNull();
 
     // A later feed waits again, and its approval publishes only that feed.
-    expect(await publish(await feed(release(19)))).toEqual({ pendingApproval: true });
+    const { period, geography, adjustment, source, reuse: { evidence, ...reuse } } = release(19);
+    const measure = { ...release(19), marginOfError: 0.4, breakdowns: [{ title: "County", rows: [{ label: "Essex", value: 49.4, marginOfError: 0.2 }] }],
+      comparators: [{ label: "United States", unit: "percent", value: 21, marginOfError: 0.1, period, geography, adjustment, source, comparisonNote: "" }] };
+    expect(await publish(await feed({ ...measure, nextReviewOn: "2030-01-01" }))).toEqual({ pendingApproval: true });
+    // The publisher gets every field that the approval publishes, and neither the permission evidence nor the review date.
+    expect(evidence).toBeTruthy();
+    const compared = (await call({ action: "status", pluginId: "data-hub" })).body.connections[0];
+    expect(compared.pendingRelease).toEqual({ ...measure, reuse });
+    expect(compared.currentRelease).toEqual({ ...release(18.4), reuse });
     const approved = await call({ action: "approve", ...await base(), pendingDigest: (await connection()).pendingDigest });
     expect(approved.body.publication, approved.body.error).toMatchObject({ published: true });
     expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });

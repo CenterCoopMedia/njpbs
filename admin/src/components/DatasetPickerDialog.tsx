@@ -12,10 +12,12 @@ import {
 } from "../../../packages/content-core/src/data-figure-render";
 import { isPublicFigureRelease } from "../../../packages/content-core/src/dataset-figures";
 import {
+  isTableRelease,
   validateAnyDatasetRelease,
   type AnyDatasetRelease,
-  type PublicTableRelease,
+  type DatasetTableRelease,
 } from "../../../packages/content-core/src/datasets";
+import { datasetChanges, measured } from "../lib/dataset-changes";
 import type { DatasetApi, DatasetSummary } from "../lib/datasets";
 import { Button, StatusBadge, TextInput } from "./ui/Primitives";
 import { focusIsLost } from "../lib/focus-lost";
@@ -25,12 +27,18 @@ export interface DataFigureDatasetApi extends DatasetApi {
 }
 
 /** The values under review: an approved release, or a draft that the choice will approve. */
-interface Candidate {
-  release: AnyDatasetRelease | DatasetPublicProjection["release"] | PublicTableRelease;
-  projection?: PublicFigureRelease;
-  /** One request id for each review of a draft, so a retry cannot approve twice. */
-  draft?: { id: string; baseVersion: number; requestId: string };
-}
+type Candidate =
+  | {
+      release: DatasetPublicProjection["release"] | Extract<PublicFigureRelease, { kind: "table" }>;
+      projection: PublicFigureRelease;
+      draft?: never;
+    }
+  | {
+      release: AnyDatasetRelease;
+      /** One request id for each review of a draft, so a retry cannot approve twice. */
+      draft: { id: string; baseVersion: number; requestId: string };
+      projection?: never;
+    };
 
 function availability(record: DatasetSummary, tables: boolean): { available: boolean; label: string } {
   if (record.archived) return { available: false, label: "Archived. This dataset cannot be selected." };
@@ -43,6 +51,59 @@ function availability(record: DatasetSummary, tables: boolean): { available: boo
   }
   if (record.state === "approved") return { available: true, label: "Approved" };
   return { available: true, label: `Approved release available. A ${record.state} update is in progress.` };
+}
+
+/** What the choice of a draft approves. The button after it takes the focus, so a long list scrolls in its own box. */
+function DraftTableRows({ release }: { release: DatasetTableRelease }) {
+  return (
+    <div className="dataset-picker-table-values">
+      <table>
+        <caption>Table values</caption>
+        <thead>
+          <tr>
+            <th scope="col">{release.rowLabel}</th>
+            {release.groupLabel ? <th scope="col">{release.groupLabel}</th> : null}
+            {release.columns.map((column) => (
+              <th key={column.key} scope="col">
+                {column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {release.rows.map((row) => (
+            <tr key={row.id}>
+              <th scope="row">{row.name}</th>
+              {release.groupLabel ? <td>{row.group}</td> : null}
+              {release.columns.map((column, index) => (
+                <td key={column.key}>{measured(row.values[index], column.unit) || "Missing"}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DraftValues({ release }: { release: AnyDatasetRelease }) {
+  const heading = useId();
+  return (
+    <>
+      <h4 id={heading}>Everything that readers can see</h4>
+      <div className="dataset-release-scroll" role="region" aria-labelledby={heading} tabIndex={0}>
+        <dl>
+          {datasetChanges(null, release).map(({ field, after }) => (
+            <div key={field}>
+              <dt>{field}</dt>
+              <dd>{after}</dd>
+            </div>
+          ))}
+        </dl>
+        {isTableRelease(release) ? <DraftTableRows release={release} /> : null}
+      </div>
+    </>
+  );
 }
 
 export function DatasetPickerDialog({
@@ -313,6 +374,7 @@ export function DatasetPickerDialog({
               ? `Numbers for each row: ${candidate.release.columns.map(({ label }) => label).join(", ")}.`
               : candidate.release.chartText}
           </p>
+          {candidate.draft ? <DraftValues release={candidate.release} /> : null}
           <Button
             ref={candidateChoice}
             variant="primary"

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "See everything that changes before you approve a plugin's numbers",
+  "body": "When you approve a waiting feed on the Plugins page, Boardwalk now lists each value that differs from the published release. That includes categories, such as counties, and comparisons, margins of error and notes. Before, it could say that no number differs when a category had changed. A first feed shows everything that it publishes. When you approve a dataset draft while you add a data figure, you now also see all of its values first.",
+  "prs": []
+}

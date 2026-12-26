@@ -434,8 +434,13 @@ a feed until a private signed-in channel exists.
    its first release through the approval flow. If the schema names a field
    that is missing or incompatible, choose **Change dataset**. The first valid
    feed, or the first after a schema change, waits as pending. A staff member with
-   `datasets.approve` approves it in Boardwalk. The approval dialog shows the feed's
-   numbers beside the published ones, from the plugin's own `status` read; the list
+   `datasets.approve` approves it in Boardwalk. The approval dialog lists every
+   public field that differs from the published release, such as a category, a
+   comparison or a margin of error, and shows the history of both. Before the first
+   release it lists every public field of the feed. `approvalFigures`
+   (`functions/plugins.js`) sends both releases through the shared public
+   projection, and `datasetChanges` (`admin/src/lib/dataset-changes.ts`) compares
+   them. Only the plugin's own `status` read has them; the list
    read leaves them out. The approval names the
    waiting feed's digest that the staff member saw, and a newer feed is
    refused with 409 until they look again. This is the election

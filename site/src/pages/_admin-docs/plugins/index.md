@@ -172,8 +172,10 @@ can approve the dataset.
 **The first feed from a plugin:**
 
 1. Open **Plugins** and select the plugin with the status **Needs approval**.
-2. Under **Data connections**, select **Approve**. Boardwalk shows the waiting numbers
-   beside the published ones, with a link to the source.
+2. Under **Data connections**, select **Approve**. Boardwalk lists everything that differs
+   from the published release, such as a category, a comparison or a margin of error. For a
+   first feed, it lists everything that the feed publishes. The history and a link to the
+   source are there too.
 3. Compare the numbers with the source. If they are right, select **Approve and
    publish**. If they are wrong, select **Cancel**, then **Decline**. Give the reason and
    tell the plugin's owner. The published numbers stay as they are.

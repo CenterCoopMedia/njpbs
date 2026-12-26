@@ -2,6 +2,7 @@ import { formatDatasetMargin, formatDatasetValue } from "../../../packages/conte
 import {
   isTableRelease,
   type AnyDatasetRelease,
+  type DatasetPoint,
   type DatasetRelease,
   type DatasetTableRelease,
   type DatasetUnit,
@@ -41,19 +42,26 @@ export function measured(value: number | null, unit: DatasetUnit, margin?: numbe
   return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetMargin(margin, unit)}`);
 }
 
+export function observed(point: DatasetPoint, unit: DatasetUnit): string {
+  return point.value === null
+    ? `Missing: ${point.missingReason ?? ""}`
+    : measured(point.value, unit, point.marginOfError);
+}
+
+/** The public fields of a measure. A stored release fits too, and the comparison leaves out its private fields. */
+export type PublicMeasure = Omit<DatasetRelease, "nextReviewOn" | "reuse"> & {
+  reuse: Omit<DatasetRelease["reuse"], "evidence">;
+};
+
 /** The fields of a measure alone. A table lists its own fields, and its rows are compared by code (`tableNumberChanges`). */
 function addMeasure(
-  release: DatasetRelease,
+  release: PublicMeasure,
   add: (name: string, text: string | undefined) => void,
   addPeriod: (prefix: string, value: DatasetRelease["period"]) => void,
   addSource: (prefix: string, value: DatasetRelease["source"]) => void,
 ) {
   const { unit } = release;
-  for (const point of release.points)
-    add(
-      `Observation ${point.period}`,
-      point.value === null ? `Missing: ${point.missingReason ?? ""}` : measured(point.value, unit, point.marginOfError),
-    );
+  for (const point of release.points) add(`Observation ${point.period}`, observed(point, unit));
   for (const list of release.breakdowns ?? []) {
     add(`${list.title}: column title`, list.rowLabel);
     add(`${list.title}: order of the bars`, list.order && "highest value first");
@@ -63,6 +71,7 @@ function addMeasure(
   for (const item of release.comparators) {
     const prefix = `${item.label}: `;
     add(`${prefix}value`, measured(item.value, item.unit, item.marginOfError));
+    add(`${prefix}unit`, item.unit.replaceAll("_", " "));
     addPeriod(prefix, item.period);
     add(`${prefix}place`, `${item.geography.label} (${item.geography.level} ${item.geography.code})`);
     add(`${prefix}adjustment`, item.adjustment.replaceAll("_", " "));
@@ -74,6 +83,7 @@ function addMeasure(
 function addTable(release: DatasetTableRelease, add: (name: string, text: string | undefined) => void) {
   add("Row title", release.rowLabel);
   add("Group title", release.groupLabel);
+  add("Name of the total", release.total?.name);
   release.columns.forEach((column, index) => {
     add(`Column ${index + 1}`, `${column.label} (${column.unit.replaceAll("_", " ")})`);
     if (release.total) add(`Total, ${column.label}`, measured(release.total.values[index], column.unit));
@@ -83,7 +93,7 @@ function addTable(release: DatasetTableRelease, add: (name: string, text: string
 }
 
 /** Every public or permission field as a name and a text, in the order of the form. Names are unique. */
-function shownFields(release: AnyDatasetRelease): Map<string, string> {
+function shownFields(release: PublicMeasure | DatasetTableRelease): Map<string, string> {
   const { period, geography, source, reuse } = release;
   const rows = new Map<string, string>();
   const add = (name: string, text: string | undefined) => {
@@ -104,6 +114,7 @@ function shownFields(release: AnyDatasetRelease): Map<string, string> {
   else {
     add("Measure label", release.label);
     add("Value", measured(release.value, release.unit, release.marginOfError));
+    add("Unit", release.unit.replaceAll("_", " "));
     add("Adjustment", release.adjustment.replaceAll("_", " "));
   }
   addPeriod("Reporting ", period);
@@ -123,10 +134,20 @@ function shownFields(release: AnyDatasetRelease): Map<string, string> {
   return rows;
 }
 
-/** What readers would see change between two versions of one release, in the order of the form. */
-export function datasetChanges(from: AnyDatasetRelease, to: AnyDatasetRelease): DatasetChange[] {
-  const before = shownFields(from);
+/**
+ * What readers would see change between two versions of one release, in the order of the form. Without an earlier
+ * version, that is every public field.
+ */
+export function datasetChanges(
+  from: PublicMeasure | DatasetTableRelease | null,
+  to: PublicMeasure | DatasetTableRelease,
+): DatasetChange[] {
+  const before = from ? shownFields(from) : new Map<string, string>();
+  // A new release takes this public note off the page. The person who corrects a release again writes the next note.
+  if (from?.changeKind === "correction" && to.changeKind === "new_release")
+    before.set("Correction note", from.changeNote);
   const after = shownFields(to);
+  if (!from && to.changeKind === "correction" && to.changeNote.trim()) after.set("Correction note", to.changeNote);
   return [...new Set([...after.keys(), ...before.keys()])]
     .map((field) => ({ field, before: before.get(field) ?? "", after: after.get(field) ?? "" }))
     .filter((change) => change.before !== change.after);

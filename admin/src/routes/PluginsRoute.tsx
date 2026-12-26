@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
+import { datasetChanges, measured, observed } from "../lib/dataset-changes";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import { pluginNoticeUrl } from "../lib/functions";
 import {
@@ -45,7 +46,7 @@ import {
   type PluginPermission,
 } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
-import { formatDatasetDate, formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
+import { formatDatasetDate } from "../../../packages/content-core/src/data-figure-render";
 import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/src/datasets";
 import { AP_MONTHS } from "../../../packages/content-core/src/editorial-date-format";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
@@ -1520,7 +1521,7 @@ function PluginGuideLink() {
 
 // ---- Detail view ----
 
-/** The waiting feed's numbers beside the published ones, newest first. */
+/** Everything that the waiting feed would publish beside what is public now. The history is newest first. */
 function FeedFigures({ connection }: { connection: PluginConnection }) {
   const waiting = connection.pendingRelease;
   if (!waiting) {
@@ -1528,23 +1529,27 @@ function FeedFigures({ connection }: { connection: PluginConnection }) {
   }
   const current = connection.currentRelease;
   const published = new Map(current?.points.map((point) => [point.period, point]));
-  const shown = (point: DatasetPoint | undefined, unit: DatasetUnit) =>
-    !point ? "Not published" : point.value === null ? "Missing" : formatDatasetValue(point.value, unit);
-  const rows = [...waiting.points].reverse().map((point) => {
-    const value = shown(point, waiting.unit);
-    const before = current ? shown(published.get(point.period), current.unit) : "";
-    return { period: point.period, value, before, changed: Boolean(current) && value !== before };
+  const pending = new Map(waiting.points.map((point) => [point.period, point]));
+  const periods = [...new Set([...pending.keys(), ...published.keys()])].sort((left, right) =>
+    right.localeCompare(left),
+  );
+  const shown = (point: DatasetPoint | undefined, unit: DatasetUnit, absent: string) =>
+    point ? observed(point, unit) : absent;
+  const rows = periods.map((period) => {
+    const value = shown(pending.get(period), waiting.unit, "Not in this feed");
+    const before = current ? shown(published.get(period), current.unit, "Not published") : "";
+    return { period, value, before, changed: Boolean(current) && value !== before };
   });
   const changed = rows.filter((row) => row.changed).length;
-  const waitingPeriods = new Set(waiting.points.map((point) => point.period));
-  const dropped = current?.points.filter((point) => !waitingPeriods.has(point.period)).length ?? 0;
+  // The history has its own table.
+  const changes = datasetChanges(current ? { ...current, points: [] } : null, { ...waiting, points: [] });
   return (
     <div className="plugins-feed">
       <dl className="plugins-facts">
         <dt>Main number</dt>
         <dd>
-          <strong>{formatDatasetValue(waiting.value, waiting.unit)}</strong>
-          {current ? ` (published now: ${formatDatasetValue(current.value, current.unit)})` : ""}
+          <strong>{measured(waiting.value, waiting.unit, waiting.marginOfError)}</strong>
+          {current ? ` (published now: ${measured(current.value, current.unit, current.marginOfError)})` : ""}
         </dd>
         <dt>Period</dt>
         <dd>{waiting.period.label}</dd>
@@ -1558,15 +1563,37 @@ function FeedFigures({ connection }: { connection: PluginConnection }) {
         <dt>Released</dt>
         <dd>{formatDatasetDate(waiting.releasedOn)}</dd>
       </dl>
-      {current ? (
+      {changes.length ? (
+        <table className="plugins-feed-table">
+          <caption>{current ? "Changes from the published release" : "What this feed publishes"}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Field</th>
+              <th scope="col">Waiting feed</th>
+              {current ? <th scope="col">Published now</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {changes.map((change) => (
+              <tr key={change.field}>
+                <th scope="row">{change.field}</th>
+                <td>{change.after || "Not in this feed"}</td>
+                {current ? <td>{change.before || "Not published"}</td> : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {changed ? (
         <p>
-          {changed === 0 ? "No number" : changed === 1 ? "1 number" : `${changed} numbers`} in the table{" "}
-          {changed > 1 ? "differ" : "differs"} from the published release.
-          {dropped ? ` ${dropped} published ${dropped === 1 ? "date is" : "dates are"} not in this feed.` : ""}
+          {changed === 1 ? "1 observation in the history differs" : `${changed} observations in the history differ`}{" "}
+          from the published release.
         </p>
+      ) : current && !changes.length ? (
+        <p>This feed has the same numbers and text as the published release.</p>
       ) : null}
       <table className="plugins-feed-table">
-        <caption className="sr-only">Numbers in the waiting feed</caption>
+        <caption>History</caption>
         <thead>
           <tr>
             <th scope="col">Date</th>
@@ -1845,32 +1872,37 @@ function ConnectionRow({
                 </Link>
               ) : null}
               {awaitsApproval(connection) && !removed ? (
-                <Button
-                  variant="primary"
-                  disabled={refreshing && connection.pendingRelease === undefined}
-                  onClick={() =>
-                    ask({
-                      title: `Approve the waiting feed for ${title}?`,
-                      body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. ${laterFeeds}`],
-                      content: <FeedFigures connection={connection} />,
-                      confirmLabel: "Approve and publish",
-                      busyLabel: "Publishing",
-                      run: async () => {
-                        await api.connection({
-                          action: "approve",
-                          pluginId,
-                          datasetKey,
-                          baseVersion,
-                          pendingDigest: connection.pendingDigest ?? "",
-                        });
-                        refresh();
-                      },
-                    })
-                  }
-                >
-                  <Icon name="check" />
-                  Approve
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={connection.pendingRelease === undefined}
+                    onClick={() =>
+                      ask({
+                        title: `Approve the waiting feed for ${title}?`,
+                        body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. ${laterFeeds}`],
+                        content: <FeedFigures connection={connection} />,
+                        confirmLabel: "Approve and publish",
+                        busyLabel: "Publishing",
+                        run: async () => {
+                          await api.connection({
+                            action: "approve",
+                            pluginId,
+                            datasetKey,
+                            baseVersion,
+                            pendingDigest: connection.pendingDigest ?? "",
+                          });
+                          refresh();
+                        },
+                      })
+                    }
+                  >
+                    <Icon name="check" />
+                    Approve
+                  </Button>
+                  {!refreshing && connection.pendingRelease === undefined ? (
+                    <p>Refresh the plugin to review the waiting feed before approval.</p>
+                  ) : null}
+                </>
               ) : null}
               {connection.pendingDigest && !removed ? (
                 <Button

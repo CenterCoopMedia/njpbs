@@ -195,6 +195,7 @@ module.exports = {
   digest,
   figureBlocks,
   validateFrozenDatasetFigures,
+  publicProjection,
   readApprovedDatasetProjection,
   approvedRevisionProjection,
   readApprovedDatasetRelease,

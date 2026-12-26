@@ -29,8 +29,7 @@
 .dataset-figure-summary p,
 .dataset-figure-shared-note,
 .dataset-picker-dialog p,
-.dataset-picker-dialog h2,
-.dataset-picker-dialog h3 {
+.dataset-picker-dialog :is(h2, h3, h4) {
   margin: 0;
 }
 
@@ -314,7 +313,22 @@
 .dataset-release-scroll {
   block-size: 18rem;
   margin-top: var(--space-4);
-  overflow-y: auto;
+  overflow: auto;
+}
+
+.dataset-picker-table-values table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dataset-picker-table-values :is(caption, th, td) {
+  text-align: start;
+  padding: var(--space-2);
+}
+
+.dataset-picker-table-values :is(th, td) {
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-variant-numeric: tabular-nums;
 }
 
 .dataset-decision {
