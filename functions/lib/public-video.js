@@ -50,6 +50,8 @@ class PublicVideoError extends Error {
   }
 }
 
+class PublicVideoCopyBusyError extends PublicVideoError {}
+
 function versionName(versionId, publicGeneration) {
   const identity = publicGeneration > 0 ? JSON.stringify([versionId, publicGeneration]) : String(versionId);
   return createHash("sha256").update(identity).digest("hex");
@@ -205,8 +207,8 @@ async function publishSourceVideo({
   pendingWithdrawalUrls = [],
   publicGeneration = 0,
   // The captions of the present public copy that stay valid (public-video-captions.js).
-  captions,
-  captionSources,
+  captions = undefined,
+  captionSources = undefined,
   now = () => new Date().toISOString(),
   multipart = MULTIPART,
   beforeCopy = async () => {},
@@ -296,7 +298,7 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
       throw new PublicVideoError("The video changed before its public copy was prepared. Publish again shortly.");
     }
     if (record?.operation?.expiresAt > now) {
-      throw new PublicVideoError("This video's public copy is changing. Publish again shortly.");
+      throw new PublicVideoCopyBusyError("This video's public copy is changing. Publish again shortly.");
     }
     const generation = record?.publicGeneration ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) {
@@ -529,6 +531,7 @@ module.exports = {
   IMMUTABLE_CACHE,
   PUBLIC_VIDEO_COLLECTION,
   PUBLIC_VIDEO_OPERATION_MS,
+  PublicVideoCopyBusyError,
   PublicVideoError,
   acquirePublicVideoCopy,
   publicVideoKeys,

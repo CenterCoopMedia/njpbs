@@ -22,6 +22,7 @@ const { CAPTION_LANGUAGES, isPublicVideoData, publicVideoUrls } = require("./vid
 const {
   IMMUTABLE_CACHE,
   PUBLIC_VIDEO_COLLECTION,
+  PublicVideoCopyBusyError,
   PublicVideoError,
   acquirePublicVideoCopy,
   publicUrl,
@@ -201,9 +202,12 @@ async function processCaptionMark({
   firestore,
   assetId,
   revision,
+  readTranscript,
+  r2,
+  publicOrigin,
+  log,
   now = Date.now(),
   migrate = migrateVideoReferences,
-  ...deps
 }) {
   const markRef = firestore.collection(CAPTION_MARKS).doc(assetId);
   const read = async () => {
@@ -221,12 +225,15 @@ async function processCaptionMark({
   let state = await read();
   if (state.mark?.revision !== revision) return;
   // Replay this delivery when the in-flight copy or withdrawal releases ownership.
-  if (state.record?.operation?.expiresAt > now) throw new Error("caption_public_copy_busy");
+  if (state.record?.operation?.expiresAt > now) return "caption_public_copy_busy";
   const asset = state.asset.exists ? parseSourceMediaAsset(state.asset.id, state.asset.data()) : null;
   const gone = () => !state.record?.media || state.record.revoked === true || !asset;
-  if (gone()) return finish(state.mark.revision);
+  if (gone()) {
+    await finish(state.mark.revision);
+    return;
+  }
   if (state.mark.compare) {
-    await copyCaptions({ firestore, asset, revision: state.mark.revision, now, ...deps });
+    await copyCaptions({ firestore, asset, revision: state.mark.revision, now, readTranscript, r2, publicOrigin });
     state = await read();
     if (state.mark?.revision !== revision || gone()) return;
   }
@@ -234,25 +241,55 @@ async function processCaptionMark({
     const { media } = state.record;
     const { deferred, failedOwners } = await migrate({ firestore, assetId, media });
     if (failedOwners.length)
-      deps.log.warn("Captions wait for a publication that needs repair", { assetId, owners: failedOwners });
+      log.warn("Captions wait for a publication that needs repair", {
+        reason: "caption_publication_needs_repair",
+        assetId,
+        owners: failedOwners,
+      });
     // The publish queues own work already enqueued. Retry only for a page
     // that could not accept a refresh, including one with another pending publish.
-    if (deferred) throw new Error("caption_publication_deferred");
+    if (deferred) return "caption_publication_deferred";
   }
   if (!state.mark.compare) await finish(state.mark.revision);
 }
 
-function createPublicCaptionHandler({ log, ...deps }) {
+function createPublicCaptionHandler({
+  firestore,
+  readTranscript,
+  r2,
+  publicOrigin,
+  log,
+  now = undefined,
+  migrate = undefined,
+}) {
   return async (event) => {
     const revision = event.data?.after.data()?.revision;
     if (!revision || event.data.before.data()?.revision === revision) return;
+    const { assetId } = event.params;
+    let reason;
     try {
-      await processCaptionMark({ ...deps, assetId: event.params.assetId, revision, log });
-    } catch {
-      // Provider errors may contain private addresses or transcript text.
-      log.error("Public caption event will retry", { assetId: event.params.assetId });
-      throw new Error("caption_delivery_retry");
+      reason = await processCaptionMark({
+        firestore,
+        readTranscript,
+        r2,
+        publicOrigin,
+        assetId,
+        revision,
+        log,
+        now,
+        migrate,
+      });
+    } catch (error) {
+      if (!(error instanceof PublicVideoCopyBusyError)) {
+        // Provider errors may contain private addresses or transcript text.
+        log.error("Public caption event will retry", { assetId });
+        throw new Error("caption_delivery_retry");
+      }
+      reason = "caption_public_copy_busy";
     }
+    if (!reason) return;
+    log.warn("Public caption event will retry", { assetId, reason });
+    throw new Error("caption_delivery_retry");
   };
 }
 

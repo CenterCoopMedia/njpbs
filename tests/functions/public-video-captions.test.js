@@ -161,6 +161,7 @@ describe("captions of a public video", () => {
     expect(await publicRecord()).toEqual({ media, publishedBy: "staff" });
     expect(await withdrawn()).toEqual([expect.stringMatching(HASH)]);
     expect(log.error).toHaveBeenCalledWith("Public caption event will retry", { assetId });
+    expect(log.warn).not.toHaveBeenCalled();
     await work();
     expect((await publicRecord()).media.captions).toHaveLength(1);
     expect(await withdrawn()).toEqual([]);
@@ -213,6 +214,8 @@ describe("captions of a public video", () => {
     await expect(work()).rejects.toThrow("caption_delivery_retry");
     expect(objects.size).toBe(0);
     expect(await mark()).toMatchObject({ compare: true });
+    expect(log.warn).toHaveBeenCalledWith("Public caption event will retry", { assetId, reason: "caption_public_copy_busy" });
+    expect(log.error).not.toHaveBeenCalled();
   });
 
   it("retries until the refresh of every affected page has an owner", async () => {
@@ -220,7 +223,11 @@ describe("captions of a public video", () => {
     migrate.mockResolvedValueOnce({ pending: true, deferred: true, changed: 1, failedOwners: ["cmsPosts/one"] });
     await expect(work()).rejects.toThrow("caption_delivery_retry");
     expect(await mark()).toMatchObject({ compare: false, refresh: true });
-    expect(log.warn).toHaveBeenCalledWith(expect.any(String), { assetId, owners: ["cmsPosts/one"] });
+    expect(log.warn).toHaveBeenCalledWith("Captions wait for a publication that needs repair", {
+      assetId, owners: ["cmsPosts/one"], reason: "caption_publication_needs_repair",
+    });
+    expect(log.warn).toHaveBeenCalledWith("Public caption event will retry", { assetId, reason: "caption_publication_deferred" });
+    expect(log.error).not.toHaveBeenCalled();
     migrate.mockResolvedValueOnce({ pending: true, deferred: false, changed: 1, failedOwners: [] });
     await work();
     expect(objects.size).toBe(1);
