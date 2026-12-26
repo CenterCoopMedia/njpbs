@@ -22,6 +22,7 @@ import {
 import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { readReleasePostRecord } from "./release-post-check";
+import { checkSearchFile } from "../src/search/check-search-file";
 
 const requireModule = createRequire(import.meta.url);
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
@@ -90,6 +91,24 @@ export function failedPostText(failedPosts: FailedPost[]): string {
   ].join("\n");
 }
 
+/** Asks the live search file one question, as the search page does. */
+export async function checkLiveSearch(
+  target: PublicationTarget,
+  publicationAccess?: PublicationAccess,
+): ReturnType<typeof checkSearchFile> {
+  try {
+    const response = await fetch(new URL("/search/meaning-index.json", target.origin), {
+      headers: publicationReadHeaders(publicationAccess),
+      redirect: "error",
+    });
+    return response.ok
+      ? await checkSearchFile(await response.json())
+      : { fault: `The search file answers ${response.status}` };
+  } catch {
+    return { fault: "The search file was not read" };
+  }
+}
+
 /** Credentials arrive as they do for the activation: the service account on descriptor 4, development Access on 5. */
 export async function main([preparedArtifactPath] = process.argv.slice(2)): Promise<void> {
   try {
@@ -113,7 +132,14 @@ export async function main([preparedArtifactPath] = process.argv.slice(2)): Prom
         target,
         publicationAccess,
       });
-      process.stdout.write(`${JSON.stringify({ ok: failedPosts.length === 0, failedPosts })}\n`);
+      const search = await checkLiveSearch(target, publicationAccess);
+      process.stdout.write(`${JSON.stringify({ ok: !failedPosts.length && !search.fault, failedPosts, search })}\n`);
+      if (search.leftOut)
+        process.stderr.write(`Warning: search by meaning leaves out ${search.leftOut} bad passage(s).\n`);
+      if (search.fault) {
+        process.stderr.write(`Search by meaning is off on the live release. ${search.fault}.\n`);
+        process.exitCode = 1;
+      }
       if (failedPosts.length) {
         process.stderr.write(`${failedPostText(failedPosts)}\n`);
         process.exitCode = 1;

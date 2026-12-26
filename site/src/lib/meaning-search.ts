@@ -11,7 +11,7 @@ export interface MeaningPassage {
   vector: number[] | string;
 }
 
-function admittedPassage(value: unknown, scope: "public" | "guide"): value is MeaningPassage {
+export function admittedPassage(value: unknown, scope: "public" | "guide"): value is MeaningPassage {
   if (!value || typeof value !== "object") return false;
   const passage = value as MeaningPassage;
   if (

@@ -60,8 +60,10 @@ reads the list again at the end of the release run, with the Posts that staff
 changed since then. It fails and names each Post with a wrong answer.
 Withdrawn Posts that are public again have their own list at the end. A
 Post that readers did not see before the release does not fail it. A newer
-publication of that Post is read like any other. The receipt,
-provider version, privacy and lease checks still hold the record open, and so do
+publication of that Post is read like any other. The same command loads the
+live search file as the search page does, and fails when search by meaning
+does not answer. Passages that search leaves out give a warning with their
+count. The receipt, provider version, privacy and lease checks still hold the record open, and so do
 a withdrawn Post that is still served and an answer that a cache may keep.
 
 Read public receipt and provider active version before and after ordinary-route

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 import { normalize, packVector } from "../../../packages/browser-search/math";
+import { checkSearchFile } from "./check-search-file";
 import { loadSearchEncoder } from "./model";
 import { lstat, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -175,6 +176,23 @@ export function meaningSearchIndex(): AstroIntegration {
           );
         };
         await write(searchIndexPath, publicPassages);
+        const check = async () =>
+          (await checkSearchFile(JSON.parse(await readFile(path.join(directory, searchIndexPath), "utf8")))).fault;
+        const fault = await check();
+        if (fault) {
+          // Keyword search and the pages do not need this file, so the publication goes on.
+          // Search keeps the passages of this build that it already had. The old file itself cannot stay,
+          // because it can hold the text of a page that staff withdrew.
+          const kept = publicPassages.flatMap((passage) => {
+            const vector = baseline?.get(encoderInput(passage));
+            return vector ? [{ ...passage, vector }] : [];
+          });
+          if (kept.length) await write(searchIndexPath, kept);
+          const works = kept.length > 0 && !(await check());
+          console.error(
+            `${fault}. ${works ? `Search keeps ${kept.length} of ${publicPassages.length} passages.` : "Search by meaning is off."}`,
+          );
+        }
         if (guidePassages.length) await write("admin/docs/meaning-index.json", guidePassages);
         if (baseline) {
           console.log(
