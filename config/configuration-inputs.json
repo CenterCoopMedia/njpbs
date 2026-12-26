@@ -86,12 +86,7 @@
     },
     {
       "suppliers": ["process-environment"],
-      "names": [
-        "NJPBS_PUBLICATION_R2_CREDENTIAL",
-        "NJPBS_PUBLISHER_CLOUDFLARE_TOKEN",
-        "RELEASE_DRIFT_SHOW_UNLISTED",
-        "STAFF_RECOVERY_PROJECTS"
-      ]
+      "names": ["NJPBS_PUBLICATION_R2_CREDENTIAL", "NJPBS_PUBLISHER_CLOUDFLARE_TOKEN", "RELEASE_DRIFT_SHOW_UNLISTED", "STAFF_RECOVERY_PROJECTS"]
     },
     {
       "suppliers": ["github-variable", "process-environment"],
@@ -110,7 +105,9 @@
       "names": ["GOOGLE_CLOUD_PROJECT"]
     },
     {
-      "suppliers": ["ambient-process"],
+      "suppliers": [
+        "ambient-process"
+      ],
       "names": [
         "CLOUDSDK_AUTH_ACCESS_TOKEN",
         "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE",
@@ -135,11 +132,19 @@
       ]
     },
     {
-      "suppliers": ["functions-parameter"],
-      "names": ["CMS_STUDIO_TITLE_FILES"]
+      "suppliers": [
+        "functions-parameter"
+      ],
+      "names": [
+        "CMS_STUDIO_TITLE_FILES"
+      ]
     },
     {
-      "suppliers": ["functions-parameter", "github-secret", "process-environment"],
+      "suppliers": [
+        "functions-parameter",
+        "github-secret",
+        "process-environment"
+      ],
       "names": [
         "CMS_BUG_REPORT_EMAIL_BCC",
         "CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP",
@@ -148,7 +153,11 @@
       ]
     },
     {
-      "suppliers": ["functions-parameter", "github-variable", "process-environment"],
+      "suppliers": [
+        "functions-parameter",
+        "github-variable",
+        "process-environment"
+      ],
       "names": [
         "CMS_ADMIN_BUILD_REVISION",
         "CMS_ANALYTICS_CF_ZONE_ID",
@@ -220,11 +229,22 @@
       ]
     },
     {
-      "suppliers": ["functions-parameter", "github-variable", "process-environment", "worker-binding"],
-      "names": ["CMS_DEPLOYMENT_ENVIRONMENT", "CMS_MEDIA_R2_BUCKET"]
+      "suppliers": [
+        "functions-parameter",
+        "github-variable",
+        "process-environment",
+        "worker-binding"
+      ],
+      "names": [
+        "CMS_DEPLOYMENT_ENVIRONMENT",
+        "CMS_MEDIA_R2_BUCKET"
+      ]
     },
     {
-      "suppliers": ["functions-parameter", "process-environment"],
+      "suppliers": [
+        "functions-parameter",
+        "process-environment"
+      ],
       "names": [
         "CMS_BUG_REPORT_ADMIN_ORIGIN",
         "CMS_MEDIA_MAX_UPLOAD_BYTES",
@@ -237,11 +257,21 @@
       ]
     },
     {
-      "suppliers": ["functions-parameter", "process-environment", "worker-binding"],
-      "names": ["CMS_MEDIA_R2_ENDPOINT"]
+      "suppliers": [
+        "functions-parameter",
+        "process-environment",
+        "worker-binding"
+      ],
+      "names": [
+        "CMS_MEDIA_R2_ENDPOINT"
+      ]
     },
     {
-      "suppliers": ["functions-secret", "github-secret", "process-environment"],
+      "suppliers": [
+        "functions-secret",
+        "github-secret",
+        "process-environment"
+      ],
       "names": [
         "CMS_BUG_REPORT_GITHUB_TOKEN",
         "CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET",
@@ -256,11 +286,23 @@
       ]
     },
     {
-      "suppliers": ["functions-secret", "github-secret", "process-environment", "worker-binding"],
-      "names": ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET", "CMS_EDGE_ORIGIN_SECRET"]
+      "suppliers": [
+        "functions-secret",
+        "github-secret",
+        "process-environment",
+        "worker-binding"
+      ],
+      "names": [
+        "CMS_DEV_ACCESS_CLIENT_ID",
+        "CMS_DEV_ACCESS_CLIENT_SECRET",
+        "CMS_EDGE_ORIGIN_SECRET"
+      ]
     },
     {
-      "suppliers": ["functions-secret", "process-environment"],
+      "suppliers": [
+        "functions-secret",
+        "process-environment"
+      ],
       "names": [
         "CMS_ANALYTICS_CF_TOKEN",
         "CMS_ANALYTICS_MAILCHIMP_KEY",
@@ -281,7 +323,9 @@
       ]
     },
     {
-      "suppliers": ["github-secret"],
+      "suppliers": [
+        "github-secret"
+      ],
       "names": [
         "CCM_PROMOTE_APP_PRIVATE_KEY",
         "CLOUDFLARE_DEV_PAGES_TOKEN",
@@ -291,7 +335,12 @@
       ]
     },
     {
-      "suppliers": ["github-secret", "github-variable", "process-environment", "vite-build"],
+      "suppliers": [
+        "github-secret",
+        "github-variable",
+        "process-environment",
+        "vite-build"
+      ],
       "names": [
         "VITE_FIREBASE_API_KEY",
         "VITE_FIREBASE_APPCHECK_SITE_KEY",
@@ -302,11 +351,21 @@
       ]
     },
     {
-      "suppliers": ["github-secret", "github-variable", "process-environment", "worker-binding"],
-      "names": ["CLOUDFLARE_ACCOUNT_ID"]
+      "suppliers": [
+        "github-secret",
+        "github-variable",
+        "process-environment",
+        "worker-binding"
+      ],
+      "names": [
+        "CLOUDFLARE_ACCOUNT_ID"
+      ]
     },
     {
-      "suppliers": ["github-secret", "process-environment"],
+      "suppliers": [
+        "github-secret",
+        "process-environment"
+      ],
       "names": [
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_SNIPPETS_READ_TOKEN",
@@ -318,15 +377,28 @@
       ]
     },
     {
-      "suppliers": ["github-secret", "process-environment", "worker-binding"],
-      "names": ["FIREBASE_SERVICE_ACCOUNT"]
+      "suppliers": [
+        "github-secret",
+        "process-environment",
+        "worker-binding"
+      ],
+      "names": [
+        "FIREBASE_SERVICE_ACCOUNT"
+      ]
     },
     {
-      "suppliers": ["github-secret", "vite-build"],
-      "names": ["VITE_CMS_STUDIO_CONFIGURATION"]
+      "suppliers": [
+        "github-secret",
+        "vite-build"
+      ],
+      "names": [
+        "VITE_CMS_STUDIO_CONFIGURATION"
+      ]
     },
     {
-      "suppliers": ["github-variable"],
+      "suppliers": [
+        "github-variable"
+      ],
       "names": [
         "AUTHOR_PAGES_LIVE",
         "CCM_PROMOTE_APP_CLIENT_ID",
@@ -344,7 +416,10 @@
       ]
     },
     {
-      "suppliers": ["github-variable", "process-environment"],
+      "suppliers": [
+        "github-variable",
+        "process-environment"
+      ],
       "names": [
         "AUTHOR_PROFILE_MAPPING",
         "CANONICAL_GITHUB_REPOSITORY",
@@ -368,15 +443,34 @@
       ]
     },
     {
-      "suppliers": ["github-variable", "process-environment", "source-render"],
-      "names": ["CLOUDFLARE_DEV_PUBLIC_WORKER", "CMS_DEV_PREVIEW_BUCKET", "CMS_DEV_PUBLIC_ORIGIN"]
+      "suppliers": [
+        "github-variable",
+        "process-environment",
+        "source-render"
+      ],
+      "names": [
+        "CLOUDFLARE_DEV_PUBLIC_WORKER",
+        "CMS_DEV_PREVIEW_BUCKET",
+        "CMS_DEV_PUBLIC_ORIGIN"
+      ]
     },
     {
-      "suppliers": ["github-variable", "process-environment", "vite-build"],
-      "names": ["VITE_CMS_PREVIEW_ENABLED", "VITE_VIDEO_REPLACEMENT_ENABLED"]
+      "suppliers": [
+        "github-variable",
+        "process-environment",
+        "vite-build"
+      ],
+      "names": [
+        "VITE_CMS_PREVIEW_ENABLED",
+        "VITE_VIDEO_REPLACEMENT_ENABLED"
+      ]
     },
     {
-      "suppliers": ["github-variable", "process-environment", "worker-binding"],
+      "suppliers": [
+        "github-variable",
+        "process-environment",
+        "worker-binding"
+      ],
       "names": [
         "CMS_DEV_ACCESS_ORIGIN",
         "CMS_DEV_CLOUDFLARE_ACCOUNT_ID",
@@ -397,7 +491,10 @@
       ]
     },
     {
-      "suppliers": ["github-variable", "source-render"],
+      "suppliers": [
+        "github-variable",
+        "source-render"
+      ],
       "names": [
         "CMS_DEV_ADMIN_ORIGIN",
         "CMS_DEV_ADMIN_PAGES",
@@ -416,11 +513,17 @@
       ]
     },
     {
-      "suppliers": ["mail-routing"],
-      "names": ["FANOUT_DESTINATIONS_JSON"]
+      "suppliers": [
+        "mail-routing"
+      ],
+      "names": [
+        "FANOUT_DESTINATIONS_JSON"
+      ]
     },
     {
-      "suppliers": ["process-environment"],
+      "suppliers": [
+        "process-environment"
+      ],
       "names": [
         "ACCOUNT_ID",
         "ADMIN_BOOT_URL",
@@ -444,8 +547,8 @@
         "BENCH_CACHE",
         "BENCH_REPEATS",
         "BENCH_ROUTES",
-        "BOARDWALK_INPUT_HOST",
-        "BOARDWALK_PRIVATE_R2_INPUT_BUCKET",
+      "BOARDWALK_INPUT_HOST",
+      "BOARDWALK_PRIVATE_R2_INPUT_BUCKET",
         "BOARDWALK_PRIVATE_R2_INPUT_HOST",
         "BOARDWALK_PRIVATE_RESOURCES",
         "BOARDWALK_SYNC_INTEGRATION",
@@ -658,7 +761,10 @@
       ]
     },
     {
-      "suppliers": ["process-environment", "vite-build"],
+      "suppliers": [
+        "process-environment",
+        "vite-build"
+      ],
       "names": [
         "DEV",
         "PUBLIC_GA4_REQUIRED",
@@ -680,7 +786,10 @@
       ]
     },
     {
-      "suppliers": ["process-environment", "wordpress-environment"],
+      "suppliers": [
+        "process-environment",
+        "wordpress-environment"
+      ],
       "names": [
         "NJSPOTLIGHT_BLOG_ID",
         "NJSPOTLIGHT_CONTEXT",
@@ -694,7 +803,10 @@
       ]
     },
     {
-      "suppliers": ["process-environment", "worker-binding"],
+      "suppliers": [
+        "process-environment",
+        "worker-binding"
+      ],
       "names": [
         "ACTIVATION_TOKEN",
         "ADMIN_ORIGIN",
@@ -758,15 +870,28 @@
       ]
     },
     {
-      "suppliers": ["worker-binding"],
-      "names": ["PREVIEW_PAIR_NEW", "PREVIEW_PAIR_OLD"]
+      "suppliers": [
+        "worker-binding"
+      ],
+      "names": [
+        "PREVIEW_PAIR_NEW",
+        "PREVIEW_PAIR_OLD"
+      ]
     },
     {
-      "suppliers": ["worker-binding", "wrangler-template"],
-      "names": ["RATE_LIMIT_KV_NAMESPACE_ID", "REPORT_INTAKE_URL"]
+      "suppliers": [
+        "worker-binding",
+        "wrangler-template"
+      ],
+      "names": [
+        "RATE_LIMIT_KV_NAMESPACE_ID",
+        "REPORT_INTAKE_URL"
+      ]
     },
     {
-      "suppliers": ["workflow-context"],
+      "suppliers": [
+        "workflow-context"
+      ],
       "names": [
         "ADMIN_RESULT",
         "ADMIN_SELECTED",
