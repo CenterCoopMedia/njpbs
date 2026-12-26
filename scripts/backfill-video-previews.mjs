@@ -125,7 +125,8 @@ async function main() {
   const { apply, cursor, retryAssetId } = parseArguments(process.argv.slice(2));
   const credential = JSON.parse(readFileSync(0, "utf8"));
   if (credential.project_id !== "njpbs-site") throw Error("Wrong Firebase project");
-  const app = initializeApp({ credential: cert(credential), projectId: credential.project_id });
+  // The Functions modules above already hold the default app.
+  const app = initializeApp({ credential: cert(credential), projectId: credential.project_id }, "video-previews");
   try {
     const db = getFirestore(app);
     if (retryAssetId) {

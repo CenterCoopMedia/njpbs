@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isolatedFirestore, clearEmulatorFirestore } from '../helpers/emulator-firestore.js';
 import drafts from '../../functions/lib/video-transcript-drafts.js';
@@ -299,5 +302,24 @@ describe('queue-transcript-drafts command', () => {
     expect(argumentsFor(['--project', 'njpbs-site-dev', '--switch', 'off'])).toEqual({ project: 'njpbs-site-dev', apply: false, enabled: false });
     for (const args of [[], ['--apply'], ['--project', 'other'], ['--project', 'njpbs-site', '--switch', 'maybe'], ['--project', 'njpbs-site', '--apply', 'x']])
       expect(() => argumentsFor(args)).toThrow('Use --project');
+  });
+});
+
+describe('commands that load the Functions modules', () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const start = (script, args, input) => spawnSync(process.execPath,
+    [fileURLToPath(new URL(`../../scripts/${script}`, import.meta.url)), ...args], { input, encoding: 'utf8' });
+
+  it('start as a process, and a failure names its class without the credential', () => {
+    const credential = JSON.stringify({ project_id: 'njpbs-site', client_email: 'operator@example.org', private_key: privateKey });
+    for (const [script, args] of [['queue-transcript-drafts.mjs', ['--project', 'njpbs-site']], ['backfill-video-previews.mjs', []]]) {
+      const run = start(script, args, credential);
+      expect(run.status, `${script}: ${run.stderr}`).toBe(0);
+      expect(JSON.parse(run.stdout)).toMatchObject({ apply: false });
+    }
+    const failed = start('queue-transcript-drafts.mjs', ['--project', 'njpbs-site'], 'private text');
+    expect(failed.status).toBe(1);
+    expect(failed.stderr.trim()).toBe('The draft queue command failed: SyntaxError');
   });
 });
