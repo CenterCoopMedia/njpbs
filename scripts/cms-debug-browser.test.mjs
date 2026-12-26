@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,28 @@ print(json.dumps({'separate': credential == 'fixture-credential', 'rpc': rpc == 
     assert.deepEqual(JSON.parse(result.stdout), { separate: true, rpc: true });
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("browser launcher reads no production credential when the caller check refuses", () => {
+  const home = mkdtempSync(join(tmpdir(), "browser-launcher-caller-"));
+  try {
+    const installed = join(home, ".local/lib/jawn-ops/access");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, "admin_caller.py"), "import sys\nprint('caller refused', file=sys.stderr)\nsys.exit(3)\n");
+    for (const name of ["pass", "node"]) writeFileSync(join(home, name), `#!/bin/sh\necho "${name} ran"\n`, { mode: 0o700 });
+    const run = (extra) => spawnSync("bash", [launcher], {
+      encoding: "utf8",
+      input: "",
+      timeout: 5_000,
+      env: { HOME: home, PATH: `${home}:/usr/bin:/bin`, CMS_DEBUG_BROWSER_CREDENTIAL_REF: "example/service/credential", ...extra },
+    });
+    const production = run({});
+    assert.deepEqual([production.status, production.stdout, production.stderr], [1, "", "caller refused\n"]);
+    const development = run({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEBUG_BROWSER_ACCESS_REF: "example/service/access" });
+    assert.deepEqual([development.status, development.stdout], [0, "node ran\n"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });
 

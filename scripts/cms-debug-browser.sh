@@ -19,6 +19,14 @@ case "$CMS_DEBUG_BROWSER_TARGET" in
     if [[ -n "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" ]]; then
       echo "CMS_DEBUG_BROWSER_ACCESS_REF is for the development target only" >&2
       exit 1
+    fi
+    # An unsupervised agent must not open production as staff. The jawn-ops caller check
+    # exits 3 to refuse and prints the reason. A machine without the check continues.
+    caller_check="${HOME:-}/.local/lib/jawn-ops/access/admin_caller.py"
+    if [[ -f "$caller_check" ]]; then
+      status=0
+      python3 -I "$caller_check" boardwalk cms-debug-browser </dev/null >/dev/null || status=$?
+      if [[ $status == 3 ]]; then exit 1; fi
     fi ;;
   development)
     if [[ -z "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" ]]; then
