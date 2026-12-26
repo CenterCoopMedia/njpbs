@@ -2249,7 +2249,7 @@ describe("private video library", () => {
     expect(screen.getByRole("grid", { name: "Videos" })).toBeInTheDocument();
     const held = screen.getByRole("row", { name: "Uploads in progress" });
     expect(within(held).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4"]);
-    expect(within(held).getByText("Uploaded")).toBeInTheDocument();
+    expect(within(held).getByRole("button", { name: "Open storm.mp4" })).toBeEnabled();
     await act(async () => {
       finishList({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 } as never);
     });
@@ -3631,18 +3631,19 @@ describe("an upload that lands while the list has no page", () => {
     expect(screen.queryByText("Videos could not be loaded. Try again.")).toBeNull();
   });
 
-  it("reads the list again after a failed read, so the card of the upload opens", async () => {
+  it("opens an uploaded video from its card after the list fails to refresh", async () => {
     renderLibrary(canUpload);
     await screen.findByRole("button", { name: card("News update") });
-    vi.useFakeTimers();
     vi.mocked(listSourceMedia).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const reads = vi.mocked(listSourceMedia).mock.calls.length;
     land();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const open = await screen.findByRole("button", { name: "Open news.mp4" });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(reads + 1));
+    await act(async () => {});
     expect(listSourceMedia).toHaveBeenCalledTimes(reads + 1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    fireEvent.click(open);
+    expect(await screen.findByLabelText("Preview News update")).toBeInTheDocument();
     expect(listSourceMedia).toHaveBeenCalledTimes(reads + 2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 2);
+    expect(listSourceMedia).toHaveBeenLastCalledWith(expect.anything(), { sourceId: canUpload.id, assetId: asset.id });
   });
 });

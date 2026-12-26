@@ -34,7 +34,7 @@ export function noteCollectionAddition(collectionId: string) {
 function conflictVersion(error: unknown): number | null {
   if (!(error instanceof HttpError) || error.data.code !== "media_collection_conflict") return null;
   const version = (error.data.collection as { membershipVersion?: unknown } | undefined)?.membershipVersion;
-  return typeof version === "number" ? version : null;
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 
 async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref: MediaAssetRef) {
@@ -63,6 +63,7 @@ export function sessionTokenGetter(getIdToken: GetIdToken, message: string): Get
 export async function setCollectionRefs(
   getIdToken: GetIdToken,
   change: Parameters<typeof setMediaCollectionItems>[1],
+  saveRetry?: (request: Parameters<typeof setMediaCollectionItems>[1]) => void,
 ): Promise<Awaited<ReturnType<typeof setMediaCollectionItems>> & { retried: boolean }> {
   let request = change;
   for (;;) {
@@ -70,12 +71,13 @@ export async function setCollectionRefs(
       return { ...(await setMediaCollectionItems(await getIdToken(), request)), retried: request !== change };
     } catch (error) {
       const version = conflictVersion(error);
-      if (version === null || version === request.baseMembershipVersion) throw error;
+      if (version === null || version <= request.baseMembershipVersion) throw error;
       request = {
         ...request,
         requestId: crypto.randomUUID().replaceAll("-", ""),
         baseMembershipVersion: version,
       };
+      saveRetry?.(request);
     }
   }
 }

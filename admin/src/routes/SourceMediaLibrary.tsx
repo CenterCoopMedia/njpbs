@@ -1720,7 +1720,12 @@ export function SourceMediaLibrary({
   const viewerReturnSearch = useRef<string>();
   const linkedFileVersion = routeParams.get("file");
   const linkKey = `${userId}:${source.id}:${routeParams.get("asset") ?? ""}:${routeParams.get("t") ?? ""}:${linkedFileVersion ?? ""}`;
-  function writeVideoLocation(asset?: SourceMediaAssetSummary, seconds = 0, replace = false) {
+  function writeVideoLocation(
+    asset?: Pick<SourceMediaAssetSummary, "id">,
+    seconds = 0,
+    replace = false,
+    readLinkedAsset = false,
+  ) {
     if (asset && !replace) viewerReturnSearch.current = routeParams.toString() ? `?${routeParams}` : "";
     const next = new URLSearchParams(routeParams);
     next.delete("asset");
@@ -1731,7 +1736,8 @@ export function SourceMediaLibrary({
       next.set("asset", asset.id);
       if (seconds > 0) next.set("t", String(seconds));
     }
-    appliedLink.current = `${userId}:${source.id}:${next.get("asset") ?? ""}:${next.get("t") ?? ""}:`;
+    if (!readLinkedAsset)
+      appliedLink.current = `${userId}:${source.id}:${next.get("asset") ?? ""}:${next.get("t") ?? ""}:`;
     internalNavigation.current = next.toString() ? `?${next}` : "";
     setRouteParams(next, { replace });
   }
@@ -1749,8 +1755,8 @@ export function SourceMediaLibrary({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
-  // An upload landed and no read of the list has succeeded since.
-  const landedUnread = useRef(false);
+  const pageOnScreen = useRef(false);
+  pageOnScreen.current = loadedPageKey === queryKey && !loading && !error;
   const pageRefreshKey = useRef("");
   pageRefreshKey.current = `${userId}:${queryKey}`;
   const [refreshingCompletion, setRefreshingCompletion] = useState(false);
@@ -1779,7 +1785,6 @@ export function SourceMediaLibrary({
       if (added.length === 0) return;
       for (const receipt of added) seen.add(receipt.id);
       setMediaSourceCount(source.id, null);
-      landedUnread.current = true;
       completionRefresh.current = pageRefreshKey.current;
       setAttempt((value) => value + 1);
     });
@@ -2107,9 +2112,9 @@ export function SourceMediaLibrary({
   }, []);
   useEffect(() => {
     let current = true;
-    let again: number | undefined;
     // Only a page that is on screen can stay there while the next one loads.
-    const background = !paging.reloading && !loading && !error && completionRefresh.current === `${userId}:${queryKey}`;
+    const background =
+      !paging.reloading && pageOnScreen.current && completionRefresh.current === `${userId}:${queryKey}`;
     completionRefresh.current = null;
     setRefreshingCompletion(background);
     if (!background) {
@@ -2141,7 +2146,6 @@ export function SourceMediaLibrary({
               cachePoster(source.id, poster.assetId, poster.url, poster.expiresAt, requestedAt, record.fileVersion);
             }
           }
-          landedUnread.current = false;
           applyPage(result);
           setLoadedPageKey(queryKey);
           const focusRequest = actionFocus.current;
@@ -2157,13 +2161,7 @@ export function SourceMediaLibrary({
         if (current && !paging.leaveLostPage(loadError)) {
           setRefreshingCompletion(false);
           paging.reloadFailed();
-          if (background && landedUnread.current) {
-            // The card of the upload opens only after a read, so the read goes again.
-            again = window.setTimeout(() => {
-              completionRefresh.current = `${userId}:${queryKey}`;
-              setAttempt((value) => value + 1);
-            }, 10_000);
-          } else if (!background) {
+          if (!background) {
             const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
             actionFocus.current = undefined;
             setPage(undefined);
@@ -2177,7 +2175,6 @@ export function SourceMediaLibrary({
       });
     return () => {
       current = false;
-      window.clearTimeout(again);
     };
   }, [queryKey, attempt, getIdToken, applyPage, source.id]);
   useMediaProcessingPoll(
@@ -2828,7 +2825,20 @@ export function SourceMediaLibrary({
           inert: gridInert,
           label: "Videos",
           layout: view,
-          leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
+          leading:
+            uploadCards.length > 0 ? (
+              <UploadProgressCards
+                cards={uploadCards}
+                onOpen={
+                  cardsLocked
+                    ? undefined
+                    : (id) => {
+                        if (permalink.assetId === id && linkFailure.retry) linkFailure.retry();
+                        else writeVideoLocation({ id }, 0, false, true);
+                      }
+                }
+              />
+            ) : undefined,
           onEscape: escapeResults,
           onOpen: (asset) => openVideo(asset),
           onQuickLook: cardsLocked ? undefined : openQuickLook,

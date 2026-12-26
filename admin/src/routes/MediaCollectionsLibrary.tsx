@@ -1221,7 +1221,7 @@ export function MediaCollectionsLibrary({
     const key = JSON.stringify(refs);
     const keys = new Set(refs.map(mediaCollectionRefKey));
     const operation =
-      removeOperation.current?.key === key && removeOperation.current.version === collection.membershipVersion
+      removeOperation.current?.key === key
         ? removeOperation.current
         : { key, version: collection.membershipVersion, requestId: newRequestId() };
     removeOperation.current = operation;
@@ -1238,17 +1238,26 @@ export function MediaCollectionsLibrary({
         }
         return token;
       };
-      const result = await setCollectionRefs(getCurrentToken, {
-        collectionId: collection.id,
-        requestId: operation.requestId,
-        baseMembershipVersion: collection.membershipVersion,
-        present: false,
-        refs: [...refs],
-      });
+      const result = await setCollectionRefs(
+        getCurrentToken,
+        {
+          collectionId: collection.id,
+          requestId: operation.requestId,
+          baseMembershipVersion: operation.version,
+          present: false,
+          refs: [...refs],
+        },
+        ({ baseMembershipVersion, requestId }) => {
+          if (accountGeneration.current === account && viewIdentity.current === view) {
+            removeOperation.current = { key, version: baseMembershipVersion, requestId };
+          }
+        },
+      );
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       if (result.collectionId !== collection.id) throw new Error("Collection response identity mismatch");
       // Other files came in or left since this page read its items.
-      if (result.retried) shownAdditions.current = -1;
+      const changedElsewhere = result.retried || operation.version !== collection.membershipVersion;
+      if (changedElsewhere) shownAdditions.current = -1;
       removeOperation.current = undefined;
       const changedRefs = confirmedCollectionChangedRefs(result, refs);
       const hiddenCount =
@@ -1291,7 +1300,7 @@ export function MediaCollectionsLibrary({
             removedItems,
             view,
             // After a retry the earlier places are out of date, so Undo reads the items again.
-            load: !result.retried && detailStateRef.current.status === "ready" ? detailStateRef.current.load : 0,
+            load: !changedElsewhere && detailStateRef.current.status === "ready" ? detailStateRef.current.load : 0,
           };
           let used = false;
           const message =

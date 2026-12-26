@@ -418,6 +418,7 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
         if (
           action === "delete" &&
           stored?.lifecycle === "tombstoned" &&
+          stored.tombstonedBy === user.uid &&
           stored.version === baseVersion + 1 &&
           can(user.principal, "media.manage")
         ) {

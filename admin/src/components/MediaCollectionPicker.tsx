@@ -154,8 +154,7 @@ export function MediaCollectionPicker({
     if (!selected || pending || refs.length < 1 || refs.length > MAX_COLLECTION_BATCH) return;
     const current = generation.current;
     const next =
-      operation.current?.collectionId === selected.id &&
-      operation.current.baseMembershipVersion === selected.membershipVersion
+      operation.current?.collectionId === selected.id
         ? operation.current
         : {
             collectionId: selected.id,
@@ -171,12 +170,18 @@ export function MediaCollectionPicker({
         if (generation.current !== current) throw new Error("The account or the files changed.");
         return token;
       };
-      const result = await setCollectionRefs(getCurrentToken, {
-        ...next,
-        present: true,
-        refs: [...refs],
-        ...(subclipAssetId ? { subclipAssetId } : {}),
-      });
+      const result = await setCollectionRefs(
+        getCurrentToken,
+        {
+          ...next,
+          present: true,
+          refs: [...refs],
+          ...(subclipAssetId ? { subclipAssetId } : {}),
+        },
+        ({ collectionId, baseMembershipVersion, requestId }) => {
+          if (generation.current === current) operation.current = { collectionId, baseMembershipVersion, requestId };
+        },
+      );
       if (generation.current !== current) return;
       if (result.collectionId !== selected.id) throw new Error("Collection response identity mismatch");
       operation.current = undefined;

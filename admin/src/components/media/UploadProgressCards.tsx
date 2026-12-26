@@ -13,21 +13,26 @@ export interface UploadProgressCard {
   waiting?: boolean;
   /** Uploaded: the card holds its place until the list that holds the real item lands. */
   done?: boolean;
+  assetId?: string;
 }
 
 // Uploads into the library on screen show as the grid's first cards while they run (#1490). The
-// row joins the media grid's layout (rows are display: contents), but the cards are not media
-// items: no tab stop, no selection and no viewer. The tray keeps the actions. A finished card
-// stays, marked Uploaded, until the caller's list changes (the reload that brings the item), so
-// the grid swaps the card for the item in one step. The list is the signal, not a clock.
-export function UploadProgressCards({ cards }: { cards: readonly UploadProgressCard[] }) {
+// row joins the media grid's layout (rows are display: contents). A finished card stays until
+// the caller's list changes. Staff can open a finished video by id while the list catches up.
+export function UploadProgressCards({
+  cards,
+  onOpen,
+}: {
+  cards: readonly UploadProgressCard[];
+  onOpen?: (assetId: string) => void;
+}) {
   if (cards.length === 0) return null;
   return (
     <div aria-label="Uploads in progress" className="media-grid-row media-upload-cards" role="row">
       <p className="media-upload-cards-hint" role="gridcell">
         New uploads appear first while they process.
       </p>
-      {cards.map((card) => (
+      {cards.map(({ assetId, ...card }) => (
         <div className="media-grid-cell" key={card.id} role="gridcell">
           <div
             className="media-tile media-upload-card"
@@ -42,7 +47,18 @@ export function UploadProgressCards({ cards }: { cards: readonly UploadProgressC
                 ) : card.done ? (
                   <>
                     <progress aria-label={`${card.name} upload progress`} max={100} value={100} />
-                    Uploaded
+                    {assetId && onOpen ? (
+                      <button
+                        type="button"
+                        className="media-tile-open"
+                        onClick={() => onOpen(assetId)}
+                        aria-label={`Open ${card.name}`}
+                      >
+                        Open
+                      </button>
+                    ) : (
+                      "Uploaded"
+                    )}
                   </>
                 ) : (
                   <>
@@ -115,7 +131,13 @@ export function useVideoUploadCards(sourceId: string, list: unknown): readonly U
   );
   const finished = landed
     .filter((receipt) => held(receipt.id) && !running.some((card) => card.id === receipt.id))
-    .map((receipt): UploadProgressCard => ({ id: receipt.id, name: receipt.fileName, kind: "video", done: true }));
+    .map((receipt): UploadProgressCard => ({
+      id: receipt.id,
+      name: receipt.fileName,
+      kind: "video",
+      done: true,
+      assetId: receipt.asset?.id,
+    }));
   return [...finished, ...running];
 }
 
