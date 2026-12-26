@@ -857,9 +857,12 @@ async function recoverNoBuildHomeRefresh({
         receipt.homeRefreshRevision !== current.homeRefresh.revision
       )
         refuse();
-      // Each public change of a source of Home advances the public context revision in its own transaction
+      // A public change of a source of Home advances the public context revision in its own transaction
       // (public-decision-cache.js), so the same revision means that the one full read is still right. An image
       // replacement that only started changes nothing public yet; it advances the revision when it ends.
+      // One exception: the removal of a Program or Event during a spending or publisher pause advances it only
+      // when the pause ends (no-build-record-retry.js). This is accepted: this check records a result and does
+      // not serve Home, and the end of the pause starts a new refresh of Home.
       const revision = await assertPageContextInRange(firestore, transaction, receipt, current);
       if (revision !== records.rendered.sourceSeal.contextRevision)
         refuse("The Home render inputs moved after immutable IO.");
