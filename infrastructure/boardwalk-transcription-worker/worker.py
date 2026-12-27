@@ -960,10 +960,15 @@ def signs_from(words, fresh):
 
 
 def names_in(words):
-    """The words with a capital letter inside a sentence, such as names."""
-    return {bare for previous, word, bare in zip(words, words[1:], bare_words(words)[1:])
+    """The words that have a capital letter inside a sentence, and small letters nowhere: "The" can open a quotation.
+
+    In a stretch without capitals, small letters say nothing."""
+    bare = bare_words(words)
+    plain = {index for first, last in plain_stretches(words) for index in range(first, last)}
+    small = {bare[index] for index, word in enumerate(words) if first_letter(word).islower() and index not in plain}
+    return {key for previous, word, key in zip(words, words[1:], bare[1:])
             if first_letter(word).isupper() and not is_capitals(word['text']) and 'startsSegment' not in word
-            and not SENTENCE_END.search(previous['text'])}
+            and not SENTENCE_END.search(previous['text'])} - small
 
 
 def restore_signs(words, decode, examples):

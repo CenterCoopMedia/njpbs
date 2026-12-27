@@ -1009,6 +1009,9 @@ class SignsTests(unittest.TestCase):
         text, _ = self.restored(segments_of('We say:', "I'm here in a town that has many people and some shops"),
                                 "I'm here in a town that has many people and some shops.")
         self.assertEqual(text, "We say: I'm here in a town that has many people and some shops.")
+        # "The" opens a quotation here, and it also has small letters.
+        text, _ = self.restored(segments_of('He said, "The plan is for the town." We say:', *self.PLAIN), self.SIGNED)
+        self.assertEqual(text, f'He said, "The plan is for the town." We say: t{self.SIGNED[1:]}')
         # A capital at the start of a sentence or in a text of capitals says nothing.
         text, _ = self.restored(segments_of('Newark. NEWARK, we say:', *plain), signed + 'And newark is growing fast.')
         self.assertEqual(text, f'Newark. NEWARK, we say: n{signed[1:]}And newark is growing fast.')
