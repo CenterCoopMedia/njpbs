@@ -927,7 +927,7 @@ class InventedWordsTests(unittest.TestCase):
 
     def test_keeps_a_real_repeat(self):
         for text in ('the:0.52:1.0 the:0.3:0.99 plan', 'they they:0.4:1.0 go', 'with with:0.38:0.96 us', 'Absolutely. ~ Absolutely.:0.5:0.4',
-                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
+                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'her husband. And:0.2:0.5 then', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
                      # The words of a loop that stays.
                      'no:0.5:0 no:0.5:0 no:0.02:0'):
             with self.subTest(text):
