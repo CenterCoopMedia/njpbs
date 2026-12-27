@@ -818,6 +818,10 @@ class WordPieceTests(unittest.TestCase):
         self.assertEqual(looped, 15)
         word, = worker.join_pieces(fixed)
         self.assertEqual((word['text'], word['confidence']), (' ha' + '-ha' * 14, 0.0))
+        # Boardwalk counts whole words, so the worker has to see this too.
+        pieces = self.decode(heard_segment(*[' uh', '-huh'] * 40))
+        self.assertFalse(worker.repeats_one_word(pieces))
+        self.assertTrue(worker.repeats_one_word(worker.join_pieces(pieces)))
 
 
 class JobLogTests(unittest.TestCase):

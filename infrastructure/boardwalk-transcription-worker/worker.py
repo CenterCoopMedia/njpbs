@@ -841,9 +841,11 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         del model
         gc.collect()
         torch.cuda.empty_cache()
-    if repeats_one_word(words):
-        raise ValueError('repeated_words')
     missed = missed_speech_seconds(words, speech)
+    pieces, words = words, join_pieces(words)
+    # Boardwalk counts whole words. One word can also repeat its own pieces without end.
+    if repeats_one_word(words) or repeats_one_word(pieces):
+        raise ValueError('repeated_words')
     if not words:
         return transcript([], job, missed)
     lease.checkpoint('diarizing')
@@ -863,8 +865,8 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         gc.collect()
         torch.cuda.empty_cache()
     lease.checkpoint('finalizing')
-    return transcript(assign_speakers(join_pieces(words), turns, job['maxSpeakers'], regular_turns,
-                                      job['durationSeconds']), job, missed, looped)
+    return transcript(assign_speakers(words, turns, job['maxSpeakers'], regular_turns, job['durationSeconds']),
+                      job, missed, looped)
 
 
 def check_names(path, job, lease, asr_path):
