@@ -135,6 +135,33 @@ function isClose(one, other) {
 /** The share of letters that differ between two words or names. */
 const difference = (a, b) => distance(nameKey(a), nameKey(b)) / Math.max(nameKey(a).length, nameKey(b).length, 1);
 
+// "New Yorkers" and "cubanos" are people of a place.
+const PEOPLE = /^(?:s|ers?|i?ans?|enses?|an[oa]s?)$/u;
+// These endings also take the place of a last vowel.
+const PEOPLE_WITHOUT_VOWEL = /^(?:i?ans?|enses?|an[oa]s?)$/u;
+const bareWord = (word) => strip(word).replace(/['’]s$/u, "");
+const isAcronym = (word) => /^\p{Lu}[\p{Lu}\p{N}&-]+$/u.test(bareWord(word));
+
+/** Whether the words are the name with the ending for its people. */
+function isPeopleOf(from, to) {
+  // "WXYZS" is a wrong "WXYZ".
+  if (isAcronym(from.split(" ").at(-1)) && isAcronym(to.split(" ").at(-1))) return false;
+  const [said, name] = [nameKey(from), nameKey(to)];
+  const stem = name.replace(/[aeiouy]$/u, "");
+  if (said.startsWith(name)) {
+    const ending = said.slice(name.length);
+    if (PEOPLE.test(ending) || (name.endsWith("e") && /^rs?$/u.test(ending))) return true;
+  }
+  return stem !== name && said.startsWith(stem) && PEOPLE_WITHOUT_VOWEL.test(said.slice(stem.length));
+}
+
+/** Whether the words are no wrong spelling of the name, however close the letters are. */
+function isOtherWord(from, to) {
+  if (isPeopleOf(from, to)) return true;
+  // Only an acronym can be a wrong spelling of an acronym.
+  return to.split(" ").some(isAcronym) && !from.split(" ").some(isAcronym);
+}
+
 /**
  * Names in the text that are close to a known name and not equal to it. The text stays as it is: staff decide. One word
  * counts only beside the last word of a name, because first names are often close to each other.
@@ -143,12 +170,14 @@ function nameSuggestions(text, known) {
   const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
   return unique(namesIn(text)).flatMap((from) => {
     const parts = from.split(" ");
-    if (!text.includes(from) || parts.every((part) => right.has(nameKey(part)))) return [];
+    // One short word is close to too many names. The second run can still hear one.
+    const isShort = parts.length === 1 && from.length <= 4 && !isAcronym(from);
+    if (isShort || !text.includes(from) || parts.every((part) => right.has(nameKey(part)))) return [];
     const [best] = known
       .flatMap((name) => {
         const whole = name.split(" ");
-        const to = parts.length === whole.length ? name : parts.length === 1 && from.length > 4 ? whole.at(-1) : null;
-        if (!to || nameKey(to)[0] !== nameKey(from)[0]) return [];
+        const to = parts.length === whole.length ? name : parts.length === 1 ? whole.at(-1) : null;
+        if (!to || nameKey(to)[0] !== nameKey(from)[0] || isOtherWord(from, to)) return [];
         const pairs = to.split(" ").map((word, index) => difference(word, parts[index]));
         const total = difference(from, to);
         return total <= 0.34 && Math.max(...pairs) <= 0.5 ? [{ from, to, total }] : [];
@@ -338,6 +367,8 @@ module.exports = {
   NAME_CHECKS,
   nameKey,
   difference,
+  isPeopleOf,
+  isOtherWord,
   unique,
   namesIn,
   speakerName,
