@@ -14,7 +14,9 @@ Automatic drafts go only to workers with rank 0. Give that rank to the workers o
 
 Workers on one host share the program, the runtime and the models. Each one needs its own worker ID and token, its own relay configuration and its own `--work-dir`. The lock and the job folder are in the work directory, so two workers with one directory stop each other. Each job needs the free memory that "GPU memory" names.
 
-Check the host first. Transcribe one public recording alone, then two and three copies at the same time, and compare the text and the time. Use one worker when the text differs or when the copies together take longer than one after the other. On December 26, 2026, on the AMD host, a 60-second clip that ran beside another job gave no words after 84 seconds. The CPU found 13 words in the same clip.
+Check the host first. Transcribe one public recording alone, then two and three copies at the same time, and compare the text and the time. Use one worker when the text differs or when the copies together take longer than one after the other. Other GPU work on the host counts as a copy too.
+
+Measured on the AMD host on December 26, 2026, with a 60-second clip: one job took 13 seconds, and two at once took 19 seconds with the same text. Of three at once, none finished in 55 seconds. A single job beside a production draft gave no words, where the same clip alone gave 13. So that host runs at most two.
 
 ## Language and missing words
 
