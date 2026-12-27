@@ -130,7 +130,19 @@ the editor replaces the row of its video. A spelling that staff replaced leaves 
 save writes it again. Browsers cannot read the list. When the names cannot be read, the job runs without them, and
 Functions log `Known names were not read`.
 
+### Does it get better
+
+Each finished transcript of the free worker keeps `nameSpelling`: how many names of the title and the description it
+has with the right spelling (`right`), with a close spelling (`close`), and not at all (`absent`).
+`mediaTranscriptNames/month-<year>-<month>` adds them up. Compare `close / (right + close)` between months. Do not use
+`absent`: nobody may have said the name. The numbers need no person, so they are a sign and not an error rate, and they
+say nothing about names that the description does not have.
+
+Staff correct the words of few transcripts, so a saved transcript is not a measure of errors. That needs clips that a
+person checked.
+
 First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tags`, `publiclyVisible`,
 `published.metadata.date`) and wait until it is ready, then deploy Functions, then run
 `node scripts/collect-transcript-names.mjs --project <project> --apply` with a service account on standard input. It
-adds the speaker names that staff typed before the list existed.
+adds the speaker names that staff typed before the list existed, and gives the known names to each finished free
+transcript that nobody reviewed. A second run changes only transcripts that finished without names after the first one.

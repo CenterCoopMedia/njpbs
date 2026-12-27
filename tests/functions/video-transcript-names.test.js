@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import names from '../../functions/lib/video-transcript-names.js';
 import renditions from '../../functions/lib/source-media-rendition.js';
-import { collectNames } from '../../scripts/collect-transcript-names.mjs';
+import { collectNames, nameOlderTranscripts } from '../../scripts/collect-transcript-names.mjs';
 import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
 
 const db = isolatedFirestore('transcript-names');
@@ -25,7 +25,7 @@ const forJob = (id = 'one') => names.knownNamesFor({ firestore: db, job: { asset
 
 describe('names in a text', () => {
   it.each([
-    ['Then Gov. Ada Example spoke in Sample Falls.', ['Gov. Ada Example', 'Sample Falls'].map(name => name.replace('.', ''))],
+    ['Then Gov. Ada Example spoke in Sample Falls.', ['Gov. Ada Example', 'Sample Falls']],
     ['The river is high. Nobody knew. Example said so.', []],
     ['We met Ada Example, Ben Sample and the University of the Arts.', ['Ada Example', 'Ben Sample', 'University of the Arts']],
     ["It is Sample's idea on Monday, and I'm late on Route 9.", ['Sample', 'Route 9']],
@@ -44,16 +44,24 @@ describe('names in a text', () => {
 });
 
 describe('names that are close to a known name', () => {
-  const known = ['Ada Example', 'Ben Sample', 'Cleo Marsh', 'New York'];
+  const known = ['Ada Example', 'Gov. Ada J. Example', 'Ben Sample', 'Cleo Marsh', 'New York'];
   it.each([
     ['We met Ada Exampel here.', [{ from: 'Ada Exampel', to: 'Ada Example' }]],
     ['Then the mayor, Sampel, spoke.', [{ from: 'Sampel', to: 'Sample' }]],
+    ['Then Gov. Ada J. Exampel spoke.', [{ from: 'Gov. Ada J. Exampel', to: 'Gov. Ada J. Example' }]],
     // Right names, a part of a right name, another person and another place.
     ['We met Ada Example, and Sample of New York.', []],
     ['We met Ida Sandoval in Newark, with Cleo Banks.', []],
     // A first name alone says too little.
     ['We met Clea there.', []],
   ])('%s', (value, expected) => expect(names.nameSuggestions(value, known)).toEqual(expected));
+});
+
+it('counts how the transcript spells the names of the title and the description', () => {
+  const video = { name: 'A walk with Ada Example', description: 'With Ben Sample, Cleo Marsh and Dan Story.' };
+  const spelled = value => names.spelledNames(video, [text(value)]);
+  expect(spelled('We met Ada Example, and later Sample. Then Cleo Marsch spoke.')).toEqual({ right: 2, close: 1, absent: 1 });
+  expect(names.spelledNames({ name: 'video.mp4' }, [])).toEqual({ right: 0, close: 0, absent: 0 });
 });
 
 describe('what a save teaches', () => {
@@ -122,6 +130,34 @@ describe('with the database', () => {
     expect(await forJob()).toEqual(['Ada Example', 'Sample Falls', 'Rivers', 'Dan Author', 'Cleo Story', 'Eve Speaker']);
   });
 
+  it('keeps the other names when the stories cannot be read, and reads stories for many tags', async () => {
+    const tags = Array.from({ length: 30 }, (_, index) => `tag ${index}`);
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags }));
+    await db.doc('cmsPosts/last').set(story('A day with Cleo Story', '2026-12-02', { tags: ['tag 29'] }));
+    expect(await forJob()).toEqual(['Ada Example', 'Cleo Story']);
+    const warnings = [];
+    const broken = { doc: path => db.doc(path), collection: name => {
+      if (name === 'cmsPosts') return { where() { return this; }, orderBy() { return this; }, limit() { return this; }, select() { return this; }, get: async () => { throw new Error('private'); } };
+      return db.collection(name);
+    } };
+    expect(await names.knownNamesFor({ firestore: broken, job: { assetId: 'one' }, log: { warn: (...line) => warnings.push(line) } }))
+      .toEqual(['Ada Example']);
+    expect(warnings).toEqual([['Known names of one source were not read', { source: 'stories', code: null }]]);
+  });
+
+  it('gives older transcripts their known names once, and leaves reviewed and other ones', async () => {
+    const job = (fields = {}) => ({ assetId: 'one', provider: 'local', phase: 'ready', ...fields });
+    const jobs = { draft: job(), edited: job({ editRevision: 2, reviewedRevision: 1 }), reviewed: job({ editRevision: 1, reviewedRevision: 1 }),
+      named: job({ knownNames: [] }), paid: job({ provider: 'elevenlabs' }), running: job({ phase: 'running' }) };
+    await db.doc('mediaSourceAssets/one').set(asset('one'));
+    await Promise.all(Object.entries(jobs).map(([id, value]) => db.doc(`mediaSourceTranscriptJobs/${id}`).set(value)));
+    expect(await nameOlderTranscripts({ firestore: db })).toEqual({ finished: 4, older: 2, apply: false });
+    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toEqual({ finished: 4, older: 2, withNames: 2, apply: true });
+    const stored = Object.fromEntries((await db.collection('mediaSourceTranscriptJobs').get()).docs.map(row => [row.id, row.data().knownNames]));
+    expect(stored).toEqual({ draft: ['Ada Example'], edited: ['Ada Example'], reviewed: undefined, named: [], paid: undefined, running: undefined });
+    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toMatchObject({ older: 0 });
+  });
+
   it('knows at most 200 names, and none for a video that is gone', async () => {
     const speakers = Array.from({ length: 26 * 9 }, (_, index) =>
       `Person ${String.fromCharCode(65 + index % 26)}${String.fromCharCode(97 + Math.floor(index / 26))}lm`);
@@ -129,6 +165,13 @@ describe('with the database', () => {
     await db.doc(names.NAMES).set({ videos: { one: row({ speakers }) } });
     expect(await forJob()).toHaveLength(200);
     expect(await forJob('missing')).toEqual([]);
+  });
+
+  it('adds each transcript to the numbers of its month', async () => {
+    for (const counts of [{ right: 2, close: 1, absent: 0 }, { right: 0, close: 0, absent: 0 }])
+      await db.runTransaction(async tx => names.countMonth(tx, db, counts, Date.parse('2026-12-31T23:59:00Z')));
+    expect((await db.doc('mediaTranscriptNames/month-2026-12').get()).data())
+      .toEqual({ transcripts: 2, withNames: 1, right: 2, close: 1, absent: 0 });
   });
 
   it('drops the oldest rows before the list is too large for the database', async () => {
@@ -146,10 +189,14 @@ describe('with the database', () => {
       db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] })), db.doc('mediaSourceAssets/two').set(asset('two')),
       db.doc('mediaSourceTranscriptJobs/a').set(job('one', { spk_0: 'Old Name' }, '2026-12-01T00:00:00.000Z')),
       db.doc('mediaSourceTranscriptJobs/b').set(job('one', { spk_0: 'Ada Example' }, '2026-12-02T00:00:00.000Z')),
+      // Staff cleared the names of this video in their last save.
+      db.doc('mediaSourceAssets/three').set(asset('three')),
+      db.doc('mediaSourceTranscriptJobs/d').set(job('three', { spk_0: 'Wrong Name' }, '2026-12-01T00:00:00.000Z')),
+      db.doc('mediaSourceTranscriptJobs/e').set(job('three', {}, '2026-12-02T00:00:00.000Z')),
       db.doc('mediaSourceTranscriptJobs/c').set(job('two', { spk_0: 'Ben Sample' }, '2026-12-02T00:00:00.000Z')),
       db.doc(names.NAMES).set({ videos: { two: row({ speakers: ['Newer Name'] }) } }),
     ]);
-    expect(await collectNames({ firestore: db })).toEqual({ transcripts: 3, videos: 2, added: 1, apply: false });
+    expect(await collectNames({ firestore: db })).toEqual({ transcripts: 5, videos: 2, added: 1, apply: false });
     expect(Object.keys(await list())).toEqual(['two']);
     await collectNames({ firestore: db, apply: true });
     expect(await list()).toMatchObject({ one: { speakers: ['Ada Example'], tags: ['Rivers'] }, two: { speakers: ['Newer Name'] } });

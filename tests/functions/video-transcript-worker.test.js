@@ -322,6 +322,13 @@ describe('local transcript worker leases and fallback',()=>{
     await handler({method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:{}},res);
     expect(res.code).toBe(200);expect(s.get().knownNames).toEqual(expected);
   });
+  it('keeps how a finished transcript spells the names of its video',async()=>{
+    const s=await claimed();s.rows.get('mediaSourceAssets/asset').description='Then Ada Example speaks.';
+    const args=completeArgs(s);args.request.segments=[{...segments[0],text:'We met Ada Exampel.'}];
+    await worker.completeLocalJob(args);
+    expect(s.get().nameSpelling).toEqual({right:0,close:1,absent:0});
+    expect([...s.rows.keys()].filter(path=>path.startsWith('mediaTranscriptNames/month-'))).toHaveLength(1);
+  });
   it('routes an alignment heartbeat through the existing authenticated worker endpoint',async()=>{
     const token='a'.repeat(48);const heartbeat=vi.fn(async()=>({leaseUntil:now+120000}));
     const alignmentJobs={...alignment,heartbeatAlignmentJob:heartbeat};
