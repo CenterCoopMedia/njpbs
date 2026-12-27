@@ -92,9 +92,9 @@ The model for speakers misses the border between two words by some 100 ms. The l
 
 It moves a change only when the sentence clearly goes on there: no sign and no pause before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. It never moves a word over a pause, and it never takes the last word of a speaker's turn. It leaves a change beside a word without a speaker. A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
 
-The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
+First, one or two words without a speaker get the speaker who talks on both sides of them, when there is no pause of 0.3 seconds around them.
 
-Before that, one or two words without a speaker get the speaker who talks on both sides of them, when there is no pause of 0.3 seconds around them.
+The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
 
 ## The name of the station
 

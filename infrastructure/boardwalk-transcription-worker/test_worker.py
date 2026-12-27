@@ -971,6 +971,20 @@ class SignsTests(unittest.TestCase):
         self.assertEqual(text, 'Now, this is how it goes: when the mayor came to the meeting. And then I said, we need more time '
                                'and we left, all of us, at Nine.')
 
+    def test_a_name_keeps_its_capital_inside_a_sentence(self):
+        plain, signed = ('newark is a town that has many', 'people and newark is growing fast'), 'Newark is a town that has many people. '
+        # The name stands inside a sentence of the second try, or of the first run.
+        text, _ = self.restored(segments_of('We say:', *plain), signed + 'And Newark is growing fast.')
+        self.assertEqual(text, f'We say: {signed}And Newark is growing fast.')
+        text, _ = self.restored(segments_of('We saw Newark. We say:', *plain), signed + 'And newark is growing fast.')
+        self.assertEqual(text, f'We saw Newark. We say: {signed}And newark is growing fast.')
+        text, _ = self.restored(segments_of('We say:', "I'm here in a town that has many people and some shops"),
+                                "I'm here in a town that has many people and some shops.")
+        self.assertEqual(text, "We say: I'm here in a town that has many people and some shops.")
+        # A capital at the start of a sentence or in a text of capitals says nothing.
+        text, _ = self.restored(segments_of('Newark. NEWARK, we say:', *plain), signed + 'And newark is growing fast.')
+        self.assertEqual(text, f'Newark. NEWARK, we say: n{signed[1:]}And newark is growing fast.')
+
     def test_finds_the_stretches(self):
         six = 'we go to the old town'
         for texts, expected in (
@@ -986,8 +1000,10 @@ class SignsTests(unittest.TestCase):
         # The first try is also in capitals.
         text, calls = self.restored(segments_of('Good evening.', capitals, 'We left.'), capitals, small)
         self.assertEqual((text, len(calls)), (f'Good evening. {small} We left.', 2))
-        text, _ = self.restored(segments_of('they say', capitals), small)
-        self.assertEqual(text, 'they say so' + small[2:])
+        text, _ = self.restored(segments_of('they say', capitals, 'and then'), small)
+        self.assertEqual(text, f'they say so{small[2:]} and then')
+        text, _ = self.restored(segments_of('WE LEFT THE TOWN LAST NIGHT', 'and then'), 'We left the town last night.')
+        self.assertEqual(text, 'We left the town last night and then')
 
     def test_a_few_names_in_capitals_are_no_stretch(self):
         for text in ('NJ PBS and the FBI, ICE and CIA', 'I A 5 10 I A 7', 'NJ PBS FBI ICE'):

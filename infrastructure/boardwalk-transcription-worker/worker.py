@@ -923,6 +923,13 @@ def signs_from(words, fresh):
     return signed
 
 
+def names_in(words):
+    """The words with a capital letter inside a sentence, such as names."""
+    return {bare for previous, word, bare in zip(words, words[1:], bare_words(words)[1:])
+            if first_letter(word).isupper() and not is_capitals(word['text']) and 'startsSegment' not in word
+            and not SENTENCE_END.search(previous['text'])}
+
+
 def restore_signs(words, decode, examples):
     """The words, with signs and capitals where the model wrote none, or wrote only capitals. Words, times and confidence
     never change.
@@ -935,16 +942,20 @@ def restore_signs(words, decode, examples):
         # Less than a second cannot hold the words.
         if end - start < 1:
             continue
-        tries = (signs_from(words[first:last], join_pieces(decode(start, end, [example]))) for example in examples)
-        signed = next((signed for signed in tries if signed), None)
-        if not signed:
+        for example in examples:
+            fresh = join_pieces(decode(start, end, [example]))
+            signed = signs_from(words[first:last], fresh)
+            if signed:
+                break
+        else:
             continue
         # The second try starts and ends as a text of its own, also in the middle of a sentence.
         text = signed[0]['text']
-        if first and not ends_sentence(words[first - 1], signed[0]) and not is_capitals(text) and not re.search(r'\bI\b', text):
+        if first and not ends_sentence(words[first - 1], signed[0]) and not is_capitals(text) \
+                and not re.search(r'\bI\b', text) and bare_words(signed[:1])[0] not in names_in(words) | names_in(fresh):
             signed[0] = {**signed[0], 'text': text.lower()}
-        if last < len(words) and first_letter(words[last]).islower() and SENTENCE_END.search(signed[-1]['text']):
-            signed[-1] = words[last - 1]
+        if last < len(words) and first_letter(words[last]).islower() and not SENTENCE_END.search(words[last - 1]['text']):
+            signed[-1] = {**signed[-1], 'text': re.sub(r'[.!?…]+(["\'’”)\]]*)$', r'\1', signed[-1]['text'])}
         words[first:last] = signed
     return words
 
@@ -1142,12 +1153,13 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         # Boardwalk counts whole words. One word can also repeat its own pieces without end.
         if repeats_one_word(words) or repeats_one_word(pieces):
             raise ValueError('repeated_words')
-        words = restore_signs(without_echoes(without_timeless(words)), decode, SIGN_EXAMPLES[language])
+        words = without_echoes(without_timeless(words))
+        missed = missed_speech_seconds(words, speech, left_out)
+        words = restore_signs(words, decode, SIGN_EXAMPLES[language])
     finally:
         del model
         gc.collect()
         torch.cuda.empty_cache()
-    missed = missed_speech_seconds(pieces, speech, left_out)
     if not words:
         return transcript([], job, missed)
     lease.checkpoint('diarizing')
