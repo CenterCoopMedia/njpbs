@@ -180,11 +180,6 @@ function taughtNames({ before, after, speakerNames }) {
   return { speakers: short(speakers), names: short(names), removed: short(removed) };
 }
 
-const sameRow = (one, other) =>
-  ["tags", "speakers", "names", "removed"].every(
-    (field) => JSON.stringify(one?.[field] ?? []) === JSON.stringify(other[field]),
-  );
-
 /** The newest rows that fit in the list. */
 function newestRows(videos) {
   let bytes = firestoreDocumentBytes({ videos: {} }, NAMES);
@@ -193,18 +188,26 @@ function newestRows(videos) {
   return Object.fromEntries(end < 0 ? rows : rows.slice(0, end));
 }
 
-/** Replaces the row of the video after a save in the transcript editor. */
+/**
+ * Replaces the row of the video after a save in the transcript editor. Two saves can finish here in the other order, so
+ * the row keeps the revision that it comes from. A save without names leaves an empty row, or a late older save would
+ * bring the names back.
+ */
 async function learnNames({ firestore, job, before, after, now = Date.now() }) {
   const taught = taughtNames({ before, after, speakerNames: job.speakerNames });
   return firestore.runTransaction(async (tx) => {
     const ref = firestore.doc(NAMES);
     const videos = (await tx.get(ref)).data()?.videos ?? {};
+    const saved = videos[job.assetId];
+    if (saved?.transcriptId === job.id && saved.revision > job.editRevision) return false;
     const asset = (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data();
-    const row = { ...taught, tags: asset?.tags ?? [] };
-    const empty = !row.speakers.length && !row.names.length && !row.removed.length;
-    if (empty ? !videos[job.assetId] : sameRow(videos[job.assetId], row)) return false;
-    if (empty) delete videos[job.assetId];
-    else videos[job.assetId] = { ...row, at: now };
+    const { id: transcriptId, editRevision: revision } = job;
+    // An unrelated edit does not make the names newer, or a spelling that another video took back would return.
+    const same = ["speakers", "names", "removed"].every(
+      (field) => JSON.stringify(saved?.[field]) === JSON.stringify(taught[field]),
+    );
+    const at = same ? saved.at : now;
+    videos[job.assetId] = { ...taught, tags: asset?.tags ?? [], transcriptId, revision, at };
     tx.set(ref, { videos: newestRows(videos) });
     return true;
   });
