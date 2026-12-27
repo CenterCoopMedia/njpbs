@@ -90,7 +90,7 @@ The worker prints one line for each job. The relay's service journal adds the ti
 - `Worker job completed: <job id> <transcription, alignment or names> after <n> s`
 - `Worker job failed: <job id> <kind> <error code> at <stage> (<exception type>) after <n> s`. The stage `checking` means that the worker refused the job before the download.
 - `Worker job completion unconfirmed: ...`: the broker did not answer the result, so the transcript may be saved.
-- `Worker job lease ended: ...`: the broker took the job back, or the worker is stopping.
+- `Worker job lease ended: ...`: the broker took the job back, the connection was broken until the lease was over, or the worker is stopping.
 
 The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
@@ -103,6 +103,10 @@ The job's Firestore record says in `localInputStorage` which copy Boardwalk gave
 A worker of rank 0 with nothing else to do can get a finished transcript again, with the kind `names`. It hears only the passages that Boardwalk chose, with up to 15 known names as `hotwords`, and sends their text. Boardwalk takes only names from it and shows them as suggestions. The transcript itself is always made without a list of names: with one, the model lost up to 70 words in a row in public test recordings. When a transcription or word alignment opens, Boardwalk ends the lease, and the worker logs `Worker job lease ended`. That is not a failure.
 
 The worker says that it can do this with `names` in its question for a job. Boardwalk Functions from before that version refuse the question, so update Functions first, and put an older worker back before older Functions.
+
+## Broken connections
+
+A broken connection does not end a job. No answer, half an answer, and the answers 408, 429 and 5xx count as broken. The worker tries the same call again every 5 seconds until the lease is over, 2 minutes after the last heartbeat that arrived. The model keeps running. This holds for each call with a lease and for the download of the audio. When the lease is over, the worker stops the job without a report of a failure, and Boardwalk gives the job out again. Any other refusal, such as 409, ends the job at once. An idle worker that cannot ask for a job asks again after 30 seconds.
 
 ## GPU memory
 
