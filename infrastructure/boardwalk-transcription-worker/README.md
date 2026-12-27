@@ -56,7 +56,7 @@ Measured on the AMD host on December 26, 2026, one job at a time, with public re
 
 Words with no length are words that the model adds without sound for them, so fewer words is not lost speech. A third run added `repetition_penalty=1.1`. It had more gaps than the second run in five of the six recordings, and the same in the other, so the worker does not use it. None of these recordings had an invented loop with either setting. The one passage that the check found was a real "thank you, thank you" at a parade.
 
-The worker then looks for a phrase of 1 to 12 words that comes at least 4 times in a row, with 12 words or more in all. It decodes that passage again alone, from the end of the word before it to the start of the word after it. When the passage still loops, the text stays, because people do repeat themselves. Its words get the confidence 0, the result has their number in `loopedWords`, and Boardwalk marks the transcript as doubtful and the passage in the editor.
+The worker then looks for a phrase of 1 to 12 words that comes at least 4 times in a row, with 12 words or more in all. It decodes that passage again alone, from the end of the word before it to the start of the word after it. When the passage still loops, or the second try hears no words, the text stays, because people do repeat themselves. Its words get the confidence 0, the result has their number in `loopedWords`, and Boardwalk marks the transcript as doubtful and the passage in the editor.
 
 ## Language and missing words
 

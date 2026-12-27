@@ -669,6 +669,9 @@ class LoopedPhraseTests(unittest.TestCase):
             with self.subTest(case['name']):
                 self.assertEqual(worker.looped_passages(words), [(before, before + phrase)] if case['looped'] else [])
         self.assertEqual(worker.looped_passages([]), [])
+        # A repeat that stops halfway belongs to the passage, unless its words start the next loop.
+        self.assertEqual(worker.looped_passages(spoken('we are here ' * 4 + 'we are gone')), [(0, 14)])
+        self.assertEqual(worker.looped_passages(spoken('we are here ' * 4 + 'we need help ' * 4)), [(0, 12), (12, 24)])
 
     def test_decodes_only_the_looped_passages_again(self):
         loop = 'we are here ' * 4
@@ -688,8 +691,8 @@ class LoopedPhraseTests(unittest.TestCase):
     def test_keeps_and_marks_a_passage_that_still_loops(self):
         words = spoken('good evening ' + 'we are here ' * 4 + 'and now')
         crowded = [{**word, 'start': 1.6, 'end': 1.6} if index >= 2 else word for index, word in enumerate(words)]
-        # The second passage has no time for its words, so there is nothing to decode again.
-        for words, again in ((words, spoken('we are here ' * 5)), (crowded, AssertionError())):
+        # The second try can hear nothing. The last passage has no time for its words, so there is no second try.
+        for words, again in ((words, spoken('we are here ' * 5)), (words, []), (crowded, AssertionError())):
             fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0)
             self.assertEqual([word['text'] for word in fixed], [word['text'] for word in words])
             self.assertEqual([word['confidence'] for word in fixed], [0.9] * 2 + [0.0] * 12 + [0.9] * 2)

@@ -491,17 +491,20 @@ def looped_passages(words):
     passages = []
     first = 0
     while first < len(keys):
-        longest = 0
+        last = whole = first
         for size in range(1, MAX_PHRASE_WORDS + 1):
             end = first + size
             while end < len(keys) and keys[end] == keys[end - size]:
                 end += 1
             length = (end - first) // size * size
             if length >= max(MIN_LOOPED_WORDS, MIN_PHRASE_TIMES * size):
-                longest = max(longest, end - first)
-        if longest:
-            passages.append((first, first + longest))
-        first += longest or 1
+                last, whole = max((last, whole), (end, first + length))
+        if last > first:
+            if passages and passages[-1][1] > first:
+                passages[-1] = (passages[-1][0], first)
+            passages.append((first, last))
+        # The start of one more repeat belongs to the passage, but it can also start the next one.
+        first = max(whole, first + 1)
     return passages
 
 
@@ -514,8 +517,9 @@ def repair_loops(words, decode, duration):
         end = float(words[last]['start']) if last < len(words) else duration
         # Less than a second cannot hold the phrase that many times.
         fresh = decode(start, end) if end - start >= 1 else None
-        if fresh is None or looped_passages(fresh):
-            # People do repeat themselves, so the text stays, and the mark sends staff to the video.
+        if not fresh or looped_passages(fresh):
+            # People do repeat themselves, and no words at all can be a miss. The text stays, and the mark sends staff to
+            # the video.
             fresh = [{**word, 'confidence': 0.0} for word in words[first:last]]
             looped += len(fresh)
         repaired += words[done:first] + fresh
