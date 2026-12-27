@@ -8,7 +8,7 @@
 //
 //   node scripts/collect-transcript-names.mjs --project <id> < service-account.json           counts only
 //   node scripts/collect-transcript-names.mjs --project <id> --apply < service-account.json   writes the list
-//   node scripts/collect-transcript-names.mjs --project <id> --check-names 3 < service-account.json
+//   node scripts/collect-transcript-names.mjs --project <id> --check-names 3 < service-account.json   0 only counts
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -84,32 +84,38 @@ export async function nameOlderTranscripts({ firestore, apply = false }) {
   return { finished: jobs.size, older: older.length, ...(apply ? { withNames, skipped } : {}), apply };
 }
 
-export async function checkOlderNames({ firestore, count, now = Date.now() }) {
+export async function checkOlderNames({ firestore, count }) {
+  const fields = ["knownNames", "reviewedRevision", "editRevision", "createdAt", "totalSegments", "durationSeconds"];
   const jobs = await firestore
     .collection("mediaSourceTranscriptJobs")
     .where("provider", "==", "local")
     .where("phase", "==", "ready")
-    .select("knownNames", "reviewedRevision", "editRevision", "createdAt")
+    .select(...fields)
     .get();
   const checks = new Set((await firestore.collection(NAME_CHECKS).select().get()).docs.map((row) => row.id));
+  // The time of the transcript decides the order, so a new one always goes before all of these.
   const open = jobs.docs
-    .map((row) => ({ ...row.data(), id: row.id }))
-    .filter((job) => job.knownNames?.length && job.reviewedRevision !== (job.editRevision ?? 0) && !checks.has(job.id))
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    .map((row) => ({ ...row.data(), id: row.id, at: Date.parse(row.data().createdAt) || 0 }))
+    .filter((job) => job.knownNames?.length && job.totalSegments > 0 && !checks.has(job.id))
+    .filter((job) => job.reviewedRevision !== (job.editRevision ?? 0))
+    .sort((a, b) => b.at - a.at);
   const batch = firestore.batch();
-  // A transcript that is ready from now on goes before all of these.
-  open.slice(0, count).forEach((job, index) => queueNameCheck(batch, firestore, job, now - 1 - index));
+  for (const job of open.slice(0, count)) queueNameCheck(batch, firestore, job, job.at);
   await batch.commit();
-  return { waiting: Math.min(count, open.length), left: Math.max(0, open.length - count) };
+  const total = (rows) => ({
+    transcripts: rows.length,
+    hours: Math.round(rows.reduce((sum, job) => sum + (job.durationSeconds ?? 0), 0) / 360) / 10,
+  });
+  return { added: total(open.slice(0, count)), left: total(open.slice(count)) };
 }
 
 async function main() {
   const [flag, project, action, number, ...rest] = process.argv.slice(2);
-  const count = action === "--check-names" && /^[1-9]\d{0,2}$/.test(number ?? "") ? Math.min(Number(number), 500) : 0;
-  const known = count || ([undefined, "--apply"].includes(action) && number === undefined);
+  const count = action === "--check-names" && /^\d{1,3}$/.test(number ?? "") ? Math.min(Number(number), 500) : null;
+  const known = count !== null || ([undefined, "--apply"].includes(action) && number === undefined);
   const valid = flag === "--project" && PROJECTS.includes(project) && known;
   if (!valid || rest.length)
-    throw Object.assign(new Error("Use --project <id> with nothing else, --apply or --check-names <1 to 500>"), {
+    throw Object.assign(new Error("Use --project <id> with nothing else, --apply or --check-names <0 to 500>"), {
       refusal: true,
     });
   const credential = JSON.parse(readFileSync(0, "utf8"));
@@ -118,7 +124,7 @@ async function main() {
   const app = initializeApp({ credential: cert(credential), projectId: project }, "transcript-names");
   try {
     const args = { firestore: getFirestore(app), apply: action === "--apply" };
-    if (count) return console.log(JSON.stringify(await checkOlderNames({ firestore: args.firestore, count })));
+    if (count !== null) return console.log(JSON.stringify(await checkOlderNames({ firestore: args.firestore, count })));
     console.log(JSON.stringify({ list: await collectNames(args), transcripts: await nameOlderTranscripts(args) }));
   } finally {
     await deleteApp(app);

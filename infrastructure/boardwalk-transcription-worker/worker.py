@@ -63,6 +63,7 @@ COMPLETION_ERROR_CATEGORIES = {
     'Transcript result is invalid': 'transcript_result_invalid',
     'Transcript word timing is invalid': 'transcript_word_timing_invalid',
 }
+NAMES_FAILURES = ('names_processing_failed', 'names_model_unavailable', 'names_input_failed', 'worker_busy')
 STOP = threading.Event()
 TAKEOVER_REQUEST = 'worker.takeover'
 STARTUP_CODE = re.compile(r'[a-z][a-z0-9_]{0,63}')
@@ -170,6 +171,24 @@ def validate_alignment_job(job, args):
             raise ValueError('alignment_input_failed')
         previous = passage['index']
     validate_job({**job, 'engineRevision': ENGINE, 'maxSpeakers': 2})
+    return job
+
+
+def validate_names_job(job):
+    """The passages of a finished transcript where the model can have written a name wrong."""
+    passages = job.get('passages')
+    if type(passages) is not list or not 1 <= len(passages) <= 100:
+        raise ValueError('names_input_failed')
+    try:
+        validate_job({**job, 'engineRevision': ENGINE, 'maxSpeakers': 2})
+        for passage in passages:
+            start, end, names = passage['startSeconds'], passage['endSeconds'], passage['names']
+            if (type(passage['index']) is not int or not 0 <= start < end <= job['durationSeconds'] + 1 or
+                    type(names) is not list or not 1 <= len(names) <= 15 or
+                    not all(type(name) is str and 0 < len(name) <= 200 for name in names)):
+                raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('names_input_failed') from None
     return job
 
 
@@ -296,7 +315,7 @@ class Lease:
     def __init__(self, broker, job, deadline=None):
         self.broker = broker
         self.identity = {'jobId': job['id'], 'leaseToken': job['leaseToken']}
-        if job.get('kind') == 'alignment':
+        if job.get('kind') in ('alignment', 'names'):
             self.identity['kind'] = job['kind']
         self.stage = 'downloading'
         # A hung model must not renew the lease forever.
@@ -610,14 +629,16 @@ def transcript(segments, job, missed=0, looped=0):
             **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
 
 
-def decode_words(model, audio, language, lease, start=0.0, end=math.inf):
-    """The words that the model hears from `start` to `end`."""
+def decode_words(model, audio, language, lease, start=0.0, end=math.inf, names=()):
+    """The words that the model hears from `start` to `end`.
+
+    With `names` it can lose whole sentences, so a transcript is made without them: see check_names."""
     # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
     end = end if end < len(audio) / 16000 else math.inf
     sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
     # The text of the window before it can put the model in a loop. Measured: see the README.
     result, _ = model.transcribe(sound, language=language, beam_size=5, word_timestamps=True, vad_filter=True,
-                                 condition_on_previous_text=False)
+                                 condition_on_previous_text=False, **({'hotwords': ', '.join(names)} if names else {}))
     words = []
     for segment in result:
         lease.check()
@@ -693,6 +714,33 @@ def transcribe(path, job, lease, asr_path, diarization_path):
     lease.checkpoint('finalizing')
     return transcript(assign_speakers(words, turns, job['maxSpeakers'], regular_turns, job['durationSeconds']),
                       job, missed, looped)
+
+
+def check_names(path, job, lease, asr_path):
+    """Hear some passages of a finished transcript again, with the names that Boardwalk knows for them.
+
+    Boardwalk takes only the names from this text, so words that the model loses here do no harm."""
+    os.environ['HF_HUB_OFFLINE'] = '1'
+    import torch  # Before faster_whisper: see transcribe.
+    from faster_whisper import WhisperModel
+    from faster_whisper.audio import decode_audio
+    if not torch.cuda.is_available():
+        raise ValueError('names_model_unavailable')
+    lease.checkpoint('transcribing')
+    audio = decode_audio(str(path), sampling_rate=16000)
+    if len(audio) / 16000 > job['durationSeconds'] + 1:
+        raise ValueError('names_input_failed')
+    model = WhisperModel(str(asr_path), device='cuda', compute_type='int8_float16', cpu_threads=4,
+                         num_workers=1, local_files_only=True)
+    passages = []
+    for passage in job['passages']:
+        words = decode_words(model, audio, job['languageCode'].split('-')[0], lease,
+                             passage['startSeconds'], passage['endSeconds'], passage['names'])
+        text = ' '.join(word['text'].strip() for word in words)
+        # A model that loops can write without end.
+        passages.append({'index': passage['index'], 'text': text if len(text) <= 16000 else ''})
+    lease.checkpoint('finalizing')
+    return passages
 
 
 def unavailable_words(passage):
@@ -822,6 +870,21 @@ def alignment_child(connection, path, settings, model_path, _gpu_lock=None):
         connection.close()
 
 
+def names_child(connection, path, settings, asr_path, _gpu_lock=None):
+    class Progress:
+        def check(self):
+            pass
+        def checkpoint(self, stage):
+            connection.send(('stage', stage))
+    try:
+        connection.send(('result', check_names(path, settings, Progress(), asr_path)))
+    except Exception as error:
+        code = str(error) if str(error) in NAMES_FAILURES else NAMES_FAILURES[0]
+        connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', code))
+    finally:
+        connection.close()
+
+
 def supervise_child(target, arguments, lease, failure):
     """Run one inference child. Return its result, or None when the GPU memory ran out."""
     # The child receives no broker credential or lease token. Its GPU process can
@@ -891,11 +954,16 @@ def align_in_process(path, job, lease, model_path):
     return run_inference(alignment_child, (path, settings, model_path), lease, 'alignment_processing_failed')
 
 
+def check_names_in_process(path, job, lease, asr_path):
+    settings = {key: job[key] for key in ('languageCode', 'durationSeconds', 'passages')}
+    return run_inference(names_child, (path, settings, asr_path), lease, NAMES_FAILURES[0])
+
+
 def log_job(outcome, job, started, detail=''):
     """One line for each finished job: fixed words, a duration and the start of the job id."""
     job_id = str(job.get('id'))
     job_id = job_id[:12] if re.fullmatch(r'[A-Za-z0-9_-]{1,128}', job_id) else 'unknown'
-    kind = 'alignment' if job.get('kind') == 'alignment' else 'transcription'
+    kind = job['kind'] if job.get('kind') in ('alignment', 'names') else 'transcription'
     print(f'Worker job {outcome}: {job_id} {kind}{detail} after {time.monotonic() - started:.0f} s', flush=True)
 
 
@@ -908,8 +976,11 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
         checked = False
         try:
             alignment_job = job.get('kind') == 'alignment'
+            names_job = job.get('kind') == 'names'
             if alignment_job:
                 validate_alignment_job(job, args)
+            elif names_job:
+                validate_names_job(job)
             else:
                 validate_job(job)
             if attempt_state.get("failure"):
@@ -921,10 +992,12 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 lease.checkpoint('downloading')
                 download(job, source, lease)
                 result = (align_in_process(source, job, lease, args.alignment_model) if alignment_job else
+                          check_names_in_process(source, job, lease, args.asr_model) if names_job else
                           transcribe_in_process(source, job, lease, args.asr_model, args.diarization_model))
                 lease.check()
                 completing = True
                 completion = ({**lease.identity, 'result': result} if alignment_job else
+                              {**lease.identity, 'passages': result} if names_job else
                               {**lease.identity, 'engineRevision': ENGINE, **result})
                 broker.call('Complete', completion)
             log_job('completed', job, started)
@@ -934,7 +1007,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             message = str(error) if isinstance(error, ValueError) else ''
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed',
                          'worker_busy')
-                        if job.get('kind') == 'alignment' else
+                        if job.get('kind') == 'alignment' else NAMES_FAILURES if job.get('kind') == 'names' else
                         ('local_processing_failed', 'local_model_unavailable', 'local_input_failed',
                          'language_unsupported', 'repeated_words', 'worker_busy'))
             # Take the code from the fixed list, never from the exception.
@@ -1017,8 +1090,8 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     idle_delay = 30
     while not stop.is_set():
         try:
-            # A busy machine says that it is alive and takes no job.
-            response = broker.call('Claim', {} if gpu_is_free() and job_fits() else {'busy': True})
+            # A busy machine says that it is alive and takes no job. `names` says that this version can check names.
+            response = broker.call('Claim', {'names': True} if gpu_is_free() and job_fits() else {'busy': True})
             if response.get('job'):
                 idle_delay = 30
                 # A recovered lease retains its original watchdog budget, even

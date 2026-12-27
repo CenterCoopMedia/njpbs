@@ -14,7 +14,7 @@ Rank 0 is for the worker of the transcription computer. It takes every job: staf
 
 Two GPU jobs at the same time can ruin each other's words without an error. On December 26, 2026, two test transcriptions ran on the AMD host beside a live draft. The draft was saved with one word repeated hundreds of times. A single job beside a draft gave no words, where the same clip alone gave 13. Two copies of one clip gave the same text on that day, so a good test does not prove that two jobs are safe.
 
-Every GPU job on the computer holds the lock file `/run/lock/gpu.lock` while it uses the GPU. The worker holds it for each transcription and each word alignment. `check_runtime.py` holds it too. While another job has the lock, an idle worker reports that it is busy and takes no job. When the GPU is taken between the claim and the start, the worker gives the job back with the code `worker_busy` and logs `Worker job handed back`. That is not a failed attempt. Another computer can take a staff request, and an automatic draft waits. The process on the GPU keeps the lock until it ends, also when the worker dies first.
+Every GPU job on the computer holds the lock file `/run/lock/gpu.lock` while it uses the GPU. The worker holds it for each transcription, each word alignment and each name check. `check_runtime.py` holds it too. While another job has the lock, an idle worker reports that it is busy and takes no job. When the GPU is taken between the claim and the start, the worker gives the job back with the code `worker_busy` and logs `Worker job handed back`. That is not a failed attempt. Another computer can take a staff request, and an automatic draft waits. The process on the GPU keeps the lock until it ends, also when the worker dies first.
 
 Start any other GPU job on the computer with the lock:
 
@@ -87,16 +87,22 @@ Startup failures print `Worker startup failed: <code>`, for example `worker_lock
 
 The worker prints one line for each job. The relay's service journal adds the time.
 
-- `Worker job completed: <job id> <transcription or alignment> after <n> s`
+- `Worker job completed: <job id> <transcription, alignment or names> after <n> s`
 - `Worker job failed: <job id> <kind> <error code> at <stage> (<exception type>) after <n> s`. The stage `checking` means that the worker refused the job before the download.
 - `Worker job completion unconfirmed: ...`: the broker did not answer the result, so the transcript may be saved.
 - `Worker job lease ended: ...`: the broker took the job back, or the worker is stopping.
 
 The lines never hold a URL, a file name, transcript text or an exception message. The job id is cut to its first 12 characters. After each deployment, wait for the first `Worker job completed` line before you call the deployment good.
 
-Boardwalk counts the recordings that each worker failed since its last finished transcript, in `mediaTranscriptWorkerFailures/<worker id>`. A lease that ends without a result counts as a failure with the code `worker_stopped`. After 3 different recordings in a row, production opens one issue in the private staff reports repository, within the hour. A finished transcript ends the count, and a later run opens a new issue. Word alignment does not count.
+Boardwalk counts the recordings that each worker failed since its last finished transcript, in `mediaTranscriptWorkerFailures/<worker id>`. A lease that ends without a result counts as a failure with the code `worker_stopped`. After 3 different recordings in a row, production opens one issue in the private staff reports repository, within the hour. A finished transcript ends the count, and a later run opens a new issue. Word alignment and name checks do not count.
 
 The job's Firestore record says in `localInputStorage` which copy Boardwalk gave the worker at its last claim: `private-r2`, or `s3` when no usable private R2 copy existed.
+
+## Name checks
+
+A worker of rank 0 with nothing else to do can get a finished transcript again, with the kind `names`. It hears only the passages that Boardwalk chose, with up to 15 known names as `hotwords`, and sends their text. Boardwalk takes only names from it and shows them as suggestions. The transcript itself is always made without a list of names: with one, the model lost up to 70 words in a row in public test recordings. When a transcription or word alignment opens, Boardwalk ends the lease, and the worker logs `Worker job lease ended`. That is not a failure.
+
+The worker says that it can do this with `names` in its question for a job. Boardwalk Functions from before that version refuse the question, so update Functions first, and put an older worker back before older Functions.
 
 ## GPU memory
 

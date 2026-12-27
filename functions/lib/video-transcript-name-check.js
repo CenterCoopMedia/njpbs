@@ -200,19 +200,20 @@ async function claimNameCheck(args) {
     .orderBy("createdAt", "desc")
     .limit(5)
     .get();
-  // A worker does one job at a time, so its own old lease is lost.
+  // A worker does one job at a time. When it asks again, the answer with its lease got lost.
   const next = open.docs.find((row) => !(row.data().leaseUntil > now) || row.data().workerId === worker.id);
   if (!next) return null;
   await assertBillingEnabled();
   const { id } = next;
   const job = next.data();
+  const again = job.leaseUntil > now;
   const isOwn = (current) => Boolean(current?.active && current.leaseToken === job.leaseToken);
   const end = async (phase, changes) => {
     await finish({ firestore, id, now, isOwn }, phase, changes);
     return null;
   };
   const transcript = await readTranscript({ firestore, source, id });
-  if (!transcript || job.attempt >= MAX_ATTEMPTS) return end("unavailable");
+  if (!transcript || (!again && job.attempt >= MAX_ATTEMPTS)) return end("unavailable");
   let input;
   let passages;
   try {
@@ -227,12 +228,19 @@ async function claimNameCheck(args) {
     await next.ref.update({ attempt: job.attempt + 1 });
     return null;
   }
-  const lease = { workerId: worker.id, leaseToken: randomUUID(), leaseUntil: now + LEASE_MS };
+  const lease = again
+    ? { workerId: worker.id, leaseToken: job.leaseToken, leaseUntil: job.leaseUntil }
+    : { workerId: worker.id, leaseToken: randomUUID(), leaseUntil: now + LEASE_MS };
   const taken = await firestore.runTransaction(async (tx) => {
     const current = (await tx.get(next.ref)).data();
     // Staff can delete the video while the audio is signed.
     if (!isOwn(current) || !(await readTranscript({ firestore, source, id }, (ref) => tx.get(ref)))) return false;
-    tx.update(next.ref, { ...lease, phase: "running", attempt: current.attempt + 1, passages: passages.length });
+    tx.update(next.ref, {
+      ...lease,
+      phase: "running",
+      attempt: current.attempt + Number(!again),
+      passages: passages.length,
+    });
     setSlot(tx, firestore, worker, { kind: KIND, jobId: id, leaseUntil: lease.leaseUntil, lastSeenAt: now });
     return true;
   });
