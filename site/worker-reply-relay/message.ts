@@ -154,12 +154,12 @@ export const messageIds = (headers: Header[], name: string) =>
 // no other sender can repeat it or know it, which is not true for the ID that a sender chose.
 const RELAY_ID = /^<reply-relay\.[a-z2-7]{32}@[^<>\s@]+>$/;
 
-export function createRelayId(station: string): string {
+export function createRelayId(address: string): string {
   const random = Array.from(
     crypto.getRandomValues(new Uint8Array(32)),
     (byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte & 31],
   ).join("");
-  return `<reply-relay.${random}@${domainOf(station)}>`;
+  return `<reply-relay.${random}@${domainOf(address)}>`;
 }
 
 export interface Parent {
@@ -443,14 +443,16 @@ function plainText(root: ParentNode): string {
   return trimLines(pieces.join(""));
 }
 
-/** Removes the top line and puts the station address wherever the private address stands. */
-export function answerCleaner(privateAddress: string, station: string) {
+/** Removes the top line and puts the station address wherever one of the other addresses stands. */
+export function answerCleaner(otherAddresses: string[], station: string) {
   // A link can hold the address in percent form.
-  const form = privateAddress.replace(/[^a-z0-9]/gi, (char) => {
-    const encoded = `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`;
-    return `(?:\\${char}|${encoded})`;
-  });
-  const addresses = new RegExp(form, "gi");
+  const forms = otherAddresses.map((address) =>
+    address.replace(/[^a-z0-9]/gi, (char) => {
+      const encoded = `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`;
+      return `(?:\\${char}|${encoded})`;
+    }),
+  );
+  const addresses = new RegExp(forms.join("|"), "gi");
   const plain = (value: string) => value.replace(addresses, station);
   const text = (value: string) => plain(value.replace(LINE_IN_QUOTE, ""));
   return {

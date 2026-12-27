@@ -2,13 +2,13 @@ Authentication-Results: mx.cloudflare.net; dkim=pass header.d=mail.example.org
  header.s=s1 header.b=abcd; dmarc=pass header.from=mail.example.org policy.dmarc=quarantine;
  spf=pass smtp.mailfrom=private.person@mail.example.org
 MIME-Version: 1.0
-References: <question-1@viewer.example.org> <question-2@viewer.example.org> <reply-relay.TOKEN@station.example.org> <relayed-copy@station.example.org>
+References: <question-1@viewer.example.org> <question-2@viewer.example.org> <reply-relay.TOKEN@mail.station.example.org> <relayed-copy@station.example.org>
 In-Reply-To: <relayed-copy@station.example.org>
 From: Private Nickname <private.person@mail.example.org>
 Date: Sun, 27 Dec 2026 12:00:00 -0500
 Message-ID: <answer-1@mail.example.org>
 Subject: =?UTF-8?B?UmU6IFByb2dyYW1hY2nDs24gZGVsIHPDoWJhZG8g8J+Tug==?=
-To: =?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez_via_NJ_PBS?= <news@station.example.org>
+To: =?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez_via_NJ_PBS?= <news@mail.station.example.org>
 Content-Type: multipart/alternative; boundary="alt"
 
 --alt
@@ -18,7 +18,7 @@ Content-Transfer-Encoding: quoted-printable
 Empieza a las 8.
 
 On Sun, Dec 27, 2026 at 11:00 AM Jos=C3=A9 N=C3=BA=C3=B1ez via NJ PBS <
-news@station.example.org> wrote:
+news@mail.station.example.org> wrote:
 
 > [NJ PBS mail: from jose@viewer.example.org to
 > news@station.example.org.]
@@ -34,8 +34,8 @@ Content-Transfer-Encoding: quoted-printable
 
 <div dir=3D"ltr">Empieza a las 8.</div><br><div class=3D"gmail_quote"><div dir=
 =3D"ltr" class=3D"gmail_attr">On Sun, Dec 27, 2026 at 11:00 AM Jos=C3=A9 via NJ PBS=
- &lt;<a href=3D"mailto:news@station.example.org">news@station.example.org</a>&gt; w=
-rote:<br></div><blockquote class=3D"gmail_quote"><div>[NJ PBS mail: from <a href=3D=
+ &lt;<a href=3D"mailto:news@mail.station.example.org">news@mail.station.example.=
+org</a>&gt; wrote:<br></div><blockquote class=3D"gmail_quote"><div>[NJ PBS mail: from <a href=3D=
 "mailto:jose@viewer.example.org">jose@viewer.example.org</a> to <a href=3D"mailto:n=
 ews@station.example.org">news@station.example.org</a>.]</div><p>=C2=BFA qu=C3=A9 ho=
 ra empieza el programa?</p><!-- private.person@mail.example.org --><div>On Sat Priv=

@@ -1,11 +1,12 @@
 // Staff press Reply and the answer leaves from the station address.
 //
-// All mail arrives at the station address. Mail from outside becomes a new message to
-// the staff member. Mail that cannot be relayed or whose sender is not proven is
-// forwarded unchanged. Mail from the staff member is an answer: it is checked and sent
-// to the outside person. Anything that cannot be sent is refused in the SMTP session,
+// Each person has two addresses. Mail to the station address becomes a new message to
+// the staff member, sent from the answer address. Mail that cannot be relayed or whose
+// sender is not proven is forwarded unchanged.
+// Mail to the answer address is an answer: it is checked and sent to the outside person
+// from the station address. Anything that cannot be sent is refused in the SMTP session,
 // so the staff member's own mail service reports it. A thrown error asks for a retry.
-import PostalMime, { type Email, type Header } from "postal-mime";
+import PostalMime, { type Email } from "postal-mime";
 import {
   addressesIn,
   MAX_HTML_LENGTH,
@@ -65,12 +66,14 @@ export interface IncomingMessage {
 export interface Env {
   EMAIL: { send(message: OutgoingMessage): Promise<unknown> };
   RELAY_STATE: StateNamespace;
-  /** {"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}} */
+  /** {"station@example.org":{"answers":"station@mail.example.org","name":"Staff name","title":"Optional title","email":"person@example.org"}} */
   RELAY_ADDRESSES_JSON: string;
   /** {"current":"k1","keys":{"k1":"<32 bytes in base64>"}} */
   RELAY_KEYS_JSON: string;
 }
 interface Person {
+  /** The copy to staff comes from this address, and staff answer to it. */
+  answers: string;
   name: string;
   title?: string;
   email: string;
@@ -82,11 +85,11 @@ const REFUSALS = {
   "text-too-long": "Your answer was not sent because its text is too long. Send it again with less quoted text.",
   unreadable: "Your answer was not sent because the message could not be read. Write it again as a new reply.",
   automatic: "Automatic replies are not sent on from this address.",
-  recipients: "Your answer was not sent because it has more than one recipient. Reply to the station address only.",
+  recipients: "Your answer was not sent because it has more than one recipient. Reply to this one address only.",
   "no-thread":
     "Your message was not sent to anyone. It is not a reply to mail that this address passed to you in the last 90 days. Open the message that you received and press Reply.",
   "not-the-owner":
-    "Your answer was not sent. Reply from the inbox that received the message. To write to this address, start a new message.",
+    "Your message was not sent on. This address only takes answers, from the inbox that received the message. To write to the station, use its public address.",
   dmarc: "Your answer was not sent because your mail service did not prove that it came from you.",
   empty: "Your answer was not sent because it is empty.",
   cap: `Your answer was not sent. The limit is ${DAILY_CAP} answers in 24 hours for each person.`,
@@ -127,16 +130,19 @@ async function contentDigest(email: Email | undefined, ...parts: string[]): Prom
 
 function people(env: Env): Record<string, Person> {
   const configured = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, Person>;
+  const isAddress = (value: unknown) => typeof value === "string" && /^[^\s@]+@[^\s@]+$/.test(value);
   for (const [station, person] of Object.entries(configured)) {
     if (
-      station !== baseAddress(station) ||
-      !person?.name?.trim() ||
+      [station, person?.answers].some((address) => !isAddress(address) || address !== baseAddress(address)) ||
+      !person.name?.trim() ||
       !["string", "undefined"].includes(typeof person.title) ||
-      !/^[^\s@]+@[^\s@]+$/.test(person.email ?? "")
+      !isAddress(person.email)
     ) {
       throw new Error("invalid relay address list");
     }
   }
+  const used = Object.entries(configured).flatMap(([station, person]) => [station, person.answers]);
+  if (new Set(used).size !== used.length) throw new Error("invalid relay address list");
   return configured;
 }
 
@@ -144,12 +150,15 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
   const from = soleAddress(email.headers, "from");
   if (!from) return "sender";
   const answerTo = (soleAddress(email.headers, "reply-to") ?? from).address;
-  // An answer to a station address would come back here.
-  if (Object.hasOwn(people(env), baseAddress(answerTo))) return "reply-target";
+  // An answer to one of the relay's own addresses would come back here.
+  const target = baseAddress(answerTo);
+  if (Object.entries(people(env)).some(([address, { answers }]) => target === address || target === answers)) {
+    return "reply-target";
+  }
   if (!senderIsVerified(email.headers, from.address)) return "unverified";
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
 
-  const relayId = createRelayId(station);
+  const relayId = createRelayId(person.answers);
   await storeThread(
     env.RELAY_STATE,
     JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys,
@@ -161,7 +170,7 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
   const own = messageIds(email.headers, "message-id");
   await env.EMAIL.send({
     to: person.email,
-    from: { name: `${shown} via NJ PBS`, email: station },
+    from: { name: `${shown} via NJ PBS`, email: person.answers },
     subject: oneLine(email.subject ?? "", 900) || "(no subject)",
     ...addTopLine(topLine(from.address, station, answerTo), email.text, email.html),
     attachments: outgoingAttachments(email.attachments),
@@ -221,16 +230,6 @@ async function handleIncoming(message: IncomingMessage, station: string, person:
 
 type Refusal = keyof typeof REFUSALS;
 
-/**
- * Mail from the staff member is always an answer and never new mail. An answer that lost its
- * thread would otherwise come back to the same person, who would think that it was sent.
- * An answer from another inbox is found by the copy that it names, and is refused later.
- */
-function isAnswer(headers: Header[], person: Person): boolean {
-  const from = soleAddress(headers, "from")?.address.toLowerCase();
-  return from === person.email.toLowerCase() || relayParent(headers)?.isCopy === true;
-}
-
 interface Allowed {
   answerTo: string;
   parent: Parent;
@@ -285,7 +284,7 @@ function composeAnswer(
 ): OutgoingMessage | Refusal {
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
   if (!email.text?.trim() && !email.html?.trim() && !email.attachments.length) return "empty";
-  const clean = answerCleaner(person.email, station);
+  const clean = answerCleaner([person.email, person.answers], station);
   const signature = [person.name, person.title ?? "", "NJ PBS"].map((line) => oneLine(line, 200)).filter(Boolean);
   return {
     to: answerTo,
@@ -357,14 +356,12 @@ export default {
       message.setReject(REFUSALS.loop);
       return log("incoming", "refused", "loop");
     }
-    const station = baseAddress(message.to);
-    const configured = people(env);
+    const address = baseAddress(message.to);
+    const found = Object.entries(people(env)).find(([station, { answers }]) => [station, answers].includes(address));
     // A retry gives the operator time to correct the list. A refusal would lose the mail.
-    if (!Object.hasOwn(configured, station)) throw new Error("njpbs-reply-relay: address is not configured");
-    const person = configured[station];
-    // A message that is too large is not parsed, so the runtime's header list decides.
-    const headers = [...message.headers].map(([key, value]) => ({ key, originalKey: key, value }));
-    if (!isAnswer(headers, person)) return handleIncoming(message, station, person, env);
+    if (!found) throw new Error("njpbs-reply-relay: address is not configured");
+    const [station, person] = found;
+    if (address === station) return handleIncoming(message, station, person, env);
     const refusal = await handleAnswer(message, station, person, env);
     if (refusal) message.setReject(REFUSALS[refusal]);
     log("answer", refusal ? "refused" : "sent", refusal);

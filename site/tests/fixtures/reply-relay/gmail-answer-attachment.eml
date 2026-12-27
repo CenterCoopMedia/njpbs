@@ -1,11 +1,11 @@
 Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=mail.example.org
 MIME-Version: 1.0
-References: <question-2@viewer.example.org> <reply-relay.TOKEN@station.example.org> <relayed-copy@station.example.org>
+References: <question-2@viewer.example.org> <reply-relay.TOKEN@mail.station.example.org> <relayed-copy@station.example.org>
 In-Reply-To: <relayed-copy@station.example.org>
 From: Private Nickname <private.person@mail.example.org>
 Message-ID: <answer-2@mail.example.org>
 Subject: Re: Schedule
-To: news@station.example.org
+To: news@mail.station.example.org
 Content-Type: multipart/mixed; boundary="mixed"
 
 --mixed
