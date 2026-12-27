@@ -6,7 +6,7 @@ const head = "a".repeat(40), older = "b".repeat(40), oldest = "c".repeat(40);
 const names = ["cmsPreview", "cmsSaveContent", "health", "onBugReportGithubSync"];
 // The graph of each commit as fingerprintFunctionGraph(sha, { includeRuntimeInputs: true }) returns it.
 const graph = (fingerprints, deploySharedFingerprint = "g1") => ({
-  graph: { exports: Object.fromEntries(Object.entries(fingerprints).map(([name, fingerprint]) => [name, { fingerprint }])) },
+  graph: { exports: Object.fromEntries(Object.keys(fingerprints).map(name => [name, {}])) }, deployFingerprints: fingerprints,
   deploySharedFingerprint, configurationContract: "t1",
   reads: { onBugReportGithubSync: { keys: ["CMS_ADMIN_BUILD_REVISION"], unknown: false } },
   rendererReaders: ["cmsPreview"],
