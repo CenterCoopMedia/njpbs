@@ -151,7 +151,8 @@ export const messageIds = (headers: Header[], name: string) =>
 
 // The relay adds a message ID of its own as the last one in References of each copy to staff. A mail
 // program repeats that list in the answer and puts the ID of the copy after it. This ID is random, so
-// no other sender can repeat it or know it, which is not true for the ID that a sender chose.
+// no other sender can repeat it or know it, which is not true for the ID that a sender chose. Some
+// answers come back without it, so the Message-ID of the copy also leads to the record.
 const RELAY_ID = /^<reply-relay\.[a-z2-7]{32}@[^<>\s@]+>$/;
 
 export function createRelayId(address: string): string {
@@ -162,32 +163,41 @@ export function createRelayId(address: string): string {
   return `<reply-relay.${random}@${domainOf(address)}>`;
 }
 
-export interface Parent {
-  /** The message that this one answers. */
-  id: string;
-  /** The newest relay ID above it. */
-  relayId: string;
-  /** The parent is the copy that the relay sent, and not a later message in the same thread. */
-  isCopy: boolean;
-  /** The IDs that the outside person knows, oldest first. */
-  thread: string[];
+/** Cloudflare returns the Message-ID that it wrote, with or without angle brackets. */
+export function returnedId(result: unknown): string | undefined {
+  const value = (result as { messageId?: unknown } | null | undefined)?.messageId;
+  const id = typeof value === "string" ? `<${value.trim().replace(/^<|>$/g, "")}>` : "";
+  return /^<[^<>\s]+>$/.test(id) ? id : undefined;
 }
 
-/** Undefined when the headers do not name exactly one parent below a relayed copy. */
-export function relayParent(headers: Header[]): Parent | undefined {
+/** The IDs of a message and those above it that the outside person knows, oldest first, short enough to send. */
+export const knownThread = (ids: string[]) =>
+  threadHeaders(ids.filter((id) => !RELAY_ID.test(id))).References?.split(" ") ?? [];
+
+export interface Parent {
+  /** The ID that names the record: the relay's own ID when the copy is answered, otherwise the parent's ID. */
+  key?: string;
+  /** The newest relay ID above the parent. A record that belongs to another one does not count. */
+  mark?: string;
+  /** What the log says about an answer without a thread. */
+  shape: string;
+}
+
+/** The message that an answer names as its parent. No key when it names none or several. */
+export function relayParent(headers: Header[]): Parent {
   const references = messageIds(headers, "references");
   const named = [...new Set(messageIds(headers, "in-reply-to"))];
-  if (named.length > 1) return undefined;
+  const isMark = (id: string | undefined) => RELAY_ID.test(id ?? "");
+  const yes = (value: boolean) => (value ? "yes" : "no");
+  const shape = `references=${references.length} mark=${yes(references.some(isMark))} in-reply-to=${yes(named.length > 0)}`;
   const id = named[0] ?? references.at(-1);
-  const above = references.slice(0, Math.max(0, references.lastIndexOf(id ?? "")));
-  const position = above.findLastIndex((value) => RELAY_ID.test(value));
-  if (!id || position < 0 || RELAY_ID.test(id)) return undefined;
-  return {
-    id,
-    relayId: above[position],
-    isCopy: position === above.length - 1,
-    thread: above.slice(0, position).filter((value) => !RELAY_ID.test(value)),
-  };
+  if (!id || named.length > 1) return { shape };
+  if (isMark(id)) return { key: id, mark: id, shape };
+  const position = references.lastIndexOf(id);
+  const above = position < 0 ? references : references.slice(0, position);
+  const mark = above.findLast(isMark);
+  // The copy stands directly below its mark. Without that, the parent's own ID has to be known.
+  return { key: position > 0 && isMark(above.at(-1)) ? mark : id, mark, shape };
 }
 
 export function outgoingAttachments(

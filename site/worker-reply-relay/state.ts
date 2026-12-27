@@ -7,11 +7,19 @@ export const THREAD_LIFETIME_MS = 90 * DAY_MS;
 // send at most this many answers, and only to people who wrote to the station.
 export const DAILY_CAP = 100;
 
-/** Names a record. An answer finds it only for the same station, staff member and message IDs. */
+/** Names a record. An answer finds it only for the same station, staff member and message ID. */
 export interface ThreadKey {
   station: string;
   staff: string;
-  ids: string[];
+  id: string;
+}
+export interface Thread {
+  /** The address that gets the answer. */
+  answerTo: string;
+  /** The relay's own ID in the copy to staff. */
+  mark: string;
+  /** The message IDs that the outside person knows, oldest first. */
+  known: string[];
 }
 export interface RelayKeys {
   current: string;
@@ -68,18 +76,19 @@ async function call(namespace: StateNamespace, name: string, body: unknown): Pro
   return response.json();
 }
 
-const threadName = async ({ station, staff, ids }: ThreadKey) => `thread:${await digest(station, staff, ...ids)}`;
+const threadName = async ({ station, staff, id }: ThreadKey) => `thread:${await digest(station, staff, id)}`;
 
-/** Stores the address that gets the answer, encrypted and bound to the name of the record. */
-export async function storeThread(namespace: StateNamespace, keys: RelayKeys, thread: ThreadKey, answerTo: string) {
+/** Stores the thread, encrypted and bound to the name of the record. */
+export async function storeThread(namespace: StateNamespace, keys: RelayKeys, threadKey: ThreadKey, thread: Thread) {
   const key = await importKey(keys, keys.current);
   if (!key) throw new Error("current relay key is missing");
-  const name = await threadName(thread);
+  const name = await threadName(threadKey);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: encoder.encode(name) },
     key,
-    encoder.encode(answerTo),
+    // No address or message ID holds a space.
+    encoder.encode([thread.answerTo, thread.mark, ...thread.known].join(" ")),
   );
   const sealed: Sealed = { keyId: keys.current, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
   await call(namespace, name, { operation: "store", sealed });
@@ -89,9 +98,9 @@ export async function storeThread(namespace: StateNamespace, keys: RelayKeys, th
 export async function openThread(
   namespace: StateNamespace,
   keys: RelayKeys,
-  thread: ThreadKey,
-): Promise<string | undefined> {
-  const name = await threadName(thread);
+  threadKey: ThreadKey,
+): Promise<Thread | undefined> {
+  const name = await threadName(threadKey);
   const sealed = (await call(namespace, name, { operation: "read" })) as Sealed | null;
   const key = sealed && (await importKey(keys, sealed.keyId));
   if (!key) return undefined;
@@ -101,7 +110,8 @@ export async function openThread(
       key,
       fromBase64(sealed.data),
     );
-    return new TextDecoder().decode(plain);
+    const [answerTo, mark, ...known] = new TextDecoder().decode(plain).split(" ");
+    return { answerTo, mark, known };
   } catch {
     return undefined;
   }

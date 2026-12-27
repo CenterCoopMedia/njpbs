@@ -48,23 +48,33 @@ these:
 
 ## How an answer finds the outside person
 
-Each copy to staff has a message ID of the relay, `<reply-relay.` and 160 random bits, as the
-last one in `References`. Staff do not see it. A mail program repeats that list in an
-answer and adds the ID of the copy that it answers. The record is stored under a hash of
-the station address, the staff address and the relay's ID.
+Two message IDs of a copy lead to its record, and staff see neither of them:
 
-- The relay's ID is new for each copy. The ID that a sender chose is not used,
-  because a second sender can repeat it.
-- `In-Reply-To` names the parent. Without it, the last ID in `References` is the
-  parent. The newest relay ID before the parent decides, and no older one is tried.
+- The mark, `<reply-relay.` and 160 random bits. The relay puts it last in `References`,
+  and most mail programs repeat that list in an answer.
+- The Message-ID of the copy. Cloudflare writes it and `send()` returns it. An answer names
+  it in `In-Reply-To`, also when the mail program leaves the mark out.
+
+Each record is stored under a hash of the station address, the staff address and one ID. It
+holds the outside person's address, the mark and the message IDs that the outside person knows.
+
+- Both IDs are new for each copy. The ID that a sender chose is not used, because a second
+  sender can repeat it.
+- `In-Reply-To` names the parent. Without it, the last ID in `References` is the parent. An
+  answer without `References` is accepted when `In-Reply-To` names a known parent.
+- The newest mark above the parent decides. When it stands directly above, the parent is the
+  copy. In every other case the parent's ID must have a record, and that record must belong
+  to the same mark when the answer has one.
 - The parent must be the copy itself or an earlier answer of the staff member that the
-  relay sent. In every other case nothing is sent and the staff member gets the reason.
-- The relay's ID is removed from what the outside person gets.
+  relay accepted. In every other case nothing is sent and the staff member gets the reason.
+- The outside person gets the thread from the record and not from the answer, so neither
+  the mark nor the ID of the copy reaches them.
 
-Cloudflare writes the Message-ID of the copy. `send()` returns a `messageId`, but the
-[documentation](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/)
-calls it only a "Unique email ID" and does not say that it is that header, so the
-Worker does not use it.
+The Cloudflare documentation says that `send()` returns
+[the message ID of the sent email](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/)
+and shows it with angle brackets for the REST API only. The Worker accepts both forms. The ID
+is known only after the copy has left. If it cannot be stored, the copy is not sent
+again, and an answer to it needs the mark.
 
 Mail to the answer address is never new mail. Mail from anyone but the staff member is
 refused with a reason that names the public address. Forwarding it would hide a mistake:
@@ -137,14 +147,22 @@ configure a different inbox for that person.
 
 ## Storage
 
-The `RELAY_STATE` Durable Object keeps the address of the outside person, encrypted
-with AES-GCM and bound to the hash that names the record, and deletes it after 90 days.
+The `RELAY_STATE` Durable Object keeps the address of the outside person and the message IDs
+of the thread, encrypted with AES-GCM and bound to the hash that names the record, and
+deletes them after 90 days.
 It is a Durable Object and not KV because the daily cap needs exact counts and a new
 record must be readable at once.
 
 Object names are hashes. The count of a person holds hashes of their answers for
 at most 48 hours. The record of an incoming message holds one hash for 24 hours. Logs hold the
-path, the result and an error code only. Keep invocation logs disabled.
+path, the result, an error code and these two facts only. Keep invocation logs disabled.
+
+- `copy=` on a relayed message: the first 8 characters of the SHA-256 of the copy's Message-ID
+  with its angle brackets. Compare it with a copy that arrived:
+  `printf %s '<id>' | sha256sum | cut -c1-8`. `none` means that Cloudflare returned no usable ID.
+- The form of an answer without a thread: the number of IDs in `References`, and yes or no
+  for a mark, an `In-Reply-To` and a stored record. `record=yes` means that the record
+  belongs to another mark.
 
 To change the key, add a new entry to `keys` and set `current` to it. Remove the
 old entry after 90 days, or at once to stop answers to all older messages.
@@ -159,7 +177,8 @@ old entry after 90 days, or at once to stop answers to all older messages.
 - A digital signature on the original message does not survive.
 - Spam from a sender with a valid domain is sent on from the subdomain, which
   can harm the reputation of the subdomain.
-- A mail program that sends an answer without `References` cannot be used.
+- An answer that names neither the mark nor a known ID in `In-Reply-To` or at the end of
+  `References` is refused.
 
 ## Settings
 

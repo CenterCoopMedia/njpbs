@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { ReplyRelayState, type Env, type OutgoingMessage } from "../worker-reply-relay/index";
@@ -53,7 +54,12 @@ const newKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toS
 
 function setup() {
   const state = fakeState();
-  const send = vi.fn<(message: OutgoingMessage) => Promise<unknown>>(async () => ({ messageId: "sent" }));
+  /** The Message-ID of each sent message, in the form that Cloudflare documents. */
+  const sentIds: string[] = [];
+  const send = vi.fn<(message: OutgoingMessage) => Promise<unknown>>(async () => {
+    sentIds.push(`<aB3xK9mP2qR5sT8uV0wX1yZ4cD6fG7hJ${sentIds.length}@mail.station.example.org>`);
+    return { messageId: sentIds.at(-1) };
+  });
   const env: Env = {
     EMAIL: { send },
     RELAY_STATE: state.namespace,
@@ -84,7 +90,7 @@ function setup() {
   };
   const answer = (raw: string, token: string, options = {}) =>
     deliver(raw.replaceAll("TOKEN", token), { from: STAFF, to: ANSWERS, ...options });
-  return { ...state, send, env, deliver, newestToken, relay, answer };
+  return { ...state, send, sentIds, env, deliver, newestToken, relay, answer };
 }
 
 let logs: string[];
@@ -321,7 +327,8 @@ describe("an answer from staff", () => {
       subject: "Re: Programación del sábado 📺",
       headers: {
         "In-Reply-To": "<question-2@viewer.example.org>",
-        References: "<question-1@viewer.example.org> <question-2@viewer.example.org>",
+        References:
+          "<question-1@viewer.example.org> <earlier-answer@station.example.org> <question-2@viewer.example.org>",
       },
     });
     const everything = JSON.stringify(sent);
@@ -627,7 +634,7 @@ describe("the message that an answer belongs to", () => {
       headers: {
         "In-Reply-To": "<question-3@viewer.example.org>",
         References:
-          "<question-1@viewer.example.org> <question-2@viewer.example.org> <sent-1@station.example.org> <question-3@viewer.example.org>",
+          "<question-1@viewer.example.org> <earlier-answer@station.example.org> <question-2@viewer.example.org> <sent-1@station.example.org> <question-3@viewer.example.org>",
       },
     });
   });
@@ -642,6 +649,148 @@ describe("the message that an answer belongs to", () => {
     const raw = ANSWER.replace(`<${ANSWERS}>\nContent`, `<${desk}>\nContent`);
     expect((await answer(raw, token, { to: desk })).refusal).toMatch(/not sent to anyone/);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("the form in which an answer comes back", () => {
+  const ORIGINAL = "<question-1@viewer.example.org> <question-2@viewer.example.org>";
+  const MARK = "<reply-relay.TOKEN@mail.station.example.org>";
+  const OWN = "<answer-1@mail.example.org>";
+  const written = (references: string, inReplyTo: string, id = "next") =>
+    fixture("gmail-answer")
+      .replace(/^References: .*\n/m, references && `References: ${references}\n`)
+      .replace(/^In-Reply-To: .*\n/m, inReplyTo && `In-Reply-To: ${inReplyTo}\n`)
+      .replace("Message-ID: <answer-1@", `Message-ID: <${id}@`);
+  const thread = {
+    "In-Reply-To": "<question-2@viewer.example.org>",
+    References: "<question-1@viewer.example.org> <earlier-answer@station.example.org> <question-2@viewer.example.org>",
+  };
+
+  /** A second person's copy, the first person's copy, and an answer to the first one without the mark. */
+  async function conversation() {
+    const context = setup();
+    const { relay, answer, send, sentIds } = context;
+    const otherMark = await relay(fixture("viewer-message").replaceAll("jose@", "mallory@"), {
+      from: "mallory@viewer.example.org",
+    });
+    const token = await relay();
+    const [otherCopy, copy] = sentIds;
+    expect((await answer(written(copy, copy, "answer-1"), token)).refusal).toBeUndefined();
+    expect(send.mock.calls[0][0]).toMatchObject({ to: VIEWER, headers: thread });
+    send.mockClear();
+    logs.length = 0;
+    const fill = (value: string) =>
+      value.replaceAll("OTHER-COPY", otherCopy).replaceAll("OTHER-MARK", otherMark).replaceAll("COPY", copy);
+    return {
+      ...context,
+      reply: (references: string, inReplyTo: string) => answer(written(fill(references), fill(inReplyTo)), token),
+    };
+  }
+
+  it.each([
+    ["the full list", `${ORIGINAL} ${MARK} COPY`, "COPY"],
+    ["the mark dropped", `${ORIGINAL} COPY`, "COPY"],
+    ["the mark dropped and no In-Reply-To", `${ORIGINAL} COPY`, ""],
+    ["only the ID of the copy", "COPY", "COPY"],
+    ["no References", "", "COPY"],
+    ["the ID of the copy only in In-Reply-To", `${ORIGINAL} ${MARK}`, "COPY"],
+    ["the mark as the last ID and no In-Reply-To", `${ORIGINAL} ${MARK}`, ""],
+    ["an own answer as the parent, with the mark", `${ORIGINAL} ${MARK} COPY ${OWN}`, OWN],
+    ["an own answer as the parent, without the mark", `${ORIGINAL} COPY ${OWN}`, OWN],
+    ["an own answer as the parent and no References", "", OWN],
+  ])("is accepted with %s", async (_name, references, inReplyTo) => {
+    const { reply, send } = await conversation();
+    expect((await reply(references, inReplyTo)).refusal).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+    // The outside person gets the thread that they know, and no ID of the relay, the copy or the answer.
+    expect(send.mock.calls[0][0]).toMatchObject({ to: VIEWER });
+    expect(send.mock.calls[0][0].headers).toEqual(thread);
+    expect(JSON.stringify(send.mock.calls[0][0])).not.toMatch(/reply-relay|aB3xK9mP|answer-1@/);
+  });
+
+  it.each([
+    [
+      "a refusal notice as the parent",
+      `${ORIGINAL} ${MARK} COPY ${OWN} <notice@mx.example.org>`,
+      "<notice@mx.example.org>",
+      "references=6 mark=yes in-reply-to=yes record=no",
+    ],
+    ["an unknown ID", "<x@x.example.org>", "<x@x.example.org>", "references=1 mark=no in-reply-to=yes record=no"],
+    ["no IDs", "", "", "references=0 mark=no in-reply-to=no record=no"],
+    [
+      "the mark of one thread and the copy of another",
+      `${ORIGINAL} ${MARK}`,
+      "OTHER-COPY",
+      "references=3 mark=yes in-reply-to=yes record=yes",
+    ],
+    [
+      "the mark of another thread above an own answer",
+      `<reply-relay.OTHER-MARK@mail.station.example.org> OTHER-COPY ${OWN}`,
+      OWN,
+      "references=3 mark=yes in-reply-to=yes record=yes",
+    ],
+  ])("is refused with %s, and the log shows the form", async (_name, references, inReplyTo, shape) => {
+    const { reply, send } = await conversation();
+    expect((await reply(references, inReplyTo)).refusal).toMatch(/not sent to anyone/);
+    expect(send).not.toHaveBeenCalled();
+    expect(logs).toEqual([
+      `njpbs-reply-relay: path=answer result=no-thread detail=none ${shape}`,
+      "njpbs-reply-relay: path=answer result=refused detail=no-thread",
+    ]);
+  });
+
+  it("is refused with the ID of a copy that another staff member received", async () => {
+    const { relay, answer, send, sentIds, env } = setup();
+    const token = await relay();
+    const desk = "desk@mail.station.example.org";
+    const colleague = "colleague@mail.example.org";
+    env.RELAY_ADDRESSES_JSON = JSON.stringify({
+      ...JSON.parse(env.RELAY_ADDRESSES_JSON),
+      "desk@station.example.org": { answers: desk, name: "Colleague", email: colleague },
+    });
+    const raw = written("", sentIds[0])
+      .replaceAll(STAFF, colleague)
+      .replace(`<${ANSWERS}>\nContent`, `<${desk}>\nContent`);
+    expect((await answer(raw, token, { from: colleague, to: desk })).refusal).toMatch(/not sent to anyone/);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("is accepted when Cloudflare returns the ID without angle brackets, and the log has its hash", async () => {
+    const { relay, answer, send } = setup();
+    send.mockResolvedValueOnce({ messageId: "bare-id@mail.station.example.org" });
+    const token = await relay();
+    const id = "<bare-id@mail.station.example.org>";
+    const hash = createHash("sha256").update(id).digest("hex").slice(0, 8);
+    expect(logs).toEqual([`njpbs-reply-relay: path=incoming result=relayed detail=none copy=${hash}`]);
+    expect((await answer(written("", id), token)).refusal).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["the ID cannot be stored", true, /copy-id-not-recorded/],
+    ["Cloudflare returns no usable ID", false, /copy=none/],
+  ])("needs the mark when %s, and the copy goes out once", async (_name, storeFails, logged) => {
+    const { deliver, answer, newestToken, send, env } = setup();
+    const { idFromName, get } = env.RELAY_STATE;
+    if (!storeFails) send.mockResolvedValueOnce(undefined);
+    env.RELAY_STATE = {
+      idFromName,
+      get: (id) => ({
+        fetch: async (request) => {
+          const { operation } = (await request.clone().json()) as { operation: string };
+          const down = storeFails && operation === "store" && send.mock.calls.length > 0;
+          return down ? new Response(null, { status: 500 }) : get(id).fetch(request);
+        },
+      }),
+    };
+    const { forward, refusal } = await deliver(fixture("viewer-message"));
+    expect(refusal).toBeUndefined();
+    expect(forward).not.toHaveBeenCalled();
+    expect((await deliver(fixture("viewer-message"))).forward).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+    expect(logs.join("\n")).toMatch(logged);
+    env.RELAY_STATE = { idFromName, get };
+    expect((await answer(fixture("gmail-answer"), newestToken())).refusal).toBeUndefined();
   });
 });
 
