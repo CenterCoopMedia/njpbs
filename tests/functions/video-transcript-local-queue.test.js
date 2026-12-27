@@ -214,12 +214,14 @@ describe('free local transcript queue', () => {
     expect(await amazon(job.id, later + 300000)).toMatchObject({ provider: 'amazon-transcribe' });
   });
 
-  it('waits for the oldest video audio before claiming a later ready video', async () => {
+  it('claims a ready video while an older one waits for its audio', async () => {
     await seed('first'); await seed('second');
     const first = (await enqueue('first')).job;
     const second = (await enqueue('second', { now: now + 1 })).job;
     await jobRef(second.id).update({ audioInput: { prepared: true } });
-    expect(await worker.claimLocalJob({ firestore, source, now, audioRequired: true })).toBeNull();
+    // Eleven requests without audio fill the places that one claim looks at.
+    for (let index = 0; index < 10; index++) { await seed(`old-${index}`); await enqueue(`old-${index}`, { now: now - 10 + index }); }
+    expect((await worker.claimLocalJob({ firestore, source, now, audioRequired: true })).id).toBe(second.id);
     expect((await jobRef(first.id).get()).data().phase).toBe('pending');
   });
 });

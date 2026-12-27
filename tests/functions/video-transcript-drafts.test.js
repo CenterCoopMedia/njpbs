@@ -238,6 +238,54 @@ describe('automatic draft transcripts', () => {
     expect((await claim(halo2, now + 1700)).id).toBe(job.id);
   });
 
+  it('stops the draft whose worker can still try the staff request', async () => {
+    await turn(true, 2);
+    const job = await staffJob('fails');
+    const failed = await claim(halo);
+    await upload('a');
+    const other = await claim(halo2);
+    await upload('b');
+    await worker.failLocalJob({ firestore, source, worker: halo, now: now + 1500, fallbackEnabled: true,
+      request: { jobId: job.id, leaseToken: failed.localLeaseToken, errorCode: 'local_processing_failed' } });
+    const kept = await claim(halo, now + 1550);
+    // The draft that comes first in the list is the wrong one.
+    expect(kept.automatic && kept.id < other.id).toBe(true);
+    await drafts.draftOnJobWrite({ ...context, before: failed, after: (await jobRef(job.id).get()).data(), now: now + 1600 });
+    const token = async ({ id }) => (await jobRef(id).get()).data().localLeaseToken;
+    expect([await token(kept), await token(other)]).toEqual([kept.localLeaseToken, null]);
+    expect((await claim(halo2, now + 1700)).id).toBe(job.id);
+  });
+
+  it('keeps a draft running until the audio of a staff request is ready', async () => {
+    await upload('draft');
+    const draft = await claim(halo);
+    const before = await staffJob('staff');
+    const token = async () => (await jobRef(draft.id).get()).data().localLeaseToken;
+    await drafts.draftOnJobWrite({ ...context, audioRequired: true, after: before, now: now + 1500 });
+    expect(await token()).toBe(draft.localLeaseToken);
+    await jobRef(before.id).update({ audioInput: { prepared: true } });
+    await drafts.draftOnJobWrite({ ...context, audioRequired: true, before, after: (await jobRef(before.id).get()).data(), now: now + 1600 });
+    expect(await token()).toBeNull();
+  });
+
+  it('takes a job back from a busy rank 0 worker without a failure, and lets another computer take a staff request', async () => {
+    const back = (job, by = halo) => worker.failLocalJob({ firestore, source, worker: by, now: now + 1500, fallbackEnabled: true,
+      request: { jobId: job.id, leaseToken: job.localLeaseToken, errorCode: worker.WORKER_BUSY } });
+    await claim(halo, now);
+    const job = await staffJob('staff');
+    expect(await claim(legion)).toBeNull();
+    expect(await back(await claim(halo))).toEqual({ fallback: false, retry: true });
+    expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending', localLeaseToken: null });
+    expect((await jobRef(job.id).get()).data()).not.toHaveProperty('localFailureCount');
+    expect((await claim(legion, now + 1600)).id).toBe(job.id);
+    // A draft waits for rank 0, and the same worker takes it when its GPU is free.
+    await upload('draft');
+    const draft = await claim(halo, now + 1700);
+    await back(draft);
+    expect(await claim({ id: 'node-other', rank: 2 }, now + 1800)).toBeNull();
+    expect((await claim(halo, now + 1900)).id).toBe(draft.id);
+  });
+
   it('keeps a draft running when only another computer can still try the staff request', async () => {
     await claim(legion);
     const job = await staffJob('fails');

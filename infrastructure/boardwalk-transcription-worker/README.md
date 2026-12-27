@@ -8,13 +8,13 @@ Run the adjacent focused tests before changing a template or worker. Never run a
 
 Each GPU host runs one worker. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. A failed or lost job goes to the next worker that may take it, and a paid provider starts only when none can. A worker counts as away after 5 minutes without contact.
 
-Rank 0 is for the worker of the transcription computer. It takes every job: staff requests, word alignment and automatic drafts. A staff request stops a running draft, and more staff requests wait in line. Give a higher rank to the workers of computers that people use for their own work. Such a worker takes a job only when no rank 0 worker has been here for 5 minutes, or when the job failed on each one that is here. Among them, the lowest rank goes first. It never makes a draft.
+Rank 0 is for the worker of the transcription computer. It takes every job: staff requests, word alignment and automatic drafts. A staff request stops a running draft, and more staff requests wait in line. Give a higher rank to the workers of computers that people use for their own work. Such a worker takes a job only when no rank 0 worker has been here for 5 minutes, or when the job failed on each one that is here, or when each one that is here reports that it is busy. Among them, the lowest rank goes first. It never makes a draft.
 
 ## One GPU job on each computer
 
 Two GPU jobs at the same time can ruin each other's words without an error. On December 26, 2026, two test transcriptions ran on the AMD host beside a live draft. The draft was saved with one word repeated hundreds of times. A single job beside a draft gave no words, where the same clip alone gave 13. Two copies of one clip gave the same text on that day, so a good test does not prove that two jobs are safe.
 
-Every GPU job on the computer holds the lock file `/run/lock/gpu.lock` while it uses the GPU. The worker holds it for each transcription and each word alignment. `check_runtime.py` holds it too. While another job has the lock, an idle worker reports that it is busy and takes no job. The job waits. A worker that already has a job waits, renews its lease and logs `Worker waits for the GPU lock`. The wait does not use the job's time budget. The process on the GPU keeps the lock until it ends, also when the worker dies first.
+Every GPU job on the computer holds the lock file `/run/lock/gpu.lock` while it uses the GPU. The worker holds it for each transcription and each word alignment. `check_runtime.py` holds it too. While another job has the lock, an idle worker reports that it is busy and takes no job. When the GPU is taken between the claim and the start, the worker gives the job back with the code `worker_busy` and logs `Worker job handed back`. That is not a failed attempt. Another computer can take a staff request, and an automatic draft waits. The process on the GPU keeps the lock until it ends, also when the worker dies first.
 
 Start any other GPU job on the computer with the lock:
 
@@ -64,7 +64,7 @@ A job with `detectLanguage` is an automatic draft. The worker listens to at most
 
 Each result has `missedSpeechSeconds`: the most seconds of speech between two words that follow each other. The speech comes from the silence filter. A recording without speech gives an empty transcript.
 
-Deploy Functions before you update a worker, because older Functions refuse these fields, `loopedWords` and the error code `repeated_words`.
+Deploy Functions before you update a worker, because older Functions refuse these fields, `loopedWords` and the error codes `repeated_words` and `worker_busy`.
 
 ## Relay link
 
@@ -100,7 +100,7 @@ The job's Firestore record says in `localInputStorage` which copy Boardwalk gave
 
 ## GPU memory
 
-The worker needs one AMD GPU that shares memory with the CPU, or one NVIDIA GPU with 16 GB. A job needs 20 GiB of free shared memory, or 10 GiB of free NVIDIA memory and 10 GiB of free system memory. When other work leaves less, an idle worker reports that it is busy and takes no job. A worker that already holds a job keeps it, renews its lease, and waits. It logs `Worker waits for GPU memory` once. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job. The wait does not use the job's time budget. The repeated runs do, so a job that never fits fails in the end.
+The worker needs one AMD GPU that shares memory with the CPU, or one NVIDIA GPU with 16 GB. A job needs 20 GiB of free shared memory, or 10 GiB of free NVIDIA memory and 10 GiB of free system memory. When other work leaves less, an idle worker reports that it is busy and takes no job. A worker that already holds a job gives it back, as it does for the lock. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job when it still fits, or gives it back. The repeated runs use the job's time budget, so a job that never fits fails in the end.
 
 ## Install
 

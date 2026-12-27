@@ -395,6 +395,30 @@ describe("corrected transcript alignment jobs", () => {
     expect((await claim(lost, "other", 1, later)).alignment).toMatchObject({ workerId: "other", attempt: 2 });
   });
 
+  it("ends an alignment after its last attempt, whichever computer asks", async () => {
+    const store = memoryStore();
+    const { job } = await requestJob(store);
+    const path = `${alignment.ALIGNMENT_JOBS}/${job.id}`;
+    store.rows.set(path, { ...store.rows.get(path), attempt: alignment.MAX_ATTEMPTS });
+    store.rows.set("mediaTranscriptWorkers/main", { rank: 0, lastSeenAt: now });
+    const other = { id: "other", rank: 1 };
+    expect(await alignment.claimAlignmentJob({ firestore: store.firestore, source, config, worker: other, now })).toBeNull();
+    expect(store.rows.get(path)).toMatchObject({ active: false, errorCode: "alignment_worker_lost" });
+  });
+
+  it("takes an alignment back from a busy worker without an attempt, and gives it to another computer", async () => {
+    const store = memoryStore();
+    await requestJob(store);
+    const claim = (id, rank, at) => alignment.claimAlignmentJob({ firestore: store.firestore, source, config, worker: { id, rank }, now: at });
+    const first = await claim("main", 0, now);
+    const path = `${alignment.ALIGNMENT_JOBS}/${first.alignment.id}`;
+    const request = alignment.parseAlignmentWorkerRequest("fail",
+      { kind: "alignment", jobId: first.alignment.id, leaseToken: first.alignment.leaseToken, errorCode: worker.WORKER_BUSY });
+    await alignment.failAlignmentJob({ firestore: store.firestore, source, worker: { id: "main", rank: 0 }, request, now: now + 1 });
+    expect(store.rows.get(path)).toMatchObject({ active: true, phase: "queued", attempt: 0, leaseToken: null });
+    expect((await claim("other", 1, now + 2)).alignment).toMatchObject({ workerId: "other", attempt: 1 });
+  });
+
   it("requires explicit retry after cancellation while retaining the deterministic ID", async () => {
     const store = memoryStore();
     const first = await requestJob(store);

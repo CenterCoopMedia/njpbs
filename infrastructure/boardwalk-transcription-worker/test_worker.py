@@ -324,31 +324,40 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         self.assertEqual(set(settings), {'languageCode', 'maxSpeakers', 'durationSeconds', 'detectLanguage'})
         receive.close.assert_called_once()
 
-    def test_busy_gpu_holds_the_job_and_pauses_its_time_budget(self):
-        clock = [1000.0]
-        state = {}
-        lease = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
-        checks = []
-        def pause(seconds):
-            clock[0] += seconds
-            lease.check()  # The heartbeat thread checks at any time during the wait.
-            checks.append(clock[0])
-        with patch.object(worker, 'job_fits', side_effect=[False, False, False, True]), \
-             patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
-             patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(io.StringIO()):
-            worker.wait_for_gpu_memory(lease)
-            self.assertEqual(checks, [1005, 1010])
-            recovered = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state=state)
-            for current in (lease, recovered):
-                current.check()
-            clock[0] += 2
-            for current in (lease, recovered):
-                with self.assertRaises(worker.JobTimedOut):
-                    current.check()
-            # A used-up budget cannot start another wait.
-            with self.assertRaises(worker.JobTimedOut), lease.paused_budget():
-                self.fail('The wait started without time left')
-        lease.broker.call.assert_not_called()
+    def test_gives_the_job_back_when_other_work_fills_the_memory(self):
+        lease = worker.Lease(Mock(), fixture())
+        def fits():
+            self.assertFalse(worker.gpu_is_free())
+            return False
+        with patch.object(worker, 'job_fits', side_effect=fits), patch.object(worker, 'supervise_child') as child, \
+             self.assertRaisesRegex(ValueError, 'worker_busy'):
+            worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer')
+        child.assert_not_called()
+        self.assertTrue(worker.gpu_is_free())
+
+    def test_gives_the_job_back_when_other_work_takes_the_memory_of_a_run(self):
+        lease = worker.Lease(Mock(), fixture())
+        with patch.object(worker, 'job_fits', side_effect=[True, True, False]), \
+             patch.object(worker, 'supervise_child', return_value=None) as child, redirect_stdout(io.StringIO()), \
+             self.assertRaisesRegex(ValueError, 'worker_busy'):
+            worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer')
+        self.assertEqual(child.call_count, 2)
+
+    def test_names_a_job_that_went_back_and_does_not_run_it_again(self):
+        for job in (fixture(), {**fixture(), 'kind': 'alignment'}):
+            broker, state = Mock(), {}
+            args = Mock(work_dir=None, asr_model=None, diarization_model=None, alignment_model=None)
+            output = io.StringIO()
+            with patch.object(worker, 'download'), patch.object(worker, 'validate_alignment_job'), \
+                 patch.object(worker, 'run_inference', side_effect=ValueError('worker_busy')) as run, \
+                 patch.object(worker, 'align_in_process', side_effect=ValueError('worker_busy')), redirect_stdout(output):
+                worker.run_job(broker, job, args, attempt_state=state)
+                # The answer to Fail can get lost, and the next claim returns the same job.
+                worker.run_job(broker, job, args, attempt_state=state)
+            self.assertLessEqual(run.call_count, 1)
+            fails = [call.args[1]['errorCode'] for call in broker.call.call_args_list if call.args[0] == 'Fail']
+            self.assertEqual(fails, ['worker_busy'] * 2)
+            self.assertIn('Worker job handed back: job ', output.getvalue())
 
     def test_claims_as_busy_when_other_work_fills_the_memory(self):
         for fits, body in ((True, {}), (False, {'busy': True})):
@@ -568,29 +577,16 @@ class GpuLockTests(unittest.TestCase):
         worker.fcntl.flock(handle, worker.fcntl.LOCK_EX)
         return handle
 
-    def test_a_job_waits_for_another_gpu_job_and_keeps_its_time_budget(self):
+    def test_gives_the_job_back_when_another_gpu_job_runs(self):
         other = self.hold()
-        clock = [1000.0]
-        lease = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state={})
-
-        def pause(seconds):
-            clock[0] += seconds
+        lease = worker.Lease(Mock(), fixture())
+        with patch.object(lease.lost, 'wait') as wait, patch.object(worker, 'supervise_child', return_value=[]) as child:
+            with self.assertRaisesRegex(ValueError, 'worker_busy'):
+                worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer')
             child.assert_not_called()
-            if clock[0] == 1010:
-                worker.fcntl.flock(other, worker.fcntl.LOCK_UN)
-
-        def run(*_):
-            self.assertFalse(worker.gpu_is_free())
-            return []
-
-        output = io.StringIO()
-        with patch.object(worker, 'supervise_child', side_effect=run) as child, \
-             patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
-             patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(output):
+            # A worker that only looks at the lock is gone at the second try.
+            wait.side_effect = lambda _: worker.fcntl.flock(other, worker.fcntl.LOCK_UN)
             self.assertEqual(worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer'), [])
-            self.assertTrue(worker.gpu_is_free())
-            lease.check()
-        self.assertEqual(output.getvalue().splitlines(), ['Worker waits for the GPU lock', 'Worker has the GPU lock'])
 
     def test_a_lost_lease_ends_the_wait(self):
         self.hold()

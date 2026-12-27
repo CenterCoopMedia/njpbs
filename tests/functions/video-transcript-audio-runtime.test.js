@@ -479,6 +479,16 @@ describe("shared audio inputs and deletion fencing", () => {
     expect(s.rows.get(`${JOBS}/${queued.id}`)).toMatchObject({ active: true, audioPreparationFailures: 0 });
   });
 
+  it("writes nothing for a job that already has its audio", async () => {
+    const s = await ready();
+    const processor = localProcessor(s);
+    await processor.prepareLocalInputs();
+    const saved = [...s.rows].map(([path, row]) => [path, row]);
+    await processor.prepareLocalInputs();
+    // The store replaces a row at each write, so the same object means no write.
+    for (const [path, row] of saved) expect(s.rows.get(path)).toBe(row);
+  });
+
   it("refreshes lifecycle-expired prepared audio before any GPU claim", async () => {
     const s = await ready();
     s.objects.delete(`${s.receipt.output.objectKey}:${s.receipt.output.objectVersionId}`);

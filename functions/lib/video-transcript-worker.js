@@ -23,12 +23,15 @@ const MAX_LOCAL_FAILURES = 3;
 const STAGES = new Set(["downloading", "preparing", "transcribing", "aligning", "diarizing", "finalizing"]);
 const UNSUPPORTED_LANGUAGE = "language_unsupported";
 const REPEATED_WORDS = "repeated_words";
+// Other work took the GPU or its memory before the job started. The job goes back, and this is not a failed attempt.
+const WORKER_BUSY = "worker_busy";
 const FAILURES = new Set([
   "local_processing_failed",
   "local_model_unavailable",
   "local_input_failed",
   UNSUPPORTED_LANGUAGE,
   REPEATED_WORDS,
+  WORKER_BUSY,
 ]);
 const LANGUAGES = new Set(["en-US", "es-US"]);
 // A transcript is doubtful when more than this share of its words have a low confidence, or when it has no words
@@ -63,11 +66,14 @@ const canTry = (job, worker) =>
 const staffFirst = (a, b) => Number(Boolean(a.data().automatic)) - Number(Boolean(b.data().automatic));
 const failedWorkersWith = (job, workerId) => [...new Set([...(job.localFailedWorkers ?? []), workerId])];
 const seenSince = (slot, time) => slot.lastSeenAt > time;
-/** Another computer takes a job only when no main worker is here, or when the job failed on each one that is. */
+/**
+ * Another computer takes a job only when no main worker is here and able to work, or when the job failed on each one
+ * that is. A busy one has other work on its GPU, and nobody knows for how long.
+ */
 const isItsTurn = (worker, slots, failedWorkers, now) =>
   worker.rank === MAIN_RANK ||
   slots
-    .filter((slot) => slot.rank === MAIN_RANK && seenSince(slot, now - WORKER_AWAY_MS))
+    .filter((slot) => slot.rank === MAIN_RANK && !slot.busy && seenSince(slot, now - WORKER_AWAY_MS))
     .every(({ id }) => failedWorkers.includes(id));
 const someWorkerCanTry = (slots, job, now) =>
   slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot));
@@ -331,10 +337,11 @@ async function claimLocalJob({
           canTry(job, other),
       );
     const mayTake = (job) => canTry(job, worker) && isItsTurn(worker, slots, job.localFailedWorkers ?? [], now);
-    // Jobs that wait for another worker or the paid service must not hide the jobs behind them.
+    const audioWaits = (job) => audioRequired && !job.audioInput;
+    // Jobs that wait for their audio, another worker or the paid service must not hide the jobs behind them.
     const claimable = candidates.docs
       .filter((doc) => mayTake(doc.data()))
-      .sort(staffFirst)
+      .sort((a, b) => Number(audioWaits(a.data())) - Number(audioWaits(b.data())) || staffFirst(a, b))
       .slice(0, 10);
     const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : claimable.map((doc) => doc.ref);
     const records = [];
@@ -351,7 +358,7 @@ async function claimLocalJob({
         tx.update(ref, processingChanges(job, { active: false, phase: "stale", errorCode: "source_unavailable" }, now));
         continue;
       }
-      if (audioRequired && !job.audioInput) break;
+      if (audioWaits(job)) continue;
       // A lost claim response may be recovered, but an expired lease is never revived.
       if (job.localLeaseToken) {
         if (job.localLeaseUntil > now && job.workerId === worker.id && slot?.jobId === job.id) {
@@ -484,6 +491,11 @@ async function failLocalJob(args) {
   return withLocalLease({
     ...args,
     mutate: async ({ tx, ref, job, now }) => {
+      if (args.request.errorCode === WORKER_BUSY) {
+        tx.update(ref, localRetryChanges(job, {}, now));
+        setSlot(tx, args.firestore, worker, { lastSeenAt: now, busy: true });
+        return { fallback: false, retry: true };
+      }
       // The recording is the reason, not the worker, so no other worker tries it.
       if (args.request.errorCode === UNSUPPORTED_LANGUAGE) {
         releaseLocalQueue(tx, args.firestore, job);
@@ -643,6 +655,7 @@ module.exports = {
   LOCAL_ENGINE,
   LEASE_MS,
   WORKER_AWAY_MS,
+  WORKER_BUSY,
   localRetryChanges,
   slotRef,
   setSlot,

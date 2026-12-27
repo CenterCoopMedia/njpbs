@@ -15,6 +15,7 @@ const {
   slotRef,
   setSlot,
   isItsTurn,
+  WORKER_BUSY,
   readSlots,
 } = require("./video-transcript-worker");
 const { transcriptSegmentsVersion } = require("./video-transcript-processor");
@@ -26,7 +27,12 @@ const MAX_PASSAGE_SECONDS = 180;
 const ADAPTER_REVISION = "qwen3-forced-aligner-adapter-v1";
 const MODEL_REPOSITORY = "Qwen/Qwen3-ForcedAligner-0.6B";
 const MODEL_REVISION = "c7cbfc2048c462b0d63a45797104fc9db3ad62b7";
-const FAILURES = new Set(["alignment_processing_failed", "alignment_model_unavailable", "alignment_input_failed"]);
+const FAILURES = new Set([
+  "alignment_processing_failed",
+  "alignment_model_unavailable",
+  "alignment_input_failed",
+  WORKER_BUSY,
+]);
 const STAGES = new Set(["downloading", "aligning", "finalizing"]);
 const invalid = (message = "Alignment worker request is invalid", status = 400) =>
   Object.assign(new Error(message), { status });
@@ -406,8 +412,6 @@ async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_W
         if (slot?.kind === "alignment" && slot.jobId === alignment.id && slot.leaseUntil > now)
           return { alignment, transcript: readable };
       }
-      // A worker that lost its lease counts as failed.
-      if (!isItsTurn(worker, slots, [alignment.workerId], now)) continue;
       if ((alignment.attempt ?? 0) >= MAX_ATTEMPTS) {
         const at = new Date(now).toISOString();
         tx.update(ref, {
@@ -422,6 +426,8 @@ async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_W
           tx.update(transcriptRef, { alignmentState: "needs_reconciliation", alignmentUpdatedAt: at });
         continue;
       }
+      // A worker that lost its lease counts as failed.
+      if (!isItsTurn(worker, slots, [alignment.workerId], now)) continue;
       const changes = {
         phase: "running",
         workerId: worker.id,
@@ -517,7 +523,32 @@ async function finishAlignment(args, { phase, state, errorCode }) {
   });
 }
 
+/** Other work took the GPU before the job started, so the job waits again and the attempt does not count. */
+async function returnAlignmentJob(args) {
+  return withAlignmentLease({
+    ...args,
+    mutate: ({ tx, ref, alignment, transcriptRef, transcript, now }) => {
+      const updatedAt = new Date(now).toISOString();
+      const attempt = alignment.attempt - 1;
+      tx.update(ref, {
+        phase: "queued",
+        workerId: null,
+        attempt,
+        stage: null,
+        leaseToken: null,
+        leaseUntil: 0,
+        updatedAt,
+      });
+      if (transcript.alignmentRequestId === alignment.id)
+        tx.update(transcriptRef, { alignmentState: "queued", alignmentUpdatedAt: updatedAt });
+      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now, busy: true });
+      return { completed: false, retry: true };
+    },
+  });
+}
+
 async function failAlignmentJob(args) {
+  if (args.request.errorCode === WORKER_BUSY) return returnAlignmentJob(args);
   return finishAlignment(args, { phase: "unavailable", state: "unavailable", errorCode: args.request.errorCode });
 }
 
