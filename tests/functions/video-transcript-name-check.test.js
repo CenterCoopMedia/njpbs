@@ -54,6 +54,9 @@ describe('the names that the second run heard', () => {
     ["this is um that's that's uh cleo mac marsh on a tuesday", "This is that's Cleo McMarsh on a Tuesday.", [{ from: 'mac marsh', to: 'McMarsh' }]],
     // The second run lost the word beside the name.
     ['We met Ada Exampel here.', 'We met Ada Example.', [{ from: 'Exampel', to: 'Example' }]],
+    // A name that is not close replaces the whole other name, and small words beside it stay.
+    ['We met Dora Other here.', 'We met Ada Example here.', [{ from: 'Dora Other', to: 'Ada Example' }]],
+    ['We asked the VBZ.', 'We asked WXYZ.', [{ from: 'VBZ', to: 'WXYZ' }]],
     // Lost words, a new name where nobody was named, other words, and a change of more than four words.
     ['We met Ben Sample and his brother at the river.', 'We met Ben Sample.', []],
     ['We met here.', 'We met Ada Example here.', []],
@@ -77,7 +80,7 @@ const slot = () => read(db.doc(`${worker.WORKERS}/${me.id}`));
 describe('the second run as a job', () => {
   let processor;
   const queued = { transcriptId: id, active: true, phase: 'queued', attempt: 0, leaseToken: null, leaseUntil: 0, createdAt: now - 1 };
-  const args = (request, fields = {}) => ({ firestore: db, source, worker: me, processor, now, log: { warn: vi.fn() }, request, ...fields });
+  const args = (request, fields = {}) => ({ firestore: db, source, worker: me, processor, now, log: { warn: vi.fn() }, assertBillingEnabled: async () => {}, request, ...fields });
   const claim = fields => check.claimNameCheck(args(undefined, fields));
   const waiting = () => db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).set({ provider: 'local', active: true });
 
@@ -109,6 +112,38 @@ describe('the second run as a job', () => {
     expect(await slot()).toMatchObject({ kind: null, jobId: null });
     expect(await read(db.doc(`mediaTranscriptNames/month-${new Date(now).toISOString().slice(0, 7)}`))).toEqual({ checked: 1, heard: 1 });
     await expect(check.completeNameCheck(args({ ...held, passages: [] }))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('keeps nothing when the worker loses the job during the storage read', async () => {
+    const { leaseToken } = await claim();
+    processor.readOriginal.mockImplementation(async () => {
+      await check.failNameCheck(args({ jobId: id, leaseToken, errorCode: 'worker_busy' }));
+      return [passage('Nothing here.'), passage('We met Ada Exampel here.')];
+    });
+    await expect(check.completeNameCheck(args({ jobId: id, leaseToken, passages: [{ index: 1, text: 'We met Ada Example here.' }] })))
+      .rejects.toMatchObject({ status: 409 });
+    expect(await read(jobRef)).toMatchObject({ active: true, phase: 'queued' });
+    expect(await read(db.doc(`${worker.JOBS}/${id}`))).not.toHaveProperty('heardNames');
+  });
+
+  it('gives no audio of a video that staff delete during the signing, or while spending is stopped', async () => {
+    await expect(claim({ assertBillingEnabled: async () => { throw new Error('stopped'); } })).rejects.toThrow('stopped');
+    expect(processor.signInput).not.toHaveBeenCalled();
+    processor.signInput.mockImplementation(async () => {
+      await db.doc('mediaSourceAssets/one').update({ lifecycle: 'deleted' });
+      return { url: 'signed' };
+    });
+    expect(await claim()).toBeNull();
+    expect((await read(jobRef)).leaseToken).toBeNull();
+  });
+
+  it('marks its audio for the cleanup when it ends', async () => {
+    const use = db.doc('mediaTranscriptAudioUses/one');
+    await use.set({ state: 'active', owners: [{ collection: check.NAME_CHECKS, id }] });
+    const { leaseToken } = await claim();
+    expect(await read(use)).not.toHaveProperty('cleanupPendingAt');
+    await check.completeNameCheck(args({ jobId: id, leaseToken, passages: [] }));
+    expect(await read(use)).toMatchObject({ cleanupPendingAt: now });
   });
 
   it('goes back when other work opens, without a lost attempt', async () => {

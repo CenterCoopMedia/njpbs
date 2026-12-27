@@ -13,7 +13,7 @@ const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
 const { NAME_CHECKS, addToMonth, difference, nameKey, namesIn, unique } = require("./video-transcript-names");
 const { preparationPaused } = require("./video-transcript-processor");
-const { markCleanup } = require("./video-transcript-audio-runtime");
+const { MARKER, USES } = require("./video-transcript-audio-runtime");
 const {
   JOBS,
   LEASE_MS,
@@ -104,6 +104,13 @@ function equalWords(a, b) {
   return pairs;
 }
 
+/** Takes "the" from "the VPU". A run without a capital letter stays whole. */
+function withoutSmallWords(words) {
+  const isCapital = (word) => /\p{Lu}/u.test(word);
+  const first = words.findIndex(isCapital);
+  return first < 0 ? words : words.slice(first, words.findLastIndex(isCapital) + 1);
+}
+
 /** The words of the run that are most like the name: the second run can also lose a word beside it. */
 function closestRun(words, name) {
   const runs = words.flatMap((_, start) =>
@@ -140,7 +147,8 @@ function heardNames(text, heard, names) {
       const run = closestRun(from, to);
       const isNear = difference(run.join(""), to.join("")) <= NEAR_NAME;
       const bare = (run) => run.join(" ").replace(/^[^\p{L}\p{N}]+|(?:['’]s)?[^\p{L}\p{N}]*$/gu, "");
-      if (isNear || from.length <= MAX_CHANGED_WORDS) found.push({ from: bare(run), to: bare(to) });
+      if (isNear || from.length <= MAX_CHANGED_WORDS)
+        found.push({ from: bare(isNear ? run : withoutSmallWords(from)), to: bare(to) });
     }
     [i, j] = [nextA + 1, nextB + 1];
   }
@@ -148,24 +156,34 @@ function heardNames(text, heard, names) {
   return found.filter(({ from, to }) => from && to && text.includes(from) && nameKey(from) !== nameKey(to));
 }
 
-/** Ends the job. Its audio can go. */
-async function finish({ firestore, id, now }, phase, changes = {}, alsoWrite = null) {
+/** Whether the worker still has the job. */
+const isHeld = (job, { worker, request, now }) =>
+  Boolean(job?.active && job.workerId === worker.id && job.leaseToken === request.leaseToken && job.leaseUntil > now);
+
+/**
+ * Ends the job and marks its audio for the cleanup in one step, because nothing asks again for the audio of an ended
+ * job. `isOwn` says whether the caller still has the job.
+ */
+async function finish({ firestore, id, now, isOwn }, phase, changes = {}, alsoWrite = null) {
   const ref = firestore.collection(NAME_CHECKS).doc(id);
-  const ended = await firestore.runTransaction(async (tx) => {
-    const before = (await tx.get(ref)).data();
-    if (!before?.active) return null;
-    const after = { ...before, ...changes, active: false, phase, leaseToken: null, leaseUntil: 0, endedAt: now };
+  const owner = { collection: NAME_CHECKS, id };
+  return firestore.runTransaction(async (tx) => {
+    const job = (await tx.get(ref)).data();
+    if (!isOwn(job)) return false;
+    const uses = await tx.get(firestore.collection(USES).where("owners", "array-contains", owner));
+    for (const use of uses.docs)
+      if (use.data().state === "active" && use.data()[MARKER] === undefined) tx.update(use.ref, { [MARKER]: now });
+    tx.update(ref, { ...changes, active: false, phase, leaseToken: null, leaseUntil: 0, endedAt: now });
     alsoWrite?.(tx);
-    tx.set(ref, after);
-    return { before, after };
+    return true;
   });
-  if (ended) await markCleanup({ firestore, collection: NAME_CHECKS, id, now, ...ended });
 }
 
-async function readTranscript({ firestore, source, id }) {
-  const transcript = (await firestore.collection(JOBS).doc(id).get()).data();
+/** The transcript with the viewing copy of today, or null when nobody needs its names. */
+async function readTranscript({ firestore, source, id }, read = (ref) => ref.get()) {
+  const transcript = (await read(firestore.collection(JOBS).doc(id))).data();
   if (transcript?.phase !== "ready" || !transcript.knownNames?.length || reviewed(transcript)) return null;
-  const asset = (await firestore.collection("mediaSourceAssets").doc(transcript.assetId).get()).data();
+  const asset = (await read(firestore.collection("mediaSourceAssets").doc(transcript.assetId))).data();
   return transcriptOnCurrentCopy(asset, transcript, source);
 }
 
@@ -173,7 +191,8 @@ async function readTranscript({ firestore, source, id }) {
  * The newest job for a worker that has nothing else to do, or null. Null is also the answer while the audio is prepared:
  * the next question of the worker finds it.
  */
-async function claimNameCheck({ firestore, source, worker, processor, now = Date.now(), log = logger }) {
+async function claimNameCheck(args) {
+  const { firestore, source, worker, processor, assertBillingEnabled, now = Date.now(), log = logger } = args;
   if (worker.rank !== MAIN_RANK) return null;
   const open = await firestore
     .collection(NAME_CHECKS)
@@ -184,10 +203,12 @@ async function claimNameCheck({ firestore, source, worker, processor, now = Date
   // A worker does one job at a time, so its own old lease is lost.
   const next = open.docs.find((row) => !(row.data().leaseUntil > now) || row.data().workerId === worker.id);
   if (!next) return null;
+  await assertBillingEnabled();
   const { id } = next;
   const job = next.data();
+  const isOwn = (current) => Boolean(current?.active && current.leaseToken === job.leaseToken);
   const end = async (phase, changes) => {
-    await finish({ firestore, id, now }, phase, changes);
+    await finish({ firestore, id, now, isOwn }, phase, changes);
     return null;
   };
   const transcript = await readTranscript({ firestore, source, id });
@@ -209,7 +230,8 @@ async function claimNameCheck({ firestore, source, worker, processor, now = Date
   const lease = { workerId: worker.id, leaseToken: randomUUID(), leaseUntil: now + LEASE_MS };
   const taken = await firestore.runTransaction(async (tx) => {
     const current = (await tx.get(next.ref)).data();
-    if (!current?.active || current.leaseToken !== job.leaseToken) return false;
+    // Staff can delete the video while the audio is signed.
+    if (!isOwn(current) || !(await readTranscript({ firestore, source, id }, (ref) => tx.get(ref)))) return false;
     tx.update(next.ref, { ...lease, phase: "running", attempt: current.attempt + 1, passages: passages.length });
     setSlot(tx, firestore, worker, { kind: KIND, jobId: id, leaseUntil: lease.leaseUntil, lastSeenAt: now });
     return true;
@@ -220,13 +242,12 @@ async function claimNameCheck({ firestore, source, worker, processor, now = Date
   return { kind: KIND, id, leaseToken, leaseUntil, languageCode, durationSeconds, passages, input };
 }
 
-async function withLease({ firestore, worker, request, now = Date.now() }, mutate) {
+async function withLease({ firestore, worker, request, now = Date.now() }, change) {
   return firestore.runTransaction(async (tx) => {
     const ref = firestore.collection(NAME_CHECKS).doc(request.jobId);
     const job = (await tx.get(ref)).data();
-    const held = job?.active && job.workerId === worker.id && job.leaseToken === request.leaseToken;
-    if (!held || job.leaseUntil <= now) throw invalid("Worker lease expired", 409);
-    return mutate({ tx, ref, job });
+    if (!isHeld(job, { worker, request, now })) throw invalid("Worker lease expired", 409);
+    return change({ tx, ref, job });
   });
 }
 
@@ -262,15 +283,22 @@ async function failNameCheck(args) {
 }
 
 async function completeNameCheck(args) {
-  const { firestore, source, worker, request, processor, now = Date.now() } = args;
+  const { firestore, source, worker, request, processor, now = Date.now(), clock = () => now } = args;
   const id = request.jobId;
   await withLease(args, () => null);
-  const alsoWrite = (tx) => setSlot(tx, firestore, worker, { lastSeenAt: now });
-  const transcript = await readTranscript({ firestore, source, id });
-  if (!transcript) {
-    await finish({ firestore, id, now }, "unavailable", {}, alsoWrite);
+  const end = async (phase, changes, alsoWrite) => {
+    const at = clock();
+    // The worker can lose the job while the storage is read.
+    const isOwn = (job) => isHeld(job, { worker, request, now: at });
+    const ended = await finish({ firestore, id, now: at, isOwn }, phase, changes, (tx) => {
+      setSlot(tx, firestore, worker, { lastSeenAt: at });
+      alsoWrite?.(tx, at);
+    });
+    if (!ended) throw invalid("Worker lease expired", 409);
     return { completed: true };
-  }
+  };
+  const transcript = await readTranscript({ firestore, source, id });
+  if (!transcript) return end("unavailable");
   const segments = await processor.readOriginal(transcript);
   const passages = new Map(passagesToCheck(segments, transcript.knownNames).map((entry) => [entry.index, entry]));
   const suggestions = request.passages.flatMap(({ index, text }) => {
@@ -278,12 +306,10 @@ async function completeNameCheck(args) {
     // The names can change between the two requests. Then the passage has no result.
     return passage ? heardNames(segments[index].text, text, passage.names).map((name) => ({ index, ...name })) : [];
   });
-  await finish({ firestore, id, now }, "complete", { found: suggestions.length }, (tx) => {
-    alsoWrite(tx);
+  return end("complete", { found: suggestions.length }, (tx, at) => {
     tx.update(firestore.collection(JOBS).doc(id), { heardNames: suggestions });
-    addToMonth(tx, firestore, { checked: 1, heard: suggestions.length }, now);
+    addToMonth(tx, firestore, { checked: 1, heard: suggestions.length }, at);
   });
-  return { completed: true };
 }
 
 /** What a worker with this job says: it still runs, it is done, or it failed. */

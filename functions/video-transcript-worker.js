@@ -127,7 +127,8 @@ function createWorkerHandler(operation, dependencies = {}) {
         return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
       const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
       if (idle) {
-        const job = await nameCheck.claimNameCheck({ ...args, processor });
+        const billing = () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore);
+        const job = await nameCheck.claimNameCheck({ ...args, processor, assertBillingEnabled: billing });
         return res.status(200).json({ success: true, job, retryAfterSeconds: 30 });
       }
       if (operation === "complete") {
