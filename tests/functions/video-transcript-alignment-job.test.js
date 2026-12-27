@@ -1,6 +1,7 @@
 // Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import alignment from "../../functions/lib/video-transcript-alignment-job.js";
+import worker from "../../functions/lib/video-transcript-worker.js";
 import processor from "../../functions/lib/video-transcript-processor.js";
 import transcriptJobs from "../../functions/lib/video-transcript-job.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
@@ -55,7 +56,7 @@ function memoryStore() {
   const firestore = { collection, runTransaction: (callback) => {
     const run = tail.then(async () => {
       const writes = [];
-      const result = await callback({ get: async (reference) => snapshot(reference),
+      const result = await callback({ get: async (reference) => reference.path ? snapshot(reference) : reference.get(),
         update: (reference, value) => writes.push(() => rows.set(reference.path,
           { ...rows.get(reference.path), ...structuredClone(value) })),
         set: (reference, value) => writes.push(() => rows.set(reference.path, structuredClone(value))),
@@ -375,6 +376,47 @@ describe("corrected transcript alignment jobs", () => {
     expect(second.alignment).toMatchObject({ workerId: "worker-two", attempt: 2 });
     expect(await claim("worker-one", later + 1)).toBeNull();
     expect((await claim("worker-two", later + 2)).alignment.leaseToken).toBe(second.alignment.leaseToken);
+  });
+
+  it("goes to another computer only when no rank 0 worker is here, or when it was lost on the one that is", async () => {
+    const claim = (store, id, rank, at) => alignment.claimAlignmentJob({ firestore: store.firestore, source, config, worker: { id, rank }, now: at });
+    const seen = (store, at) => store.rows.set("mediaTranscriptWorkers/main", { rank: 0, lastSeenAt: at });
+    const away = memoryStore();
+    await requestJob(away);
+    seen(away, now);
+    expect(await claim(away, "other", 1, now + worker.WORKER_AWAY_MS - 1)).toBeNull();
+    expect((await claim(away, "other", 1, now + worker.WORKER_AWAY_MS)).alignment.workerId).toBe("other");
+    const lost = memoryStore();
+    await requestJob(lost);
+    await claim(lost, "main", 0, now);
+    expect(await claim(lost, "other", 1, now + 1)).toBeNull();
+    const later = now + alignment.LEASE_MS + 1;
+    seen(lost, later);
+    expect((await claim(lost, "other", 1, later)).alignment).toMatchObject({ workerId: "other", attempt: 2 });
+  });
+
+  it("ends an alignment after its last attempt, whichever computer asks", async () => {
+    const store = memoryStore();
+    const { job } = await requestJob(store);
+    const path = `${alignment.ALIGNMENT_JOBS}/${job.id}`;
+    store.rows.set(path, { ...store.rows.get(path), attempt: alignment.MAX_ATTEMPTS });
+    store.rows.set("mediaTranscriptWorkers/main", { rank: 0, lastSeenAt: now });
+    const other = { id: "other", rank: 1 };
+    expect(await alignment.claimAlignmentJob({ firestore: store.firestore, source, config, worker: other, now })).toBeNull();
+    expect(store.rows.get(path)).toMatchObject({ active: false, errorCode: "alignment_worker_lost" });
+  });
+
+  it("takes an alignment back from a busy worker without an attempt, and gives it to another computer", async () => {
+    const store = memoryStore();
+    await requestJob(store);
+    const claim = (id, rank, at) => alignment.claimAlignmentJob({ firestore: store.firestore, source, config, worker: { id, rank }, now: at });
+    const first = await claim("main", 0, now);
+    const path = `${alignment.ALIGNMENT_JOBS}/${first.alignment.id}`;
+    const request = alignment.parseAlignmentWorkerRequest("fail",
+      { kind: "alignment", jobId: first.alignment.id, leaseToken: first.alignment.leaseToken, errorCode: worker.WORKER_BUSY });
+    await alignment.failAlignmentJob({ firestore: store.firestore, source, worker: { id: "main", rank: 0 }, request, now: now + 1 });
+    expect(store.rows.get(path)).toMatchObject({ active: true, phase: "queued", attempt: 0, leaseToken: null });
+    expect((await claim("other", 1, now + 2)).alignment).toMatchObject({ workerId: "other", attempt: 1 });
   });
 
   it("requires explicit retry after cancellation while retaining the deterministic ID", async () => {

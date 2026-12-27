@@ -7,9 +7,9 @@
 //   open places. No timer looks for work, and no request handler reaches this module, so no browser or account
 //   can start a draft.
 // - `atOnce` on the switch record says how many drafts are open together, running or in line. The default is 1.
-// - Staff go first: a worker takes a waiting staff request before a draft. Only the computer with rank 0 takes
-//   drafts (canTry), so the other computers stay free for staff. A staff request that finds no free worker gets
-//   the worker of one draft: see yieldDraft.
+// - Staff go first: a worker takes a waiting staff request before a draft. Only the computer with rank 0 makes
+//   drafts (canTry). It takes the staff requests too, so a staff request that finds no free worker there gets the
+//   worker of one draft: see yieldDraft.
 // - A draft is a "local" request. That provider never reaches a paid service, also when the draft fails.
 // - Boardwalk shows a draft only when it is ready. Before that, and after a failure, staff see a video without a
 //   transcript and can request one.
@@ -19,7 +19,8 @@ const { objectKeyWithinSource } = require("./media-sources");
 const { TRANSCRIPT_JOBS, newTranscriptJob } = require("./video-transcript-job");
 const { transcriptId, transcriptInput } = require("./video-transcript-contract");
 const { readLocalQueue, reserveLocalQueue } = require("./video-transcript-local-queue");
-const { LEASE_MS, WORKERS, localRetryChanges } = require("./video-transcript-worker");
+const { ALIGNMENT_JOBS } = require("./video-transcript-alignment-job");
+const { LEASE_MS, MAIN_RANK, canTry, localRetryChanges, readSlots, slotRef } = require("./video-transcript-worker");
 
 const DRAFT_QUEUE = "mediaTranscriptDraftQueue";
 /**
@@ -135,35 +136,57 @@ async function draftOnVideoWrite({ firestore, source, localEnabled, before, afte
 
 const isOpen = (job) => Boolean(job?.active && job.provider === "local");
 const holdsPlace = (job) => isOpen(job) && job.automatic === true;
-const staffWaits = (job) => isOpen(job) && !job.automatic && !job.localLeaseToken;
+/** A worker can take a request from the moment its audio is ready. Before that, a stopped draft would help nobody. */
+const staffWaits = (job, audioRequired) =>
+  isOpen(job) && !job.automatic && !job.localLeaseToken && Boolean(job.audioInput || !audioRequired);
+/** Staff wait for word alignment too. */
+const alignmentWaits = (job, audioRequired) =>
+  Boolean(job?.active && !job.leaseToken && (job.audioInput || !audioRequired));
 
 /** Runs for each write of a transcript job. A draft leaves its place when it ends or when staff take it over. */
-async function draftOnJobWrite({ firestore, source, localEnabled, before, after, now = Date.now() }) {
-  if (staffWaits(after) && !staffWaits(before)) await yieldDraft({ firestore, now });
+async function draftOnJobWrite({ firestore, source, localEnabled, audioRequired, before, after, now = Date.now() }) {
+  if (staffWaits(after, audioRequired) && !staffWaits(before, audioRequired))
+    await yieldDraft({ firestore, audioRequired, now });
   if (holdsPlace(before) && !holdsPlace(after)) return startDrafts({ firestore, source, localEnabled, now });
   return [];
 }
 
+/** Runs for each write of a word alignment job. */
+async function draftOnAlignmentWrite({ firestore, audioRequired, before, after, now = Date.now() }) {
+  if (alignmentWaits(after, audioRequired) && !alignmentWaits(before, audioRequired))
+    await yieldDraft({ firestore, audioRequired, now });
+}
+
 /**
- * Gives the worker of one running draft to staff when more staff requests wait than workers are free. The draft
- * waits again and keeps its place, and the other drafts run on. Its worker learns at its next contact that the
- * lease ended, stops, and takes the staff request.
+ * Gives the worker of one running draft to staff when more staff requests wait for the rank 0 workers than are free.
+ * It takes a draft whose worker can try a waiting request. The draft waits again and keeps its place, and the other
+ * drafts run on. Its worker learns at its next contact that the lease ended, stops, and takes the staff request.
+ * A request that only another computer can still try does not count.
  */
-async function yieldDraft({ firestore, now }) {
+async function yieldDraft({ firestore, audioRequired, now }) {
   await firestore.runTransaction(async (tx) => {
     const open = await tx.get(
       firestore.collection(TRANSCRIPT_JOBS).where("active", "==", true).where("provider", "==", "local").limit(100),
     );
-    const draft = open.docs.find((row) => row.data().automatic && row.data().localLeaseToken);
+    const drafts = open.docs.filter((row) => row.data().automatic && row.data().localLeaseToken);
+    if (!drafts.length) return;
+    const alignments = await tx.get(firestore.collection(ALIGNMENT_JOBS).where("active", "==", true).limit(5));
+    const slots = await readSlots(tx, firestore);
+    const here = slots.filter((slot) => slot.rank === MAIN_RANK && slot.lastSeenAt > now - LEASE_MS);
+    const waiting = [
+      ...open.docs.map((row) => row.data()).filter((job) => staffWaits(job, audioRequired)),
+      ...alignments.docs.map((row) => row.data()).filter((job) => alignmentWaits(job, audioRequired)),
+    ].filter((job) => here.some((slot) => canTry(job, slot)));
+    const free = here.filter(
+      (slot) => !slot.busy && !(slot.jobId && slot.leaseUntil > now) && waiting.some((job) => canTry(job, slot)),
+    );
+    if (waiting.length <= free.length) return;
+    const holder = (row) => slots.find((slot) => slot.id === row.data().workerId);
+    const draft = drafts.find((row) => holder(row) && waiting.some((job) => canTry(job, holder(row))));
     if (!draft) return;
-    const slots = (await tx.get(firestore.collection(WORKERS).limit(20))).docs;
-    const free = slots
-      .map((slot) => slot.data())
-      .filter((slot) => slot.lastSeenAt > now - LEASE_MS && !slot.busy && !(slot.jobId && slot.leaseUntil > now));
-    if (open.docs.filter((row) => staffWaits(row.data())).length <= free.length) return;
     tx.update(draft.ref, localRetryChanges(draft.data(), {}, now));
-    const held = slots.find((slot) => slot.data().jobId === draft.id);
-    if (held) tx.update(held.ref, { kind: null, jobId: null, leaseUntil: 0 });
+    const held = holder(draft);
+    if (held.jobId === draft.id) tx.update(slotRef(firestore, held.id), { kind: null, jobId: null, leaseUntil: 0 });
   });
 }
 
@@ -176,4 +199,5 @@ module.exports = {
   startDrafts,
   draftOnVideoWrite,
   draftOnJobWrite,
+  draftOnAlignmentWrite,
 };

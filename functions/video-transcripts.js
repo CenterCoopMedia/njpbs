@@ -40,7 +40,13 @@ const {
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
-const { DRAFT_SWITCH, draftOnJobWrite, draftOnVideoWrite, startDrafts } = require("./lib/video-transcript-drafts");
+const {
+  DRAFT_SWITCH,
+  draftOnAlignmentWrite,
+  draftOnJobWrite,
+  draftOnVideoWrite,
+  startDrafts,
+} = require("./lib/video-transcript-drafts");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { routePaidFallback } = require("./lib/video-transcript-paid-fallback");
 
@@ -517,6 +523,7 @@ function draftContext() {
     firestore: db,
     source: config.source,
     localEnabled: Boolean(config.enabled && configured(config) && config.localEnabled),
+    audioRequired: config.audioEnabled,
   };
 }
 
@@ -552,7 +559,14 @@ const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, docume
 );
 const onAlignmentAudioOwnerWrite = onDocumentWritten(
   { document: "mediaSourceTranscriptAlignmentJobs/{jobId}", region: "us-central1", retry: true },
-  (event) => markAudioOwner("mediaSourceTranscriptAlignmentJobs", event),
+  async (event) => {
+    await markAudioOwner("mediaSourceTranscriptAlignmentJobs", event);
+    await draftOnAlignmentWrite({
+      ...draftContext(),
+      before: event.data?.before?.data(),
+      after: event.data?.after?.data(),
+    });
+  },
 );
 
 module.exports = {

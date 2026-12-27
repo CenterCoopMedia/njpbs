@@ -165,9 +165,12 @@ function createTranscriptAudioRuntime(
       )
         throw problem("audio_job_changed");
       const owners = uses?.owners ?? [];
-      if (!owners.some((value) => value.collection === owner.collection && value.id === owner.id)) owners.push(owner);
-      if (owners.length > 1000) throw problem("audio_reference_limit");
       const audioInput = { preparationId: receipt.preparationId, invocationId: receipt.invocationId, receipt };
+      const registered = owners.some((value) => value.collection === owner.collection && value.id === owner.id);
+      // Each minute checks the audio of every waiting job. A write here would start the triggers of the job each time.
+      if (registered && same(current.audioInput, audioInput)) return audioInput;
+      if (!registered) owners.push(owner);
+      if (owners.length > 1000) throw problem("audio_reference_limit");
       tx.set(ref, { state: "active", receipt, owners });
       tx.update(ownerRef, { audioInput });
       return audioInput;

@@ -23,12 +23,15 @@ const MAX_LOCAL_FAILURES = 3;
 const STAGES = new Set(["downloading", "preparing", "transcribing", "aligning", "diarizing", "finalizing"]);
 const UNSUPPORTED_LANGUAGE = "language_unsupported";
 const REPEATED_WORDS = "repeated_words";
+// Other work took the GPU or its memory before the job started. The job goes back, and this is not a failed attempt.
+const WORKER_BUSY = "worker_busy";
 const FAILURES = new Set([
   "local_processing_failed",
   "local_model_unavailable",
   "local_input_failed",
   UNSUPPORTED_LANGUAGE,
   REPEATED_WORDS,
+  WORKER_BUSY,
 ]);
 const LANGUAGES = new Set(["en-US", "es-US"]);
 // A transcript is doubtful when more than this share of its words have a low confidence, or when it has no words
@@ -44,7 +47,7 @@ const MIN_REPEATED_WORDS = 30;
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const slotRef = (firestore, workerId = WORKER_ID) => firestore.collection(WORKERS).doc(workerId);
-/** Each worker owns one slot. Its rank says who takes a job first when more than one worker is free. */
+/** Each worker owns one slot. Its rank says who takes a job: see isItsTurn. */
 function setSlot(tx, firestore, worker, fields) {
   tx.set(slotRef(firestore, worker.id), { kind: null, jobId: null, leaseUntil: 0, ...fields, rank: worker.rank });
 }
@@ -52,16 +55,26 @@ async function readSlots(tx, firestore) {
   return (await tx.get(firestore.collection(WORKERS).limit(20))).docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 }
 const triedOut = (job) => (job.localFailureCount ?? 0) >= MAX_LOCAL_FAILURES;
-// Every worker on the computer that makes the automatic drafts has this rank. The other computers stay free for staff.
-const DRAFT_RANK = 0;
+// Every worker on the transcription computer has this rank. The other computers are the own computers of staff, so they
+// only help when that one cannot, and they never make automatic drafts.
+const MAIN_RANK = 0;
 const canTry = (job, worker) =>
   !triedOut(job) &&
   !(job.localFailedWorkers ?? []).includes(worker.id) &&
-  (!job.automatic || worker.rank === DRAFT_RANK);
+  (!job.automatic || worker.rank === MAIN_RANK);
 /** Sorts an automatic draft behind every staff request. */
 const staffFirst = (a, b) => Number(Boolean(a.data().automatic)) - Number(Boolean(b.data().automatic));
 const failedWorkersWith = (job, workerId) => [...new Set([...(job.localFailedWorkers ?? []), workerId])];
 const seenSince = (slot, time) => slot.lastSeenAt > time;
+/**
+ * Another computer takes a job only when no main worker is here and able to work, or when the job failed on each one
+ * that is. A busy one has other work on its GPU, and nobody knows for how long.
+ */
+const isItsTurn = (worker, slots, failedWorkers, now) =>
+  worker.rank === MAIN_RANK ||
+  slots
+    .filter((slot) => slot.rank === MAIN_RANK && !slot.busy && seenSince(slot, now - WORKER_AWAY_MS))
+    .every(({ id }) => failedWorkers.includes(id));
 const someWorkerCanTry = (slots, job, now) =>
   slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot));
 
@@ -304,11 +317,6 @@ async function claimLocalJob({
     .orderBy("createdAt", "asc")
     .limit(100)
     .get();
-  // Jobs that wait for the paid service must not hide the jobs behind them.
-  const claimable = candidates.docs
-    .filter((doc) => canTry(doc.data(), worker))
-    .sort(staffFirst)
-    .slice(0, 10);
   return firestore.runTransaction(async (tx) => {
     const slots = await readSlots(tx, firestore);
     const slot = slots.find(({ id }) => id === worker.id);
@@ -328,6 +336,13 @@ async function claimLocalJob({
           !(other.jobId && other.leaseUntil > now) &&
           canTry(job, other),
       );
+    const mayTake = (job) => canTry(job, worker) && isItsTurn(worker, slots, job.localFailedWorkers ?? [], now);
+    const audioWaits = (job) => audioRequired && !job.audioInput;
+    // Jobs that wait for their audio, another worker or the paid service must not hide the jobs behind them.
+    const claimable = candidates.docs
+      .filter((doc) => mayTake(doc.data()))
+      .sort((a, b) => Number(audioWaits(a.data())) - Number(audioWaits(b.data())) || staffFirst(a, b))
+      .slice(0, 10);
     const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : claimable.map((doc) => doc.ref);
     const records = [];
     for (const ref of refs) {
@@ -343,7 +358,7 @@ async function claimLocalJob({
         tx.update(ref, processingChanges(job, { active: false, phase: "stale", errorCode: "source_unavailable" }, now));
         continue;
       }
-      if (audioRequired && !job.audioInput) break;
+      if (audioWaits(job)) continue;
       // A lost claim response may be recovered, but an expired lease is never revived.
       if (job.localLeaseToken) {
         if (job.localLeaseUntil > now && job.workerId === worker.id && slot?.jobId === job.id) {
@@ -352,7 +367,7 @@ async function claimLocalJob({
         }
         continue;
       }
-      if (!canTry(job, worker) || betterWorkerIsFree(job)) continue;
+      if (!mayTake(job) || betterWorkerIsFree(job)) continue;
       const leaseToken = randomUUID();
       const changes = processingChanges(
         job,
@@ -476,6 +491,11 @@ async function failLocalJob(args) {
   return withLocalLease({
     ...args,
     mutate: async ({ tx, ref, job, now }) => {
+      if (args.request.errorCode === WORKER_BUSY) {
+        tx.update(ref, localRetryChanges(job, {}, now));
+        setSlot(tx, args.firestore, worker, { lastSeenAt: now, busy: true });
+        return { fallback: false, retry: true };
+      }
       // The recording is the reason, not the worker, so no other worker tries it.
       if (args.request.errorCode === UNSUPPORTED_LANGUAGE) {
         releaseLocalQueue(tx, args.firestore, job);
@@ -625,12 +645,17 @@ async function routeLocalFallback({
 module.exports = {
   JOBS,
   WORKERS,
+  MAIN_RANK,
+  canTry,
+  isItsTurn,
+  readSlots,
   staffFirst,
   WORKER_ID,
   PRIMARY_WORKER,
   LOCAL_ENGINE,
   LEASE_MS,
   WORKER_AWAY_MS,
+  WORKER_BUSY,
   localRetryChanges,
   slotRef,
   setSlot,

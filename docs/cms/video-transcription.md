@@ -58,10 +58,12 @@ request. `functions/lib/video-transcript-drafts.js` explains the queue. In short
   together, running or in line. The default is 1. When a draft ends or staff take it
   over, the next one starts. A change of the record applies at once and needs no release.
 - Staff go first. A worker takes a waiting staff request before a draft, and the
-  server prepares the audio of staff requests first. When a staff request finds no
-  free worker, one draft gives its worker back and waits again.
-- Only the computer with rank 0 makes drafts, so the other computers stay free for
-  staff. When that computer is away, the drafts wait for it.
+  server prepares the audio of staff requests first. When a staff request with its audio
+  finds no free worker, one draft gives its worker back and waits again.
+- The computer with rank 0 makes the drafts and takes the staff requests. The other
+  computers belong to the work of their users. They take a staff request only when no
+  rank 0 worker has been here for 5 minutes, when each one that is here has other work on
+  its GPU, or when the request failed on each one. A word alignment follows the same rule. They never make a draft: when the rank 0 computer is away, the drafts wait for it.
 - When staff replace the viewing copy, an unfinished draft of the old copy ends and
   the new copy gets a draft of its own.
 - A draft uses the local worker only. A failed draft never goes to a paid provider.

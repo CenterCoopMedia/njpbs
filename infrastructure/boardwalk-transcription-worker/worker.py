@@ -293,7 +293,7 @@ class Broker:
 
 
 class Lease:
-    def __init__(self, broker, job, deadline=None, attempt_state=None):
+    def __init__(self, broker, job, deadline=None):
         self.broker = broker
         self.identity = {'jobId': job['id'], 'leaseToken': job['leaseToken']}
         if job.get('kind') == 'alignment':
@@ -301,38 +301,15 @@ class Lease:
         self.stage = 'downloading'
         # A hung model must not renew the lease forever.
         self.deadline = resume_attempt(job)[1] if deadline is None else deadline
-        # The attempt keeps its paused time, so a recovered lease has the same budget.
-        self.attempt_state = {} if attempt_state is None else attempt_state
-        self.budget_lock = threading.Lock()
         self.lost = threading.Event()
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.heartbeat, daemon=True)
 
-    @contextmanager
-    def paused_budget(self):
-        """Stop the attempt's clock for the heartbeat thread and the main thread together."""
-        started = time.monotonic()
-        with self.budget_lock:
-            if self.out_of_time():
-                raise JobTimedOut("local_processing_failed")
-            self.attempt_state['paused'] = True
-        try:
-            yield
-        finally:
-            with self.budget_lock:
-                self.attempt_state['waited'] = self.attempt_state.get('waited', 0) + time.monotonic() - started
-                self.attempt_state['paused'] = False
-
-    def out_of_time(self):
-        return (not self.attempt_state.get('paused')
-                and time.monotonic() >= self.deadline + self.attempt_state.get('waited', 0))
-
     def check(self):
         if STOP.is_set() or self.lost.is_set():
             raise LeaseLost()
-        with self.budget_lock:
-            if self.out_of_time():
-                raise JobTimedOut("local_processing_failed")
+        if time.monotonic() >= self.deadline:
+            raise JobTimedOut("local_processing_failed")
 
     def checkpoint(self, stage):
         self.check()
@@ -600,34 +577,20 @@ def gpu_is_free():
 
 @contextmanager
 def gpu_turn(lease):
-    """Hold the computer's GPU lock. The wait for it does not use the job's time budget."""
+    """Hold the computer's GPU lock, or give the job back when another job has it."""
     # The child gets a copy of this handle, which only a Connection can carry. So the lock lasts until the process that
     # uses the GPU is gone, also when this process is killed first.
     lock = Connection(open_gpu_lock(), writable=False)
     try:
+        # A second worker that only looks holds the lock for a moment, so try twice.
         if not take_lock(lock.fileno(), fcntl.LOCK_EX):
-            print('Worker waits for the GPU lock', flush=True)
-            with lease.paused_budget():
-                while not take_lock(lock.fileno(), fcntl.LOCK_EX):
-                    lease.lost.wait(5)
-                    lease.check()
-            print('Worker has the GPU lock', flush=True)
+            lease.lost.wait(1)
+            lease.check()
+            if not take_lock(lock.fileno(), fcntl.LOCK_EX):
+                raise ValueError('worker_busy')
         yield lock
     finally:
         lock.close()
-
-
-def wait_for_gpu_memory(lease):
-    """Hold the job while other work fills the memory. The wait does not use the job's time budget."""
-    if job_fits():
-        return
-    # Keep the current stage: the broker accepts different stages for each kind of job.
-    print('Worker waits for GPU memory', flush=True)
-    with lease.paused_budget():
-        while not job_fits():
-            lease.lost.wait(5)
-            lease.check()
-    print('Worker has GPU memory', flush=True)
 
 
 def out_of_gpu_memory(error):
@@ -902,14 +865,18 @@ def supervise_child(target, arguments, lease, failure):
 
 
 def run_inference(target, arguments, lease, failure):
-    """Wait for the GPU and its memory, and start again if another job takes the memory. The time budget ends the retries."""
-    with gpu_turn(lease) as lock:
-        while True:
-            wait_for_gpu_memory(lease)
+    """Run the job, and again when it runs out of memory. The time budget ends the retries.
+
+    No job waits here for the GPU or its memory: other work can hold them without end, and another computer can take
+    the job. The error gives it back, and the next claim says whether this computer is still busy."""
+    while True:
+        with gpu_turn(lease) as lock:
+            if not job_fits():
+                raise ValueError('worker_busy')
             result = supervise_child(target, (*arguments, lock), lease, failure)
-            if result is not None:
-                return result
-            print('Worker ran out of GPU memory; starting the job again', flush=True)
+        if result is not None:
+            return result
+        print('Worker ran out of GPU memory; starting the job again', flush=True)
 
 
 def transcribe_in_process(path, job, lease, asr_path, diarization_path):
@@ -936,7 +903,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
     started = time.monotonic()
     if attempt_state is None:
         attempt_state = {}
-    with Lease(broker, job, deadline=deadline, attempt_state=attempt_state) as lease:
+    with Lease(broker, job, deadline=deadline) as lease:
         completing = False
         checked = False
         try:
@@ -965,16 +932,19 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             log_job('lease ended', job, started)
         except Exception as error:
             message = str(error) if isinstance(error, ValueError) else ''
-            failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed')
+            failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed',
+                         'worker_busy')
                         if job.get('kind') == 'alignment' else
                         ('local_processing_failed', 'local_model_unavailable', 'local_input_failed',
-                         'language_unsupported', 'repeated_words'))
+                         'language_unsupported', 'repeated_words', 'worker_busy'))
             # Take the code from the fixed list, never from the exception.
             code = next((failure for failure in failures if failure == message), failures[0])
             # Log first: the Fail call can raise too.
             stage = lease.stage if checked else 'checking'
             # An unanswered Complete call can still have saved the transcript.
             outcome = 'completion unconfirmed' if completing and not isinstance(error, CompletionRejected) else 'failed'
+            if code == 'worker_busy':
+                outcome = 'handed back'
             log_job(outcome, job, started, f' {code} at {stage} ({type(error).__name__})')
             if (not completing or isinstance(error, CompletionRejected)) and not lease.lost.is_set() and not STOP.is_set():
                 # Persist rejection before Fail: its response can be lost while
@@ -1047,7 +1017,7 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     idle_delay = 30
     while not stop.is_set():
         try:
-            # A busy machine says that it is alive and leaves the job to another worker.
+            # A busy machine says that it is alive and takes no job.
             response = broker.call('Claim', {} if gpu_is_free() and job_fits() else {'busy': True})
             if response.get('job'):
                 idle_delay = 30
