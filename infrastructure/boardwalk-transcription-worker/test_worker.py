@@ -747,17 +747,17 @@ class LoopedPhraseTests(unittest.TestCase):
         words = spoken('good evening ' + loop + 'and now ' + loop)
         heard = []
 
-        def decode(start, end):
+        def decode(start, end, left_out):
             heard.append((start, end))
             return spoken('the real words', start)
 
-        fixed, looped = worker.repair_loops(words, decode, 30.0)
+        fixed, looped = worker.repair_loops(words, decode, 30.0, [])
         self.assertEqual(''.join(word['text'] for word in fixed), ' good evening the real words and now the real words')
         # From the end of the word before the loop to the start of the word after it, or to the end of the recording.
         self.assertEqual(heard, [(1.5, 14.0), (15.5, 30.0)])
         self.assertEqual(looped, 0)
         heard.clear()
-        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0)
+        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0, [])
         self.assertEqual(heard, [(0.0, 12.0), (12.0, 30.0)])
 
     def test_keeps_and_marks_a_passage_that_still_loops(self):
@@ -765,14 +765,14 @@ class LoopedPhraseTests(unittest.TestCase):
         crowded = [{**word, 'start': 1.6, 'end': 1.6} if index >= 2 else word for index, word in enumerate(words)]
         # The second try can hear nothing. The last passage has no time for its words, so there is no second try.
         for words, again in ((words, spoken('we are here ' * 5)), (words, []), (crowded, AssertionError())):
-            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0)
+            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0, [])
             self.assertEqual([word['text'] for word in fixed], [word['text'] for word in words])
             self.assertEqual([word['confidence'] for word in fixed], [0.9] * 2 + [0.0] * 12 + [0.9] * 2)
             self.assertEqual(looped, 12)
         self.assertEqual(worker.transcript([], fixture(), looped=12)['loopedWords'], 12)
 
     def test_a_passage_is_decoded_alone_with_its_own_times(self):
-        part = SimpleNamespace(no_speech_prob=0.0, words=[
+        part = SimpleNamespace(start=0.5, end=2.4, no_speech_prob=0.0, words=[
             SimpleNamespace(start=0.5, end=1.0, word=' one', probability=0.8), SimpleNamespace(start=1.5, end=2.4, word=' two', probability=0.7)])
         model = Mock()
         model.transcribe.return_value = ([part], None)
@@ -792,8 +792,8 @@ class LoopedPhraseTests(unittest.TestCase):
             self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
 
 
-def heard_segment(*pieces, start=0.0, no_speech=0.0):
-    return SimpleNamespace(start=start, end=start + len(pieces), no_speech_prob=no_speech, words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
+def heard_segment(*pieces, start=0.0, no_speech=0.0, seconds=None):
+    return SimpleNamespace(start=start, end=start + (seconds or len(pieces)), no_speech_prob=no_speech, words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
                                   for index, piece in enumerate(pieces)])
 
 
@@ -838,7 +838,7 @@ class WordPieceTests(unittest.TestCase):
     def test_a_loop_inside_one_word_is_still_found(self):
         pieces = self.decode(heard_segment(' ha', *['-ha'] * 14))
         self.assertEqual(worker.looped_passages(pieces), [(0, 15)])
-        fixed, looped = worker.repair_loops(pieces, Mock(return_value=[]), 60.0)
+        fixed, looped = worker.repair_loops(pieces, Mock(return_value=[]), 60.0, [])
         self.assertEqual(looped, 15)
         word, = worker.join_pieces(fixed)
         self.assertEqual((word['text'], word['confidence']), (' ha' + '-ha' * 14, 0.0))
@@ -849,19 +849,31 @@ class WordPieceTests(unittest.TestCase):
 
 
 class NoSpeechTests(unittest.TestCase):
-    def decode(self, *segments, start=0.0):
+    def decode(self, *segments, start=0.0, end=100.0):
         model, left_out = Mock(), []
         model.transcribe.return_value = (segments, None)
-        return worker.decode_words(model, [0] * 16000 * 100, 'en', Mock(), start, left_out=left_out), left_out
+        return worker.decode_words(model, [0] * 16000 * 100, 'en', Mock(), start, end, left_out=left_out), left_out
 
     def test_leaves_out_a_segment_where_nobody_speaks(self):
-        invented, real = heard_segment(' Thank', ' you.', start=2.0, no_speech=0.7), heard_segment(' Hello.', no_speech=0.69)
+        invented = heard_segment(' Thank', ' you.', start=2.0, no_speech=0.7, seconds=1.4)
+        real = heard_segment(' Hello.', no_speech=0.69)
         words, left_out = self.decode(real, invented, start=10.0)
         self.assertEqual([word['text'] for word in words], [' Hello.'])
-        self.assertEqual(left_out, [(12.0, 14.0)])
+        # The model also judged the sound around the segment, but only what it heard in this try.
+        self.assertEqual(left_out, [(10.0, 43.4)])
+        self.assertEqual(self.decode(invented, start=60.0, end=70.0)[1], [(60.0, 70.0)])
+
+    def test_a_longer_segment_has_speech(self):
+        for pieces, seconds, stays in (
+                ((' Thank', ' you.'), 0.5, False), ((' Climate', ' change', ' is', ' making', ' more', ' storms.'), 6.4, True),
+                ((' We', ' go', ' to', ' the', ' old', ' town.'), 1.0, True), ((' It', ' is', ' done.'), 1.5, True),
+                ((' a', ' full', '-time', ' job', ' for', ' us'), 1.0, False)):
+            with self.subTest(pieces=pieces, seconds=seconds):
+                words, left_out = self.decode(heard_segment(*pieces, no_speech=0.85, seconds=seconds))
+                self.assertEqual((len(words), len(left_out)), (len(pieces), 0) if stays else (0, 1))
 
     def test_sound_without_speech_is_not_missed_speech(self):
-        words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9))
+        words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9, seconds=1.4))
         self.assertEqual(worker.missed_speech_seconds(words, [(0, 28)], left_out), 0)
         # The segment says nothing about speech that the model skipped much later.
         self.assertEqual(worker.missed_speech_seconds(words, [(0, 28), (40, 90)], left_out), 50)
@@ -869,7 +881,7 @@ class NoSpeechTests(unittest.TestCase):
         words = spoken('we talk here', 25.0) + spoken('and here', 58.0) + spoken('and there', 80.0)
         speech = [(0, 28), (58, 82)]
         self.assertEqual(worker.missed_speech_seconds(words, speech), 25)
-        self.assertEqual(worker.missed_speech_seconds(words, speech, [(10.0, 12.0)]), 20.5)
+        self.assertEqual(worker.missed_speech_seconds(words, speech, [(0.0, 42.0)]), 20.5)
 
 
 def segments_of(*texts, start=0.0):
@@ -878,6 +890,132 @@ def segments_of(*texts, start=0.0):
         words += spoken(text, start + len(words))
         words[-len(text.split())]['startsSegment'] = True
     return words
+
+
+def timed(text):
+    """Words from a line such as "our night:0.14:0.11". The numbers are the seconds and the confidence. ~ is a pause."""
+    words, at = [], 0.0
+    for part in text.split():
+        if part == '~':
+            at += 1.7
+            continue
+        spoken_word, seconds, confidence = (part.split(':') + ['0.5', '1.0'])[:3] if ':' in part else (part, 0.5, 1.0)
+        words.append({'text': ' ' + spoken_word, 'start': at, 'end': round(at + float(seconds), 2), 'confidence': float(confidence)})
+        at = words[-1]['end']
+    return words
+
+
+class InventedWordsTests(unittest.TestCase):
+    def left(self, clean, text):
+        return ''.join(word['text'] for word in clean(timed(text))).strip()
+
+    def test_drops_a_repeat_that_the_model_adds(self):
+        for text, expected in (
+                ('new facilities. facilities.:0.14:0.11 They', 'new facilities. They'), ('the Northeast. East.:0.2:0.05', 'the Northeast.'),
+                ('a bill. bill.:0.3:0.12', 'a bill.'), ('late tonight. night.:0.2:0.01 We', 'late tonight. We'),
+                ('ran ran:0.08:0.25 off', 'ran off'), ('our our:0.01:0.98 plan', 'our plan'),
+                ('bill bill:0.1:0.1 bill:0.1:0.1 is', 'bill is')):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_echoes, text), expected)
+
+    def test_a_short_doubtful_ending_goes_when_it_starts_a_segment(self):
+        for ending, stays in (('new:0.04:0.03', False), ('new:0.2:0.03', True), ('new:0.04:0.3', True)):
+            words = timed(f'everybody they knew {ending} it')
+            words[3]['startsSegment'] = True
+            with self.subTest(ending):
+                self.assertEqual(len(worker.without_echoes(words)), 5 if stays else 4)
+
+    def test_keeps_a_real_repeat(self):
+        for text in ('the:0.52:1.0 the:0.3:0.99 plan', 'they they:0.4:1.0 go', 'with with:0.38:0.96 us', 'Absolutely. ~ Absolutely.:0.5:0.4',
+                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
+                     # The words of a loop that stays.
+                     'no:0.5:0 no:0.5:0 no:0.02:0'):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_echoes, text), ''.join(word['text'] for word in timed(text)).strip())
+
+    def test_drops_words_without_time(self):
+        for text, expected in (
+                ('since the storm. Khan,:0 University:0.01 Coastal:0.03 change is', 'since the storm. change is'),
+                ('and I want I:0 want:0 to:0 thank', 'and I want thank'), ('which has cut to:0 cut:0.02 veteran', 'which has cut veteran'),
+                ('towns did They:0 did:0 also', 'towns did also'), ('we the:0 the people', 'we the people'),
+                ('Oh, did:0 you?', 'Oh, did you?'), ('a full-time:0 state-of-the-art:0 job', 'a full-time state-of-the-art job'),
+                ('no:0:0 no:0:0 no:0:0', 'no no no'), ('', '')):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_timeless, text), expected)
+
+    def test_hears_the_segment_around_invented_words_again(self):
+        def segments(*texts):
+            words = timed(' '.join(texts))
+            for index in range(len(texts)):
+                words[len(' '.join(texts[:index]).replace('~', '').split())]['startsSegment'] = True
+            return words
+
+        before, invented, after = 'We met in town.', 'Ada Sample,:0 Example:0 Coastal:0 Climate:0 change is making', 'It is late.'
+        words, right = segments(before + ' ~', invented, after), timed('~ ~ Climate change is making')
+        decode = Mock(return_value=right)
+        self.assertEqual(worker.repair_timeless(words, decode, 60.0, []), words[:4] + right[:1] + words[9:])
+        decode.assert_called_once_with(3.7, 5.7, left_out=[])
+        # A second try that has the same fault, a loop or no words is not used.
+        inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
+        # Each of the 7 words has two pieces, so only the whole words show this loop.
+        split_words = [{**piece, 'text': '-in'} if index % 2 else piece
+                       for index, piece in enumerate(timed('a in b in c in d in e in f in g in ' * 4))]
+        for bad in (segments(invented), timed('we are here ' * 4), inside_a_word, split_words, []):
+            self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0, []), words)
+        # The segment goes to the end of the recording. Two groups in it are heard one time.
+        words = segments(invented + ' and' + ' then:0' * 3)
+        decode = Mock(return_value=[])
+        worker.repair_timeless(words, decode, 60.0, [])
+        decode.assert_called_once_with(0.0, 60.0, left_out=[])
+        # One or two words without time, a segment of less than a second, and one with a loop that stays are not heard again.
+        for words in (segments('Oh, did:0 you?'), segments(invented + ' no:0.5:0' * 12), segments(before, 'a:0 b:0 c:0', after)):
+            self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0, []), words)
+
+    def test_the_second_try_counts_only_until_both_agree_again(self):
+        def repaired(first, second):
+            return ''.join(word['text'] for word in worker.repair_timeless(timed(first), Mock(return_value=timed(second)), 60.0, []))
+
+        real = 'change is making more severe storms more frequently. That we are experiencing more wave energy'
+        self.assertEqual(repaired('Shah Khan,:0 University:0 Coastal:0 Climate:0 ' + real,
+                                  'Climate change is making more severe storms more frequently, that we are experiencing wave energy'),
+                         ' Climate ' + real)
+        # Without words after the group, the whole second try counts. When the texts never agree, the first run stays.
+        self.assertEqual(repaired('and we go Khan,:0 University:0 Coastal:0', 'And we go home.'), ' And we go home.')
+        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making', 'Climate change was made'), ' Shah a b c change is making')
+        # The same words can also stand before the group, at another time.
+        self.assertEqual(repaired('we want to help all of them. a:0 b:0 c:0 we want to go', 'We want to help all of them. We want to go'),
+                         ' We want to help all of them. we want to go')
+        self.assertEqual(repaired('we want to help all of them. a:0 b:0 c:0 we want to go', 'We want to help all of them.'),
+                         ' we want to help all of them. a b c we want to go')
+        self.assertEqual(repaired('we want to a:0 b:0 c:0 we want to go', 'we want to we really want to go'), ' we want to we really want to go')
+        # The second try counts until both agree after the last group of the segment.
+        self.assertEqual(repaired('a:0 b:0 c:0 we came home d:0 e:0 f:0 rain was falling down',
+                                  'today:0.1 we came home:0.2 because:0.2 rain was falling'), ' today we came home because rain was falling down')
+        # "so" starts after the first "change", so the first run follows from "is".
+        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making it', 'well:0.6 so:0.2 change is making it'),
+                         ' well so change is making it')
+        words = worker.repair_timeless(timed('Shah a:0 b:0 c:0 change is making it'),
+                                       Mock(return_value=timed('well:0.6 so:0.2 change is making it')), 60.0, [])
+        self.assertEqual([word['start'] for word in words], sorted(word['start'] for word in words))
+
+    def test_a_used_second_try_also_says_where_nobody_speaks(self):
+        def decoder(text):
+            def decode(start, end, left_out):
+                left_out.append((start, end))
+                return timed(text)
+            return decode
+
+        for repair, text in ((worker.repair_loops, 'we are here ' * 4), (worker.repair_timeless, 'plan for us a:0 b:0 c:0')):
+            for heard, expected in (('a new text', [(0.0, 60.0)]), ('', []), (text, [])):
+                with self.subTest(repair=repair.__name__, heard=heard):
+                    left_out = []
+                    repair(timed(text), decoder(heard), 60.0, left_out)
+                    self.assertEqual(left_out, expected)
+
+    def test_the_next_word_starts_the_segment_of_a_dropped_word(self):
+        words = timed('a bill. bill.:0.1:0.1 It is')
+        words[2]['startsSegment'] = True
+        self.assertEqual([word.get('startsSegment') for word in worker.without_echoes(words)], [None, None, True, None])
 
 
 class SignsTests(unittest.TestCase):
@@ -921,6 +1059,23 @@ class SignsTests(unittest.TestCase):
         self.assertEqual(text, 'Now, this is how it goes: when the mayor came to the meeting. And then I said, we need more time '
                                'and we left, all of us, at Nine.')
 
+    def test_a_name_keeps_its_capital_inside_a_sentence(self):
+        plain, signed = ('newark is a town that has many', 'people and newark is growing fast'), 'Newark is a town that has many people. '
+        # The name stands inside a sentence of the second try, or of the first run.
+        text, _ = self.restored(segments_of('We say:', *plain), signed + 'And Newark is growing fast.')
+        self.assertEqual(text, f'We say: {signed}And Newark is growing fast.')
+        text, _ = self.restored(segments_of('We saw Newark. We say:', *plain), signed + 'And newark is growing fast.')
+        self.assertEqual(text, f'We saw Newark. We say: {signed}And newark is growing fast.')
+        text, _ = self.restored(segments_of('We say:', "I'm here in a town that has many people and some shops"),
+                                "I'm here in a town that has many people and some shops.")
+        self.assertEqual(text, "We say: I'm here in a town that has many people and some shops.")
+        # "The" opens a quotation here, and it also has small letters.
+        text, _ = self.restored(segments_of('He said, "The plan is for the town." We say:', *self.PLAIN), self.SIGNED)
+        self.assertEqual(text, f'He said, "The plan is for the town." We say: t{self.SIGNED[1:]}')
+        # A capital at the start of a sentence or in a text of capitals says nothing.
+        text, _ = self.restored(segments_of('Newark. NEWARK, we say:', *plain), signed + 'And newark is growing fast.')
+        self.assertEqual(text, f'Newark. NEWARK, we say: n{signed[1:]}And newark is growing fast.')
+
     def test_finds_the_stretches(self):
         six = 'we go to the old town'
         for texts, expected in (
@@ -929,6 +1084,22 @@ class SignsTests(unittest.TestCase):
                 (('and I think I\'m in 2024 now', six), [(0, 13)]), ((), [])):
             with self.subTest(texts):
                 self.assertEqual(worker.plain_stretches(segments_of(*texts)), expected)
+
+    def test_a_stretch_in_capitals_is_heard_again(self):
+        capitals = "SO THIS HAPPENED ABOUT EIGHT O'CLOCK LAST NIGHT. I SPOKE TO A MAN FROM ICE."
+        small = "So this happened about eight o'clock last night. I spoke to a man from ICE."
+        # The first try is also in capitals.
+        text, calls = self.restored(segments_of('Good evening.', capitals, 'We left.'), capitals, small)
+        self.assertEqual((text, len(calls)), (f'Good evening. {small} We left.', 2))
+        text, _ = self.restored(segments_of('they say', capitals, 'and then'), small)
+        self.assertEqual(text, f'they say so{small[2:]} and then')
+        text, _ = self.restored(segments_of('WE LEFT THE TOWN LAST NIGHT', 'and then'), 'We left the town last night.')
+        self.assertEqual(text, 'We left the town last night and then')
+
+    def test_a_few_names_in_capitals_are_no_stretch(self):
+        for text in ('NJ PBS and the FBI, ICE and CIA', 'I A 5 10 I A 7', 'NJ PBS FBI ICE'):
+            with self.subTest(text):
+                self.assertEqual(worker.capital_stretches(segments_of(text)), [])
 
     def test_a_short_answer_in_the_stretch_keeps_its_signs(self):
         text, _ = self.restored(segments_of(self.PLAIN[0], 'Yes!', self.PLAIN[1]),
@@ -982,6 +1153,20 @@ class SpeakerBorderTests(unittest.TestCase):
                 self.assertEqual(self.settled(text), expected)
                 # A second pass finds nothing to move.
                 self.assertEqual(self.settled(expected), expected)
+
+    def test_a_short_gap_without_a_speaker_gets_the_speaker_around_it(self):
+        for text, expected in (
+                ('A: this is | unknown: the | A: slightly staged part', 'A: this is the slightly staged part'),
+                ('A: this is | unknown: the slightly | A: staged part', 'A: this is the slightly staged part'),
+                # The change after the gap then moves too.
+                ('A: It is | unknown: done. | A: She | B: can do things now.', 'A: It is done. | B: She can do things now.')):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), expected)
+        for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the slightly staged | A: part',
+                     'A: this is | unknown: ~ the | A: ~ slightly staged part', 'A: this is | unknown: the | A: ~ slightly staged part',
+                     'unknown: this | A: is the part', 'A: this is the | unknown: part'):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), text.replace('~ ', ''))
 
     def test_other_changes_stay(self):
         for text in (

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "title": "Free transcripts have fewer doubled and stray words",
+  "body": "Free transcripts sometimes wrote a word two times, such as \"facilities. facilities.\", or added words that nobody said. New free transcripts leave most of these out. Parts that were all in capital letters now have normal letters in most cases, and fewer single words have an unknown speaker. Transcripts that you edited or reviewed stay as they are.",
+  "prs": []
+}

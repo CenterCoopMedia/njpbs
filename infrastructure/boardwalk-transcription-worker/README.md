@@ -66,13 +66,23 @@ The model splits a word at most signs inside it: "full-time" comes as " full" an
 
 ## Sound without speech
 
-The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 12 of 12 invented passages, and at most 0.44 in 494 real ones. `decode_words` leaves out a segment with 0.7 or more. A recording that has only such segments gets an empty transcript.
+The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 11 of 11 invented segments of 34 clips, and at most 0.44 in the real ones of a first run. In a second try of a short part, 6.4 seconds of clear speech had 0.73. So `decode_words` leaves out a segment only when it has 0.7 or more, at most 5 words, and less than 1.5 seconds. The invented ones had 1 to 4 words in 0.2 to 0.7 seconds. The `avg_logprob` of the model does not tell them apart. A recording that has only such segments gets an empty transcript.
 
 The model judges at most 30 seconds of sound at once. So the speech that the silence filter found up to 30 seconds before and after such a segment does not count in `missedSpeechSeconds`.
+
+## Doubled words and words without time
+
+The model can write the last word again, or only its ending: "facilities. facilities." or "tonight. night.". That was about 100 of 32,572 words. `without_echoes` drops such a word when it follows within 0.05 seconds, and its confidence is below 0.6 or it lasts 0.05 seconds or less. "husband and" is real, so an ending counts only after the end of a sentence, or when it starts a segment, lasts 0.05 seconds or less and has a confidence of 0.1 or less: "they knew new". A real repeat, such as "they, they", has its own time and a high confidence.
+
+A word of 0.03 seconds or less has no real time. Three or more of them in a row are text that the model wrote over a short sound, and the words beside them can be wrong too. So `repair_timeless` decodes the segment around them again alone. It takes that text up to the place where 3 words in a row agree with the first run again, and the first run's own words from there, because the second try can lose words where its sound ends. A second try without words, with a loop or with such a group is not used. Without a place that agrees, it is used only when the segment has no words after the group. If it is not used, `without_timeless` drops only the words without time. One or two go only when they repeat the word beside them: "has cut [to cut] veteran services". In "Oh, [did] you?" the word is real and stays.
+
+Both steps come after `join_pieces`, so they never drop a piece of a word. They keep the words of a loop that stays.
 
 ## Signs and capitals
 
 The model can stop writing signs and capitals, and it stays in that style for 5 to 100 seconds. In 43 drafts, 12,184 words were in such stretches. `restore_signs` looks for stretches of 12 words or more. It decodes each one again, with an example sentence as `hotwords`. It takes a try when at least 80% of the words match and there is at least 1 sentence sign for each 40 words. If not, it tries the next sentence, and after the third one the stretch stays as it is. In this order, the three English sentences fixed 98% of 1,666 words in 31 stretches. The Spanish ones were not measured.
+
+The model can also write a whole stretch in capitals. That was 555 words in 6 of 156 drafts. `restore_signs` treats 5 or more words in capitals in a row in the same way, and it takes no try that is in capitals itself.
 
 Only signs and capitals come from the second try, for the words that match. An amount keeps its own signs, so "100 dollars" never becomes "$100 dollars". The words, their times and their confidence always come from the first run, because an example sentence can make the model lose words. This step comes after the search for loops and before the speakers, because `settle_borders` reads signs and capitals.
 
@@ -81,6 +91,8 @@ Only signs and capitals come from the second try, for the words that match. An a
 The model for speakers misses the border between two words by some 100 ms. The last or first word of a sentence then gets the other speaker: "It is done. She" and "can do things". `settle_borders` moves such a change to the nearest end of a sentence or pause of 0.3 seconds, when at most 2 words lie between.
 
 It moves a change only when the sentence clearly goes on there: no sign and no pause before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. It never moves a word over a pause, and it never takes the last word of a speaker's turn. It leaves a change beside a word without a speaker. A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
+
+First, one or two words without a speaker get the speaker who talks on both sides of them, when there is no pause of 0.3 seconds around them.
 
 The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
 

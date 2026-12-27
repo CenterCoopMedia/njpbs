@@ -60,14 +60,31 @@ MIN_REPEATED_WORDS = 30
 MAX_PHRASE_WORDS = 12
 MIN_PHRASE_TIMES = 4
 MIN_LOOPED_WORDS = 12
-# The model writes "Thank you." for music and noise. It judges at most 30 seconds of sound at once. In 12 of 12 invented
-# passages it was 75% to 91% sure that nobody speaks, and at most 44% in 494 real ones.
+# The model writes "Thank you." for music and noise. It judges at most 30 seconds of sound at once. In 11 of 11 invented
+# segments of 34 clips it was 75% to 91% sure that nobody speaks, and at most 44% in the real ones of a first run. In a
+# second try of a short part it was 73% sure for 6.4 seconds of clear speech. The invented ones had 1 to 4 words in 0.2 to
+# 0.7 seconds, so a longer segment stays. The avg_logprob of the model does not tell them apart: -0.32 and -0.30.
 NO_SPEECH_PROBABILITY = 0.7
+MAX_NO_SPEECH_WORDS = 5
+MAX_NO_SPEECH_SECONDS = 1.5
 WINDOW_SECONDS = 30
+# The model can write the last word, or its ending, again: see without_echoes. A real repeat has its own time and is certain.
+MAX_ECHO_GAP_SECONDS = 0.05
+MAX_ECHO_SECONDS = 0.05
+ECHO_CONFIDENCE = 0.6
+ENDING_CONFIDENCE = 0.1
+MIN_ECHO_ENDING = 3
+# It can also write words that nobody says there, and gives them no time: see repair_timeless.
+TIMELESS_SECONDS = 0.03
+MIN_TIMELESS_WORDS = 3
+AGREEING_WORDS = 3
+MAX_AGREEMENT_SECONDS = 0.5
 # The model can stop writing signs and capitals for up to 100 seconds: see restore_signs. An example sentence brings them
 # back. In this order, the English ones fixed 98% of 1,666 words in 31 stretches.
 MIN_PLAIN_SEGMENT_WORDS = 6
 MIN_PLAIN_WORDS = 12
+# It can also write everything in capitals. Fewer words can be real, as in "NJ PBS" and "FBI".
+MIN_CAPITAL_WORDS = 5
 MATCHED_WORD_SHARE = 0.8
 MAX_WORDS_PER_SENTENCE = 40
 SIGN_EXAMPLES = {
@@ -625,13 +642,28 @@ def runs_on(previous, word):
         and (first.islower() or first.isdigit())
 
 
+def fill_unknown(words, speakers):
+    """The speakers, where one or two words without one get the speaker who talks on both sides of them without a pause."""
+    speakers = list(speakers)
+    first = 1
+    while first < len(words):
+        last = first
+        while last < len(words) and speakers[last] == 'unknown':
+            last += 1
+        if 0 < last - first <= MAX_MOVED_WORDS and last < len(words) and speakers[first - 1] == speakers[last] \
+                and not any(pause_between(words[index - 1], words[index]) for index in range(first, last + 1)):
+            speakers[first:last] = [speakers[last]] * (last - first)
+        first = last + 1
+    return speakers
+
+
 def settle_borders(words, speakers):
     """The speakers, with each change inside a sentence moved to the end of a sentence or a pause beside it.
 
     The model for speakers misses the border between two words by some 100 ms, and then the last or first word of a
     sentence gets the other speaker. At most MAX_MOVED_WORDS move, never over a pause, and each run of words of one speaker
     keeps at least one word. It needs only the words and their speakers, so it also works on a saved transcript."""
-    speakers = list(speakers)
+    speakers = fill_unknown(words, speakers)
     for index in range(1, len(words)):
         before, after = speakers[index - 1], speakers[index]
         if before == after or 'unknown' in (before, after) or not runs_on(words[index - 1], words[index]):
@@ -725,8 +757,8 @@ def without_parts(speech, parts):
 def missed_speech_seconds(words, speech, left_out=()):
     """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound.
 
-    `left_out` has the segments without speech: see decode_words. The model judged the sound around them too."""
-    speech = without_parts(speech, [(start - WINDOW_SECONDS, end + WINDOW_SECONDS) for start, end in left_out])
+    `left_out` has the parts where the model heard no speech: see decode_words."""
+    speech = without_parts(speech, left_out)
     # The model can stretch a word over the part that it skipped.
     times = [(0, 0), *((word['start'], min(word['end'], word['start'] + MAX_WORD_SECONDS)) for word in words),
              (math.inf, math.inf)]
@@ -763,8 +795,10 @@ def looped_passages(words):
     return passages
 
 
-def repair_loops(words, decode, duration):
-    """Decode each looped passage again on its own. Return the words, and how many of them still loop."""
+def repair_loops(words, decode, duration, left_out):
+    """Decode each looped passage again on its own. Return the words, and how many of them still loop.
+
+    The list `left_out` also gets the parts without speech of each second try that is used: see decode_words."""
     repaired, done, looped, end = [], 0, 0, 0.0
     for first, last in looped_passages(words):
         # Speech can be lost around the loop, so take everything between the words beside it.
@@ -772,15 +806,156 @@ def repair_loops(words, decode, duration):
         start = max(end, float(words[first - 1]['end'])) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
         # Less than a second cannot hold the phrase that many times.
-        fresh = decode(start, end) if end - start >= 1 else None
+        silent = []
+        fresh = decode(start, end, left_out=silent) if end - start >= 1 else None
         if not fresh or looped_passages(fresh):
             # People do repeat themselves, and no words at all can be a miss. The text stays, and the mark sends staff to
             # the video.
             fresh = [{**word, 'confidence': 0.0} for word in words[first:last]]
             looped += len(fresh)
+        else:
+            left_out += silent
         repaired += words[done:first] + fresh
         done = last
     return repaired + words[done:], looped
+
+
+def without(words, dropped):
+    """The words without those at the dropped places. The word after a dropped start of a segment starts it."""
+    kept, starts = [], False
+    for index, word in enumerate(words):
+        starts = starts or 'startsSegment' in word
+        if index not in dropped:
+            kept.append({**word, 'startsSegment': True} if starts else word)
+            starts = False
+    return kept
+
+
+def lasts(word):
+    # The times are in centiseconds, and 1.05 - 1.0 is more than 0.05.
+    return round(word['end'] - word['start'], 3)
+
+
+def timeless_groups(words):
+    """The groups of words without time, as (first, after last). A word of a loop that stays has the confidence 0, and it
+    does not count: see repair_loops."""
+    groups, first = [], 0
+    while first < len(words):
+        last = first
+        while last < len(words) and lasts(words[last]) <= TIMELESS_SECONDS and words[last]['confidence'] > 0:
+            last += 1
+        if last > first:
+            groups.append((first, last))
+        first = last + 1
+    return groups
+
+
+def is_invented(group):
+    return group[1] - group[0] >= MIN_TIMELESS_WORDS
+
+
+def agreement(words, fresh):
+    """The first place in both texts, at almost the same time, from which they have the same words again, or None.
+
+    A word of the second try before that place must not start after it, because Boardwalk refuses words out of order."""
+    mine, other = word_keys(words), word_keys(fresh)
+    for here in range(len(mine) - AGREEING_WORDS + 1):
+        at = words[here]['start']
+        places = [(abs(fresh[there]['start'] - at), there) for there in range(len(other) - AGREEING_WORDS + 1)
+                  if mine[here:here + AGREEING_WORDS] == other[there:there + AGREEING_WORDS]
+                  and (there == 0 or fresh[there - 1]['start'] <= at)]
+        if places and min(places)[0] <= MAX_AGREEMENT_SECONDS:
+            return here, min(places)[1]
+    return None
+
+
+def repair_timeless(words, decode, duration, left_out):
+    """Decode the segments around each longer group without time again.
+
+    The model wrote its text over a short sound, so the words beside the group can be wrong too. The second try counts only
+    up to the place where it agrees with the first run again, because it can lose words where its sound ends. A segment
+    with a loop that stays is not heard again, because staff must see the loop. For `left_out` see repair_loops."""
+    repaired, done, tried = [], 0, 0
+    groups = list(filter(is_invented, timeless_groups(words)))
+    for first, last in groups:
+        if first < tried:
+            continue
+        while first and 'startsSegment' not in words[first]:
+            first -= 1
+        while last < len(words) and 'startsSegment' not in words[last]:
+            last += 1
+        tried = last
+        # The segment can have more than one group.
+        after = max(group_end for group_start, group_end in groups if group_start < last)
+        # Not from the end of the word before, where the model can hear the rest of that word.
+        start = float(words[first]['start'])
+        end = float(words[last]['start']) if last < len(words) else duration
+        looped = any(word['confidence'] == 0 for word in words[first:last])
+        silent = []
+        pieces = decode(start, end, left_out=silent) if end - start >= 1 and not looped else []
+        fresh = join_pieces(pieces)
+        if not fresh or looped_passages(pieces) or looped_passages(fresh) or any(map(is_invented, timeless_groups(fresh))):
+            continue
+        # Without words after the last group, the whole second try counts.
+        place = agreement(words[after:last], fresh) if after < last else (0, len(fresh))
+        if place:
+            repaired += words[done:first] + fresh[:place[1]]
+            done = after + place[0]
+            end = float(words[done]['start']) if after < last else end
+            left_out += [(quiet, min(until, end)) for quiet, until in silent if quiet < end]
+    return repaired + words[done:]
+
+
+def without_timeless(words):
+    """The words without the groups that have no time and that nobody says there.
+
+    One or two such words go only when they repeat a word beside them: "has cut [to cut] veteran"."""
+    keys = word_keys(words)
+    dropped = set()
+    for first, last in timeless_groups(words):
+        if is_invented((first, last)) or keys[last - 1] in keys[max(0, first - 1):first] or keys[first] in keys[last:last + 1]:
+            dropped.update(range(first, last))
+    return without(words, dropped)
+
+
+def without_echoes(words):
+    """The words without a doubtful or very short repeat of the word before, or of its ending: "tonight. night.".
+
+    "husband and" is real. So an ending counts only after the end of a sentence, or when it is very short and very doubtful
+    and starts a segment: "they knew new"."""
+    keys = word_keys(words)
+    dropped, heard = set(), 0
+    for index in range(1, len(words)):
+        word, key = words[index], keys[index]
+        follows = round(word['start'] - words[index - 1]['end'], 3) <= MAX_ECHO_GAP_SECONDS
+        short = lasts(word) <= MAX_ECHO_SECONDS
+        doubtful = 0 < word['confidence'] < ECHO_CONFIDENCE or word['confidence'] > 0 and short
+        ending = len(key) >= MIN_ECHO_ENDING and keys[heard].endswith(key) and (
+            SENTENCE_END.search(words[heard]['text'])
+            or short and word['confidence'] <= ENDING_CONFIDENCE and 'startsSegment' in word)
+        if (key == keys[heard] or ending) and follows and doubtful:
+            dropped.add(index)
+        else:
+            heard = index
+    return without(words, dropped)
+
+
+def is_capitals(text):
+    """Whether a word of two letters or more is in capitals."""
+    return text == text.upper() and sum(letter.isalpha() for letter in text) >= 2
+
+
+def capital_stretches(words):
+    """The stretches, as (first, after last), where the model writes only capitals. "I", "A" and a number can be inside."""
+    stretches, first = [], 0
+    while first < len(words):
+        last = first
+        while last < len(words) and words[last]['text'] == words[last]['text'].upper():
+            last += 1
+        if sum(is_capitals(word['text']) for word in words[first:last]) >= MIN_CAPITAL_WORDS:
+            stretches.append((first, last))
+        first = last + 1
+    return stretches
 
 
 def is_plain(text):
@@ -817,35 +992,56 @@ def signs_from(words, fresh):
     matcher = SequenceMatcher(None, bare_words(words), bare_words(fresh), autojunk=False)
     pairs = [(block.a + step, block.b + step) for block in matcher.get_matching_blocks() for step in range(block.size)]
     sentences = sum(bool(SENTENCE_END.search(fresh[index]['text'])) for _, index in pairs)
-    if len(pairs) < MATCHED_WORD_SHARE * len(words) or sentences * MAX_WORDS_PER_SENTENCE < len(words):
+    if len(pairs) < MATCHED_WORD_SHARE * len(words) or sentences * MAX_WORDS_PER_SENTENCE < len(words) \
+            or capital_stretches(fresh):
         return None
     signed = list(words)
     for mine, other in pairs:
         # A short segment inside the stretch can have its own signs.
-        if is_plain(words[mine]['text']):
+        text = words[mine]['text']
+        if is_plain(text) or text == text.upper():
             signed[mine] = {**words[mine], 'text': ' ' + fresh[other]['text'].strip()}
     return signed
 
 
+def names_in(words):
+    """The words that have a capital letter inside a sentence, and small letters nowhere: "The" can open a quotation.
+
+    In a stretch without capitals, small letters say nothing."""
+    bare = bare_words(words)
+    plain = {index for first, last in plain_stretches(words) for index in range(first, last)}
+    small = {bare[index] for index, word in enumerate(words) if first_letter(word).islower() and index not in plain}
+    return {key for previous, word, key in zip(words, words[1:], bare[1:])
+            if first_letter(word).isupper() and not is_capitals(word['text']) and 'startsSegment' not in word
+            and not SENTENCE_END.search(previous['text'])} - small
+
+
 def restore_signs(words, decode, examples):
-    """The words, with signs and capitals where the model wrote none. Words, times and confidence never change.
+    """The words, with signs and capitals where the model wrote none, or wrote only capitals. Words, times and confidence
+    never change.
 
     An example sentence makes the model write signs, but it can also lose words, so only the signs are taken."""
     words = list(words)
-    for first, last in plain_stretches(words):
+    # The second search runs after the first one is done. The places stay the same, because no word comes or goes.
+    for first, last in (place for find in (plain_stretches, capital_stretches) for place in find(words)):
         start, end = float(words[first]['start']), float(words[last - 1]['end'])
         # Less than a second cannot hold the words.
         if end - start < 1:
             continue
-        tries = (signs_from(words[first:last], join_pieces(decode(start, end, [example]))) for example in examples)
-        signed = next((signed for signed in tries if signed), None)
-        if not signed:
+        for example in examples:
+            fresh = join_pieces(decode(start, end, [example]))
+            signed = signs_from(words[first:last], fresh)
+            if signed:
+                break
+        else:
             continue
         # The second try starts and ends as a text of its own, also in the middle of a sentence.
-        if first and not ends_sentence(words[first - 1], signed[0]) and words[first]['text'].islower():
-            signed[0] = {**signed[0], 'text': signed[0]['text'].lower()}
-        if last < len(words) and first_letter(words[last]).islower() and SENTENCE_END.search(signed[-1]['text']):
-            signed[-1] = words[last - 1]
+        text = signed[0]['text']
+        if first and not ends_sentence(words[first - 1], signed[0]) and not is_capitals(text) \
+                and not re.search(r'\bI\b', text) and bare_words(signed[:1])[0] not in names_in(words) | names_in(fresh):
+            signed[0] = {**signed[0], 'text': text.lower()}
+        if last < len(words) and first_letter(words[last]).islower() and not SENTENCE_END.search(words[last - 1]['text']):
+            signed[-1] = {**signed[-1], 'text': re.sub(r'[.!?…]+(["\'’”)\]]*)$', r'\1', signed[-1]['text'])}
         words[first:last] = signed
     return words
 
@@ -955,11 +1151,19 @@ def transcript(segments, job, missed=0, looped=0):
             **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
 
 
+def is_without_speech(segment):
+    """Whether the model invented a short text such as "Thank you." for sound without speech."""
+    text = ''.join(word.word for word in segment.words or [])
+    return segment.no_speech_prob >= NO_SPEECH_PROBABILITY and len(text.split()) <= MAX_NO_SPEECH_WORDS \
+        and segment.end - segment.start < MAX_NO_SPEECH_SECONDS
+
+
 def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotwords=(), left_out=None):
     """The words that the model hears from `start` to `end`.
 
     With `hotwords` it can lose whole sentences, so the words of a transcript are made without them: see check_names and
-    restore_signs. The list `left_out` gets the times of the segments where the model hears no speech."""
+    restore_signs. The list `left_out` gets the parts where the model hears no speech. It judges the sound around such a
+    segment too, but nothing outside `start` and `end`."""
     # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
     end = end if end < len(audio) / 16000 else math.inf
     sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
@@ -969,9 +1173,9 @@ def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotword
     words = []
     for segment in result:
         lease.check()
-        if segment.no_speech_prob >= NO_SPEECH_PROBABILITY:
+        if is_without_speech(segment):
             if left_out is not None:
-                left_out.append((start + segment.start, start + segment.end))
+                left_out.append((start + max(0, segment.start - WINDOW_SECONDS), min(end, start + segment.end + WINDOW_SECONDS)))
             continue
         # A piece without a space in front continues the word before it: see join_pieces. A segment starts a new word, also
         # when the model leaves out the space, as in a line of dialogue that opens with a dash.
@@ -1038,17 +1242,19 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         def decode(start=0.0, end=math.inf, hotwords=(), left_out=None):
             return decode_words(model, audio, language, lease, start, end, hotwords, left_out)
         left_out = []
-        pieces, looped = repair_loops(decode(left_out=left_out), decode, len(audio) / 16000)
+        pieces, looped = repair_loops(decode(left_out=left_out), decode, len(audio) / 16000, left_out)
         words = join_pieces(pieces)
         # Boardwalk counts whole words. One word can also repeat its own pieces without end.
         if repeats_one_word(words) or repeats_one_word(pieces):
             raise ValueError('repeated_words')
+        words = repair_timeless(words, decode, len(audio) / 16000, left_out)
+        words = without_echoes(without_timeless(words))
+        missed = missed_speech_seconds(words, speech, left_out)
         words = restore_signs(words, decode, SIGN_EXAMPLES[language])
     finally:
         del model
         gc.collect()
         torch.cuda.empty_cache()
-    missed = missed_speech_seconds(pieces, speech, left_out)
     if not words:
         return transcript([], job, missed)
     lease.checkpoint('diarizing')
