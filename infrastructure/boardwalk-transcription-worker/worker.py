@@ -902,6 +902,10 @@ def repair_timeless(words, decode, duration, left_out):
             repaired += words[done:first] + fresh[:place[1]]
             done = after + place[0]
             end = float(words[done]['start']) if after < last else end
+            if not place[1]:
+                # Both agree from the first word of the second try, so the segment now starts here.
+                repaired.append({**words[done], 'startsSegment': True})
+                done += 1
             left_out += [(quiet, min(until, end)) for quiet, until in silent if quiet < end]
     return repaired + words[done:]
 
@@ -921,8 +925,8 @@ def without_timeless(words):
 def without_echoes(words):
     """The words without a doubtful or very short repeat of the word before, or of its ending: "tonight. night.".
 
-    "husband and" is real. So an ending counts only after the end of a sentence, or when it is very short and very doubtful
-    and starts a segment: "they knew new"."""
+    "husband. And" is real. So an ending counts only when it is very doubtful, and comes after the end of a sentence or is
+    very short and starts a segment: "they knew new"."""
     keys = word_keys(words)
     dropped, heard = set(), 0
     for index in range(1, len(words)):
@@ -930,9 +934,8 @@ def without_echoes(words):
         follows = round(word['start'] - words[index - 1]['end'], 3) <= MAX_ECHO_GAP_SECONDS
         short = lasts(word) <= MAX_ECHO_SECONDS
         doubtful = 0 < word['confidence'] < ECHO_CONFIDENCE or word['confidence'] > 0 and short
-        ending = len(key) >= MIN_ECHO_ENDING and keys[heard].endswith(key) and (
-            SENTENCE_END.search(words[heard]['text'])
-            or short and word['confidence'] <= ENDING_CONFIDENCE and 'startsSegment' in word)
+        ending = len(key) >= MIN_ECHO_ENDING and keys[heard].endswith(key) and word['confidence'] <= ENDING_CONFIDENCE \
+            and (SENTENCE_END.search(words[heard]['text']) or short and 'startsSegment' in word)
         if (key == keys[heard] or ending) and follows and doubtful:
             dropped.add(index)
         else:

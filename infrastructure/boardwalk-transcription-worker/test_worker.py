@@ -927,7 +927,7 @@ class InventedWordsTests(unittest.TestCase):
 
     def test_keeps_a_real_repeat(self):
         for text in ('the:0.52:1.0 the:0.3:0.99 plan', 'they they:0.4:1.0 go', 'with with:0.38:0.96 us', 'Absolutely. ~ Absolutely.:0.5:0.4',
-                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
+                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'her husband. And:0.2:0.5 then', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
                      # The words of a loop that stays.
                      'no:0.5:0 no:0.5:0 no:0.02:0'):
             with self.subTest(text):
@@ -997,6 +997,13 @@ class InventedWordsTests(unittest.TestCase):
         words = worker.repair_timeless(timed('Shah a:0 b:0 c:0 change is making it'),
                                        Mock(return_value=timed('well:0.6 so:0.2 change is making it')), 60.0, [])
         self.assertEqual([word['start'] for word in words], sorted(word['start'] for word in words))
+        # When both agree from the first word of the second try, the segment starts at that word.
+        words = timed('It is late. a:0 b:0 c:0 change is making it')
+        words[0]['startsSegment'] = words[3]['startsSegment'] = True
+        fresh = timed('~ change is making it')
+        fresh[0]['startsSegment'] = True
+        words = worker.repair_timeless(words, Mock(return_value=fresh), 60.0, [])
+        self.assertEqual([word['text'] for word in words if 'startsSegment' in word], [' It', ' change'])
 
     def test_a_used_second_try_also_says_where_nobody_speaks(self):
         def decoder(text):
