@@ -224,7 +224,8 @@ function composeAnswer(
     to: allowed.sender,
     from: { name: allowed.name, email: allowed.station },
     subject: clean.plain(oneLine(email.subject ?? "", 900)) || "(no subject)",
-    text: clean.text(email.text ?? "") || "(no text)",
+    // An answer with only HTML gets no text part, because a placeholder would hide the answer.
+    ...(email.text?.trim() || !email.html ? { text: clean.text(email.text ?? "") || "(no text)" } : {}),
     ...(email.html ? { html: clean.html(email.html) } : {}),
     attachments: outgoingAttachments(email.attachments, clean.plain),
     headers: threadHeaders(thread),

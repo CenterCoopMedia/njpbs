@@ -57,7 +57,7 @@ token, and deletes them after 90 days. It is a Durable Object and not KV because
 the daily cap needs exact counts and a new token must be readable at once.
 
 Object names are hashes. The count of a person holds hashes of their answers for
-24 hours, which also stops a repeated delivery from being sent twice. Logs hold the
+at most 48 hours, which also stops a repeated delivery from being sent twice. Logs hold the
 path, the result and an error code only. Keep invocation logs disabled.
 
 To change the key, add a new entry to `keys` and set `current` to it. Remove the

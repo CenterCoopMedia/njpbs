@@ -239,6 +239,14 @@ describe("an answer from staff", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("sends an answer that has only HTML without a placeholder text", async () => {
+    const { relayAddress, answer, send } = setup();
+    const raw = fixture("gmail-answer").replace(/--alt\nContent-Type: text\/plain[^]*?(?=--alt\n)/, "");
+    await answer(raw, await relayAddress());
+    expect(send.mock.calls[0][0].text).toBeUndefined();
+    expect(send.mock.calls[0][0].html).toContain("Empieza a las 8.");
+  });
+
   it("cannot add a header or a recipient through an encoded subject", async () => {
     const { relayAddress, answer, send } = setup();
     const raw = fixture("gmail-answer-attachment").replace(
