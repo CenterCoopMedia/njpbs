@@ -881,6 +881,9 @@ class SignsTests(unittest.TestCase):
         text, _ = self.restored(segments_of('it costs 100 dollars for each of the', '4000 people that live in the town'),
                                 'It costs $100 for each of the 4,000 people that live in the town.')
         self.assertEqual(text, 'It costs 100 dollars for each of the 4000 people that live in the town.')
+        text, _ = self.restored(segments_of('prices went up 5 percent in the', 'last year and people pay more now'),
+                                'Prices went up .5 percent in the last year. And people pay more now.')
+        self.assertEqual(text, 'Prices went up 5 percent in the last year. And people pay more now.')
 
     def test_takes_the_first_good_try_or_none(self):
         few_words, no_sentence = 'The mayor came.', 'the mayor came to the meeting, and then I said we need more time'

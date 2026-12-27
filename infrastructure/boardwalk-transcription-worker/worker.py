@@ -783,8 +783,8 @@ def plain_stretches(words):
 
 
 def bare_words(words):
-    """The words without capitals and the signs of a sentence. "$100" and "50%" are other words than "100" and "50"."""
-    return [word['text'].strip().strip('.!?…,;:¿¡"“”()').lower() for word in words]
+    """The words without capitals and the signs of a sentence. "$100", "50%" and ".5" are other words than "100", "50", "5"."""
+    return [word['text'].strip().lstrip('¿¡"“(').rstrip('.!?…,;:"”)').lower() for word in words]
 
 
 def signs_from(words, fresh):
