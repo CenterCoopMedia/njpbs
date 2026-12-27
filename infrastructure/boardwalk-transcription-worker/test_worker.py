@@ -928,14 +928,14 @@ class InventedWordsTests(unittest.TestCase):
         def segments(*texts):
             words = timed(' '.join(texts))
             for index in range(len(texts)):
-                words[len(' '.join(texts[:index]).split())]['startsSegment'] = True
+                words[len(' '.join(texts[:index]).replace('~', '').split())]['startsSegment'] = True
             return words
 
         before, invented, after = 'We met in town.', 'Ada Sample,:0 Example:0 Coastal:0 Climate:0 change is making', 'It is late.'
-        words, right = segments(before, invented, after), timed('Climate change is making')
+        words, right = segments(before + ' ~', invented, after), timed('Climate change is making')
         decode = Mock(return_value=right)
         self.assertEqual(worker.repair_timeless(words, decode, 60.0, []), words[:4] + right + words[12:])
-        decode.assert_called_once_with(2.0, 4.0, left_out=[])
+        decode.assert_called_once_with(3.7, 5.7, left_out=[])
         # A second try that has the same fault, a loop or no words is not used.
         inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
         # Each of the 7 words has two pieces, so only the whole words show this loop.

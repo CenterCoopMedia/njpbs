@@ -861,7 +861,8 @@ def repair_timeless(words, decode, duration, left_out):
         while last < len(words) and 'startsSegment' not in words[last]:
             last += 1
         tried = last
-        start = float(words[first - 1]['end']) if first else 0.0
+        # Not from the end of the word before, where the model can hear the rest of that word.
+        start = float(words[first]['start'])
         end = float(words[last]['start']) if last < len(words) else duration
         looped = any(word['confidence'] == 0 for word in words[first:last])
         silent = []
