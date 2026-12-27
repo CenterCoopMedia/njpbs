@@ -32,8 +32,8 @@ const FAILURES = new Set([
 ]);
 const LANGUAGES = new Set(["en-US", "es-US"]);
 // A transcript is doubtful when more than this share of its words have a low confidence, or when it has no words
-// for this many seconds of speech in a row. The share comes from a trial of 20 videos: 22% in the one unusable
-// draft, 0% to 12% in the others. The seconds are an estimate. Each job keeps both numbers, to check the limits.
+// for this many seconds of speech in a row, or when a phrase still loops after a second try. The share comes from a trial of 20 videos: 22% in the one unusable
+// draft, 0% to 12% in the others. The seconds are an estimate. Each job keeps the numbers, to check the limits.
 const LOW_CONFIDENCE = 0.5;
 const DOUBTFUL_WORD_SHARE = 0.15;
 const DOUBTFUL_MISSED_SECONDS = 10;
@@ -114,7 +114,15 @@ function parseWorkerRequest(operation, body) {
   const fields = {
     claim: ["busy"],
     heartbeat: ["jobId", "leaseToken", "stage", "processedSeconds"],
-    complete: ["jobId", "leaseToken", "engineRevision", "segments", "missedSpeechSeconds", "spokenLanguage"],
+    complete: [
+      "jobId",
+      "leaseToken",
+      "engineRevision",
+      "segments",
+      "missedSpeechSeconds",
+      "loopedWords",
+      "spokenLanguage",
+    ],
     fail: ["jobId", "leaseToken", "errorCode"],
   }[operation];
   if (
@@ -149,6 +157,7 @@ function parseWorkerRequest(operation, body) {
       !Array.isArray(body.segments) ||
       (body.missedSpeechSeconds !== undefined &&
         (!Number.isFinite(body.missedSpeechSeconds) || body.missedSpeechSeconds < 0)) ||
+      (body.loopedWords !== undefined && (!Number.isSafeInteger(body.loopedWords) || body.loopedWords < 0)) ||
       (body.spokenLanguage !== undefined && !LANGUAGES.has(body.spokenLanguage)))
   )
     throw invalid();
@@ -254,14 +263,16 @@ function repeatsOneWord(segments) {
   return repeated >= MIN_REPEATED_WORDS && repeated > REPEATED_WORD_SHARE * keys.length;
 }
 /** How far a person can trust the words. A word without a confidence counts as certain. */
-function transcriptQuality(segments, missedSpeechSeconds = 0) {
+function transcriptQuality(segments, missedSpeechSeconds = 0, loopedWords = 0) {
   const words = segments.flatMap((segment) => segment.words ?? []);
   const low = words.filter((word) => word.confidence < LOW_CONFIDENCE).length;
   const lowConfidenceShare = words.length ? low / words.length : 0;
   return {
     lowConfidenceShare,
     missedSpeechSeconds,
-    doubtful: lowConfidenceShare > DOUBTFUL_WORD_SHARE || missedSpeechSeconds >= DOUBTFUL_MISSED_SECONDS,
+    loopedWords,
+    doubtful:
+      lowConfidenceShare > DOUBTFUL_WORD_SHARE || missedSpeechSeconds >= DOUBTFUL_MISSED_SECONDS || loopedWords > 0,
   };
 }
 /**
@@ -515,7 +526,7 @@ async function failLocalJob(args) {
 async function completeLocalJob(args) {
   const checked = await withLocalLease({ ...args, mutate: ({ job }) => ({ job }) });
   if (checked.completed) return { completed: true };
-  const { spokenLanguage, missedSpeechSeconds } = args.request;
+  const { spokenLanguage, missedSpeechSeconds, loopedWords } = args.request;
   // A worker that did not listen for the language can write a Spanish video with English settings.
   if (checked.job.automatic && !spokenLanguage) throw invalid("Transcript result is invalid");
   const segments = validateSegments(args.request.segments, checked.job);
@@ -540,7 +551,7 @@ async function completeLocalJob(args) {
             active: false,
             outputs,
             totalSegments: segments.length,
-            ...transcriptQuality(segments, missedSpeechSeconds),
+            ...transcriptQuality(segments, missedSpeechSeconds, loopedWords),
             ...(spokenLanguage && spokenLanguage !== job.languageCode
               ? { languageCode: spokenLanguage, requestedLanguageCode: job.languageCode }
               : {}),

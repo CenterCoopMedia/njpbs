@@ -768,6 +768,7 @@ export function TranscriptEditor({
         const flags = [
           segment.speakerUncertain ? "Speaker uncertain" : "",
           segment.overlappingSpeech ? "Overlapping speech" : "",
+          segment.words?.some((word) => word.confidence === 0) ? "Phrase repeats, check the video" : "",
         ]
           .filter(Boolean)
           .join(" · ");

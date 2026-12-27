@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "title": "Free transcripts repeat fewer phrases by mistake",
+  "body": "Some free transcripts said one phrase many times in a row and lost the words that were really spoken there. Boardwalk now listens to such a part again. If the phrase still repeats, the text stays, because people do repeat themselves. The passage then says \"Phrase repeats, check the video\", and the transcript has the mark for doubtful words. Transcripts that you already have do not change.",
+  "prs": []
+}

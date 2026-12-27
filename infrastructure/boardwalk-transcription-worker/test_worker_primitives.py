@@ -57,9 +57,9 @@ class DraftCheckTest(unittest.TestCase):
             worker.heard_language([('pt', .9), ('es', .05), ('en', .01)])
 
     def test_names_the_language_only_when_the_job_asked_for_it(self):
-        self.assertEqual(worker.transcript([], {'languageCode': 'en-US'}), {'segments': [], 'missedSpeechSeconds': 0})
+        self.assertEqual(worker.transcript([], {'languageCode': 'en-US'}), {'segments': [], 'missedSpeechSeconds': 0, 'loopedWords': 0})
         self.assertEqual(worker.transcript([], {'languageCode': 'es-US', 'detectLanguage': True}, 2.5),
-                         {'segments': [], 'missedSpeechSeconds': 2.5, 'spokenLanguage': 'es-US'})
+                         {'segments': [], 'missedSpeechSeconds': 2.5, 'loopedWords': 0, 'spokenLanguage': 'es-US'})
 
 
 class ResultPrimitiveTest(unittest.TestCase):

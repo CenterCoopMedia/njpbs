@@ -28,7 +28,8 @@ export interface TranscriptSegment {
   startSeconds: number;
   endSeconds: number;
   text: string;
-  words?: { startSeconds: number; endSeconds: number; text: string }[];
+  /** The free worker gives the words of a phrase that comes again and again the confidence 0. */
+  words?: { startSeconds: number; endSeconds: number; text: string; confidence?: number }[];
   speakerUncertain?: boolean;
   overlappingSpeech?: boolean;
   /** The captions that the server makes from this passage. */

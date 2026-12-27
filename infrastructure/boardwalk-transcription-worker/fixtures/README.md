@@ -4,6 +4,8 @@
 read it. Each case is `text` and then `word` the given number of `times`, all of it `repeat` times. The ruined
 case has the shares of the real ruined draft and no words from it.
 
+`looped-phrases.json` holds invented passages for the check on a phrase that comes again and again.
+
 ## Speech decoder
 
 These files contain locally generated speech. The video has a black frame.

@@ -76,6 +76,17 @@ describe('a transcript that repeats one word', () => {
     expect(limits(workerFile('worker.py'))).toEqual(here);
   });
 });
+describe('a transcript with a phrase that still loops', () => {
+  it.each([[undefined, false], [0, false], [12, true]])('has %s looped words: doubtful is %s', async (loopedWords, doubtful) => {
+    const s = await claimed(), args = completeArgs(s);
+    args.request = worker.parseWorkerRequest('complete', { ...args.request, ...(loopedWords === undefined ? {} : { loopedWords }) });
+    await worker.completeLocalJob(args);
+    expect(s.get()).toMatchObject({ phase: 'ready', loopedWords: loopedWords ?? 0, doubtful });
+  });
+  it.each([-1, 1.5, '12', null])('refuses %s as a number of looped words', loopedWords => {
+    expect(() => worker.parseWorkerRequest('complete', { jobId: id, leaseToken: '1'.repeat(36), engineRevision: worker.LOCAL_ENGINE, segments, loopedWords })).toThrow();
+  });
+});
 describe('local transcript worker leases and fallback',()=>{
   it('retires a stale source before waiting for its audio input',async()=>{
     const s=store();s.rows.get('mediaSourceAssets/asset').lifecycle='deleted';
