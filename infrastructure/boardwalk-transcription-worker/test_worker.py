@@ -944,9 +944,9 @@ class InventedWordsTests(unittest.TestCase):
             return words
 
         before, invented, after = 'We met in town.', 'Ada Sample,:0 Example:0 Coastal:0 Climate:0 change is making', 'It is late.'
-        words, right = segments(before + ' ~', invented, after), timed('Climate change is making')
+        words, right = segments(before + ' ~', invented, after), timed('~ ~ Climate change is making')
         decode = Mock(return_value=right)
-        self.assertEqual(worker.repair_timeless(words, decode, 60.0, []), words[:4] + right + words[12:])
+        self.assertEqual(worker.repair_timeless(words, decode, 60.0, []), words[:4] + right[:1] + words[9:])
         decode.assert_called_once_with(3.7, 5.7, left_out=[])
         # A second try that has the same fault, a loop or no words is not used.
         inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
@@ -964,6 +964,25 @@ class InventedWordsTests(unittest.TestCase):
         for words in (segments('Oh, did:0 you?'), segments(invented + ' no:0.5:0' * 12), segments(before, 'a:0 b:0 c:0', after)):
             self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0, []), words)
 
+    def test_the_second_try_counts_only_until_both_agree_again(self):
+        def repaired(first, second):
+            return ''.join(word['text'] for word in worker.repair_timeless(timed(first), Mock(return_value=timed(second)), 60.0, []))
+
+        real = 'change is making more severe storms more frequently. That we are experiencing more wave energy'
+        self.assertEqual(repaired('Shah Khan,:0 University:0 Coastal:0 Climate:0 ' + real,
+                                  'Climate change is making more severe storms more frequently, that we are experiencing wave energy'),
+                         ' Climate ' + real)
+        # Without words after the group, the whole second try counts. When the texts never agree, the first run stays.
+        self.assertEqual(repaired('and we go Khan,:0 University:0 Coastal:0', 'And we go home.'), ' And we go home.')
+        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making', 'Climate change was made'), ' Shah a b c change is making')
+        # The same words can also stand before the group, at another time.
+        self.assertEqual(repaired('we want to help all of them. a:0 b:0 c:0 we want to go', 'We want to help all of them. We want to go'),
+                         ' We want to help all of them. we want to go')
+        self.assertEqual(repaired('we want to help all of them. a:0 b:0 c:0 we want to go', 'We want to help all of them.'),
+                         ' we want to help all of them. a b c we want to go')
+        # A word of the second try never starts after the word that follows it.
+        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making it', 'well:0.7 so change is making it'), ' Shah a b c change is making it')
+
     def test_a_used_second_try_also_says_where_nobody_speaks(self):
         def decoder(text):
             def decode(start, end, left_out):
@@ -971,7 +990,7 @@ class InventedWordsTests(unittest.TestCase):
                 return timed(text)
             return decode
 
-        for repair, text in ((worker.repair_loops, 'we are here ' * 4), (worker.repair_timeless, 'a:0 b:0 c:0 plan for us')):
+        for repair, text in ((worker.repair_loops, 'we are here ' * 4), (worker.repair_timeless, 'plan for us a:0 b:0 c:0')):
             for heard, expected in (('a new text', [(0.0, 60.0)]), ('', []), (text, [])):
                 with self.subTest(repair=repair.__name__, heard=heard):
                     left_out = []

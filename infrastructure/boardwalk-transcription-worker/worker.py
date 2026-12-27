@@ -76,6 +76,7 @@ MIN_ECHO_ENDING = 3
 # It can also write words that nobody says there, and gives them no time: see repair_timeless.
 TIMELESS_SECONDS = 0.03
 MIN_TIMELESS_WORDS = 3
+AGREEING_WORDS = 3
 # The model can stop writing signs and capitals for up to 100 seconds: see restore_signs. An example sentence brings them
 # back. In this order, the English ones fixed 98% of 1,666 words in 31 stretches.
 MIN_PLAIN_SEGMENT_WORDS = 6
@@ -851,15 +852,32 @@ def is_invented(group):
     return group[1] - group[0] >= MIN_TIMELESS_WORDS
 
 
+def agreement(words, fresh):
+    """The first place in both texts, at almost the same time, from which they have the same words again, or None.
+
+    A word of the second try before that place must not start after it, because Boardwalk refuses words out of order."""
+    mine, other = word_keys(words), word_keys(fresh)
+    for here in range(len(mine) - AGREEING_WORDS + 1):
+        at = words[here]['start']
+        places = [(abs(fresh[there]['start'] - at), there) for there in range(len(other) - AGREEING_WORDS + 1)
+                  if mine[here:here + AGREEING_WORDS] == other[there:there + AGREEING_WORDS]
+                  and (there == 0 or fresh[there - 1]['start'] <= at)]
+        if places and min(places)[0] <= MAX_WORD_SECONDS:
+            return here, min(places)[1]
+    return None
+
+
 def repair_timeless(words, decode, duration, left_out):
     """Decode the segments around each longer group without time again.
 
-    The model wrote its text over a short sound, so the words beside the group can be wrong too. A segment with a loop that
-    stays is not heard again, because staff must see the loop. For `left_out` see repair_loops."""
+    The model wrote its text over a short sound, so the words beside the group can be wrong too. The second try counts only
+    up to the place where it agrees with the first run again, because it can lose words where its sound ends. A segment
+    with a loop that stays is not heard again, because staff must see the loop. For `left_out` see repair_loops."""
     repaired, done, tried = [], 0, 0
     for first, last in filter(is_invented, timeless_groups(words)):
         if first < tried:
             continue
+        after = last
         while first and 'startsSegment' not in words[first]:
             first -= 1
         while last < len(words) and 'startsSegment' not in words[last]:
@@ -872,10 +890,15 @@ def repair_timeless(words, decode, duration, left_out):
         silent = []
         pieces = decode(start, end, left_out=silent) if end - start >= 1 and not looped else []
         fresh = join_pieces(pieces)
-        if fresh and not looped_passages(pieces) and not looped_passages(fresh) and not any(map(is_invented, timeless_groups(fresh))):
-            repaired += words[done:first] + fresh
-            left_out += silent
-            done = last
+        if not fresh or looped_passages(pieces) or looped_passages(fresh) or any(map(is_invented, timeless_groups(fresh))):
+            continue
+        # Without words after the group, the whole second try counts.
+        place = agreement(words[after:last], fresh) if after < last else (0, len(fresh))
+        if place:
+            repaired += words[done:first] + fresh[:place[1]]
+            done = after + place[0]
+            end = float(words[done]['start']) if after < last else end
+            left_out += [(quiet, min(until, end)) for quiet, until in silent if quiet < end]
     return repaired + words[done:]
 
 
