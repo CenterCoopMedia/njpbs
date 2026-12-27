@@ -13,6 +13,7 @@ export const MAX_HTML_LENGTH = 2 * 1024 * 1024;
 type Node = DefaultTreeAdapterMap["node"];
 type ParentNode = DefaultTreeAdapterMap["parentNode"];
 type TextNode = DefaultTreeAdapterMap["textNode"];
+type Element = DefaultTreeAdapterMap["element"];
 
 export interface OutgoingAttachment {
   content: string | ArrayBuffer | ArrayBufferView;
@@ -95,6 +96,13 @@ export const oneLine = (value: string, limit: number) =>
     .slice(0, limit)
     .join("")
     .trim();
+
+// "Re:", "Fwd:" and the like, mixed with the tag that a mail system puts on outside mail.
+const SUBJECT_START = /^(?:\s*(?:\p{L}{1,5}\s*:|\[external\]\s*:?))+/iu;
+
+/** Takes the "[EXTERNAL]" tag out of the start of a subject. Other brackets and later words stay. */
+export const withoutExternalTag = (subject: string) =>
+  subject.replace(SUBJECT_START, (start) => start.replace(/\[external\]\s*:?\s*/gi, "")).trim();
 
 // Cloudflare accepts 2,048 bytes in one header value.
 const REFERENCES_LIMIT = 2_000;
@@ -184,6 +192,147 @@ function replaceAcross(nodes: { value: string }[], pattern: RegExp, replacement:
   }
 }
 
+const attributeOf = (element: Element, name: string) => element.attrs.find((item) => item.name === name)?.value ?? "";
+const classes = (element: Element) => attributeOf(element, "class").split(/\s+/);
+const isElement = (node: Node): node is Element => "tagName" in node;
+
+/** Gmail on the web writes the class. Gmail on a phone can write only the data attribute. */
+function isGmailSignature(element: Element): boolean {
+  const names = classes(element);
+  if (names.includes("gmail_signature")) return true;
+  // Gmail renames the classes of a message that it quotes, for example m_123gmail_signature.
+  if (names.some((name) => name.endsWith("gmail_signature"))) return false;
+  return attributeOf(element, "data-smartmail") === "gmail_signature";
+}
+
+/** A reply is quoted in a blockquote. A forwarded message stands in a gmail_quote block without one. */
+const isQuote = (element: Element) =>
+  element.tagName === "blockquote" ||
+  (classes(element).includes("gmail_quote") && !element.childNodes.some((node) => node.nodeName === "blockquote"));
+
+function descendants(parent: ParentNode, enter: (element: Element) => boolean = () => true): Element[] {
+  return (parent.childNodes as Node[])
+    .filter(isElement)
+    .flatMap((element) => (enter(element) ? [element, ...descendants(element, enter)] : []));
+}
+
+const contentIds = (elements: Element[]) =>
+  elements.flatMap((element) => {
+    const id = /^\s*cid:(.+?)\s*$/i.exec(attributeOf(element, "src"))?.[1];
+    if (!id) return [];
+    try {
+      return [decodeURIComponent(id)];
+    } catch {
+      return [id];
+    }
+  });
+
+function detach(node: Element | Node) {
+  const parent = (node as Element).parentNode;
+  if (parent) parent.childNodes = parent.childNodes.filter((child) => child !== node);
+}
+
+/**
+ * Puts the station signature in place of the signature that Gmail marked outside
+ * quoted mail. Returns undefined when there is none, otherwise the content IDs of
+ * the pictures that only the removed signature showed.
+ */
+function replaceSignature(document: ParentNode, signature: string[]): string[] | undefined {
+  const own = descendants(document, (element) => !isQuote(element));
+  const marked = own.filter(
+    // A block that also holds quoted mail is more than a signature, so it stays.
+    (element) => isGmailSignature(element) && !descendants(element).some(isQuote),
+  );
+  if (!marked.length) return undefined;
+  for (const prefix of own.filter((element) => classes(element).includes("gmail_signature_prefix"))) {
+    const siblings = prefix.parentNode?.childNodes ?? [];
+    const next = siblings[siblings.indexOf(prefix) + 1];
+    if (next?.nodeName === "br") detach(next);
+    detach(prefix);
+  }
+  const [added] = parseFragment(`<div>${signature.map(escapeHtml).join("<br>")}</div>`).childNodes;
+  const parent = marked[0].parentNode as ParentNode;
+  added.parentNode = parent;
+  parent.childNodes.splice(parent.childNodes.indexOf(marked[0]), 0, added);
+  const removed = contentIds(marked.flatMap((element) => [element, ...descendants(element)]));
+  marked.forEach(detach);
+  const shown = contentIds(descendants(document));
+  return removed.filter((id) => !shown.includes(id));
+}
+
+const UNSEEN = new Set(["head", "script", "style", "noscript", "template", "title"]);
+const BLOCKS = new Set(
+  "address article aside center dd div dl dt fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table tr ul".split(
+    " ",
+  ),
+);
+const PARAGRAPHS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6"]);
+
+const textOf = (parent: ParentNode): string =>
+  (parent.childNodes as Node[])
+    .map((node) => (node.nodeName === "#text" ? (node as TextNode).value : isElement(node) ? textOf(node) : ""))
+    .join("");
+
+/** The web address of a link in angle brackets, unless the link text already shows it. */
+function linkTarget(link: Element): string {
+  const target = attributeOf(link, "href").trim();
+  return /^https?:/i.test(target) && !textOf(link).includes(target) ? ` <${target}>` : "";
+}
+
+/** The plain text of an answer: one line for each block, ">" before quoted lines, and the target of a link. */
+function plainText(root: ParentNode): string {
+  // Pieces and two notes about the end of the text, because a search in the whole text for each block is slow.
+  const pieces: string[] = [];
+  let newlines = Infinity;
+  let afterSpace = true;
+  const add = (value: string) => {
+    if (!value) return;
+    pieces.push(value);
+    newlines = value.endsWith("\n") ? 1 : 0;
+    afterSpace = /[ \n]/.test(value[value.length - 1]);
+  };
+  const addWords = (value: string) => {
+    const words = value.replace(/[ \t\r\n\f]+/g, " ");
+    add(afterSpace ? words.replace(/^ /, "") : words);
+  };
+  const lineBreaks = (count: number) => {
+    for (; newlines < count; newlines += 1) pieces.push("\n");
+    afterSpace = true;
+  };
+  const visit = (parent: ParentNode, preformatted: boolean) => {
+    for (const node of parent.childNodes as Node[]) {
+      if (node.nodeName === "#text") (preformatted ? add : addWords)((node as TextNode).value);
+      if (!isElement(node) || UNSEEN.has(node.tagName)) continue;
+      const name = node.tagName;
+      if (name === "br") lineBreaks(newlines + 1);
+      else if (name === "img") addWords(attributeOf(node, "alt") && `[image: ${attributeOf(node, "alt")}]`);
+      else if (name === "blockquote") {
+        lineBreaks(1);
+        const lines = plainText(node).split("\n");
+        add(lines.map((line) => `${line.startsWith(">") ? ">" : "> "}${line}\n`).join(""));
+      } else {
+        const gap = PARAGRAPHS.has(name) ? 2 : BLOCKS.has(name) ? 1 : 0;
+        if (gap) lineBreaks(gap);
+        if (name === "li") add("- ");
+        visit(node, preformatted || name === "pre");
+        if (name === "a") addWords(linkTarget(node));
+        if (name === "td" || name === "th") addWords(" ");
+        if (gap) lineBreaks(gap);
+      }
+    }
+  };
+  visit(root, false);
+  const lines = pieces
+    .join("")
+    .replace(/\u00a0/g, " ")
+    .split("\n");
+  return lines
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replace(/^\n+/, "")
+    .trimEnd();
+}
+
 /** Removes the top line and puts the station address wherever a private address stands. */
 export function answerCleaner(privateAddresses: string[], station: string) {
   // A link can hold the address in percent form.
@@ -195,10 +344,12 @@ export function answerCleaner(privateAddresses: string[], station: string) {
   );
   const addresses = new RegExp(forms.join("|"), "gi");
   const plain = (value: string) => value.replace(addresses, station);
+  const text = (value: string) => plain(value.replace(LINE_IN_QUOTE, ""));
   return {
     plain,
-    text: (value: string) => plain(value.replace(LINE_IN_QUOTE, "")),
-    html(value: string) {
+    text,
+    /** `text` and `unused` (content IDs) are set only when a marked signature was replaced. */
+    html(value: string, signature: string[]): { html: string; text?: string; unused?: string[] } {
       const document = parse(value);
       const texts: { value: string; node: TextNode }[] = [];
       const visit = (parent: ParentNode) => {
@@ -215,7 +366,8 @@ export function answerCleaner(privateAddresses: string[], station: string) {
       replaceAcross(texts, LINE_IN_QUOTE, "");
       replaceAcross(texts, addresses, station);
       for (const { value: changed, node } of texts) node.value = changed;
-      return serialize(document);
+      const unused = replaceSignature(document, signature);
+      return { html: serialize(document), ...(unused ? { unused, text: text(plainText(document)) } : {}) };
     },
   };
 }

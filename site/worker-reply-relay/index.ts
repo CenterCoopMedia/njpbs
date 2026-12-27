@@ -21,6 +21,7 @@ import {
   soleAddress,
   threadHeaders,
   topLine,
+  withoutExternalTag,
   type OutgoingAttachment,
 } from "./message";
 import {
@@ -29,7 +30,7 @@ import {
   digest,
   digestBytes,
   openToken,
-  sendCounter,
+  sendRecord,
   type RelayKeys,
   type StateNamespace,
   type TokenRecord,
@@ -64,13 +65,14 @@ export interface Env {
   EMAIL: { send(message: OutgoingMessage): Promise<unknown> };
   RELAY_STATE: StateNamespace;
   RELAY_REPLY_ADDRESS: string;
-  /** {"station@example.org":{"name":"Staff name","email":"person@example.org"}} */
+  /** {"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}} */
   RELAY_ADDRESSES_JSON: string;
   /** {"current":"k1","keys":{"k1":"<32 bytes in base64>"}} */
   RELAY_KEYS_JSON: string;
 }
 interface Person {
   name: string;
+  title?: string;
   email: string;
 }
 
@@ -110,10 +112,26 @@ const baseAddress = (address: string) =>
     .toLowerCase()
     .replace(/\+[^@]*(?=@)/, "");
 
+async function contentDigest(email: Email | undefined, ...parts: string[]): Promise<string> {
+  const files = await Promise.all(
+    // The parser returns file content as bytes unless it is asked for text.
+    (email?.attachments ?? []).map(async (file) => [
+      file.filename ?? "",
+      await digestBytes(file.content as BufferSource),
+    ]),
+  );
+  return digest(...parts, email?.text ?? "", email?.html ?? "", ...files.flat());
+}
+
 function people(env: Env): Record<string, Person> {
   const configured = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, Person>;
   for (const [station, person] of Object.entries(configured)) {
-    if (station !== baseAddress(station) || !person?.name?.trim() || !/^[^\s@]+@[^\s@]+$/.test(person.email ?? "")) {
+    if (
+      station !== baseAddress(station) ||
+      !person?.name?.trim() ||
+      !["string", "undefined"].includes(typeof person.title) ||
+      !/^[^\s@]+@[^\s@]+$/.test(person.email ?? "")
+    ) {
       throw new Error("invalid relay address list");
     }
   }
@@ -162,25 +180,47 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
   if (!Object.hasOwn(configured, station)) throw new Error("njpbs-reply-relay: address is not configured");
   const person = configured[station];
 
+  let email: Email | undefined;
   let reason: string | undefined;
   let detail: string | undefined;
+  if (message.rawSize > MAX_MESSAGE_BYTES) reason = "too-large";
+  else email = await parseMail(message).catch(() => undefined);
+
+  // Each delivery adds its own trace fields, so only the sender's fields and the content count.
+  const fields = ["message-id", "date", "from", "subject"].map((name) => message.headers.get(name) ?? "");
+  const key = await contentDigest(email, station, ...fields);
+  const record = sendRecord(env.RELAY_STATE, "incoming", key);
+  // Without the store the message still goes to the staff member. A second copy is better than none.
+  const permission = await record.reserve(key).catch(() => "no-store" as const);
+  if (permission === "no-store") log("incoming", "delivery-not-recorded");
+  if (permission === "duplicate") return log("incoming", "duplicate");
+  if (permission === "busy") {
+    log("incoming", "retry", "busy");
+    throw new Error("njpbs-reply-relay: the same message is being sent");
+  }
+  // The message has left. An error here would make the mail server deliver it again.
+  const recordSent = () => record.sent(key).catch(() => log("incoming", "sent-not-recorded"));
+
   try {
-    if (message.rawSize > MAX_MESSAGE_BYTES) reason = "too-large";
-    else {
-      const email = await parseMail(message);
+    if (email) {
       reason = isAutomatic(email.headers, message.from) ? "automatic" : await relayToStaff(email, station, person, env);
-    }
+    } else reason ??= "unreadable";
   } catch (error) {
     reason = "relay-error";
     detail = errorCode(error);
   }
-  if (!reason) return log("incoming", "relayed");
+  if (!reason) {
+    await recordSent();
+    return log("incoming", "relayed");
+  }
   try {
     await message.forward(person.email, new Headers({ [LOOP_HEADER]: "1" }));
   } catch {
     log("incoming", "retry", "forward-error");
+    await record.failed(key).catch(() => log("incoming", "failure-not-recorded"));
     throw new Error("njpbs-reply-relay: forwarding failed");
   }
+  await recordSent();
   log("incoming", `forwarded-${reason}`, detail);
 }
 
@@ -203,13 +243,28 @@ async function authorize(message: IncomingMessage, email: Email, token: string, 
   if (recipients.length !== 1 || recipients[0].address.toLowerCase() !== message.to.trim().toLowerCase()) {
     return "recipients";
   }
-  return { ...record, name: person.name };
+  return { ...record, name: person.name, title: person.title };
+}
+
+/** The text, HTML and files of an answer, with the station signature in place of a marked one. */
+function answerContent(email: Email, clean: ReturnType<typeof answerCleaner>, signature: string[]) {
+  const attachments = outgoingAttachments(email.attachments, clean.plain);
+  const text = clean.text(email.text ?? "") || "(no text)";
+  if (!email.html) return { text, attachments };
+  const { html, text: signedText, unused = [] } = clean.html(email.html, signature);
+  return {
+    // After a signature was replaced, the text comes from the HTML so that both parts say the same.
+    // An answer with only HTML gets no text part, because a placeholder would hide the answer.
+    ...(signedText || email.text?.trim() ? { text: signedText || text } : {}),
+    html,
+    attachments: attachments.filter((file) => !file.contentId || !unused.includes(file.contentId)),
+  };
 }
 
 function composeAnswer(
   email: Email,
   relayAddress: string,
-  allowed: TokenRecord & { name: string },
+  allowed: TokenRecord & Pick<Person, "name" | "title">,
 ): OutgoingMessage | Refusal {
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
   if (!email.text?.trim() && !email.html?.trim() && !email.attachments.length) return "empty";
@@ -220,14 +275,12 @@ function composeAnswer(
   const thread = messageIds(email.headers, "references").filter(
     (id) => !relayed.includes(id) && clean.plain(id) === id,
   );
+  const signature = [allowed.name, allowed.title ?? "", "NJ PBS"].map((line) => oneLine(line, 200)).filter(Boolean);
   return {
     to: allowed.sender,
     from: { name: allowed.name, email: allowed.station },
-    subject: clean.plain(oneLine(email.subject ?? "", 900)) || "(no subject)",
-    // An answer with only HTML gets no text part, because a placeholder would hide the answer.
-    ...(email.text?.trim() || !email.html ? { text: clean.text(email.text ?? "") || "(no text)" } : {}),
-    ...(email.html ? { html: clean.html(email.html) } : {}),
-    attachments: outgoingAttachments(email.attachments, clean.plain),
+    subject: clean.plain(withoutExternalTag(oneLine(email.subject ?? "", 900))) || "(no subject)",
+    ...answerContent(email, clean, signature),
     headers: threadHeaders(thread),
   };
 }
@@ -251,13 +304,8 @@ async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal
   }
   if (typeof answer === "string") return answer;
 
-  const counter = sendCounter(env.RELAY_STATE, allowed.staff);
-  const files = await Promise.all(
-    // The parser returns file content as bytes unless it is asked for text.
-    email.attachments.map(async (file) => [file.filename ?? "", await digestBytes(file.content as BufferSource)]),
-  );
-  const parts = [email.messageId ?? "", answer.subject, email.text ?? "", email.html ?? "", ...files.flat()];
-  const key = await digest(token, ...parts);
+  const counter = sendRecord(env.RELAY_STATE, "person", allowed.staff);
+  const key = await contentDigest(email, token, email.messageId ?? "", answer.subject);
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;

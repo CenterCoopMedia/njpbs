@@ -12,8 +12,9 @@ as" setup. This is a test version. It is separate from the
    `reply+<token>`. One line on top shows the sender's address. Subject, text,
    HTML, attachments and threading stay.
 2. The staff member presses Reply. The Worker checks the answer, removes the top
-   line, puts the station address wherever the private address stands, and sends
-   the answer to the original sender under the configured name.
+   line, puts the station address wherever the private address stands, cleans the
+   subject and signature as described below, and sends the answer to the original
+   sender under the configured name.
 
 An answer goes to the sender's Reply-To address when the message has exactly one,
 as in any mail program. The top line then shows that address too.
@@ -22,6 +23,44 @@ The Worker forwards these messages unchanged: automatic mail, bounces, newslette
 lists, messages over 20 MB, HTML over 2 MB, a From field without exactly one plain
 address, and every message that the relay fails to send. If forwarding fails too,
 the sending server gets a temporary error and tries again.
+
+## What changes in an answer
+
+Removed:
+
+- The tag `[EXTERNAL]` at the start of the subject, also after `Re:` or `Fwd:`.
+  Other brackets and the same word later in the subject stay.
+- The signature that Gmail adds. Only a block that Gmail marked in the HTML part
+  is removed (`class="gmail_signature"` or `data-smartmail="gmail_signature"`),
+  with its `gmail_signature_prefix` dashes and the attached pictures that only this
+  block shows. A signature without a mark stays, and so do signatures in quoted or
+  forwarded mail and a marked block that holds quoted mail. Words that a person
+  types inside the marked block go away with it, because the mark covers them.
+
+Added in place of a removed signature: the person's name from the address list, the
+optional `title` on its own line, and `NJ PBS`. The text part is then made from the
+cleaned HTML. Without a removed signature nothing is added, and the text part keeps
+its form.
+
+## A message that is delivered twice
+
+A mail server can deliver a message again when it missed the first confirmation. The
+Worker records each incoming message and each answer, and accepts the repeat without
+a second copy. While the first delivery is still being sent, the repeat gets a
+temporary error. An incoming message counts as the same when the station address,
+Message-ID, Date, From, Subject, text and files are equal. A message over 20 MB or
+one that cannot be read is compared without its text and files.
+
+A second copy is still possible in these cases:
+
+- The repeat arrives more than 24 hours after the first delivery.
+- The Worker stops after sending and before it records the result, or the record
+  cannot be written. Repeats get a temporary error for 24 hours, and a later one is
+  sent. If the Worker stopped before sending, this repeat is the first copy.
+- The store does not answer when an incoming message arrives. The message is
+  forwarded without a record, because a second copy is better than a lost message.
+- Cloudflare reports an error for a message that it did send. The incoming message
+  is then also forwarded, and an answer is sent again after a temporary error.
 
 ## When an answer is accepted
 
@@ -57,7 +96,7 @@ token, and deletes them after 90 days. It is a Durable Object and not KV because
 the daily cap needs exact counts and a new token must be readable at once.
 
 Object names are hashes. The count of a person holds hashes of their answers for
-at most 48 hours, which also stops a repeated delivery from being sent twice. Logs hold the
+at most 48 hours. The record of an incoming message holds one hash for 24 hours. Logs hold the
 path, the result and an error code only. Keep invocation logs disabled.
 
 To change the key, add a new entry to `keys` and set `current` to it. Remove the
@@ -78,7 +117,7 @@ old entry after 90 days, or at once to stop every older token.
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| `RELAY_ADDRESSES_JSON` | Secret | `{"station@example.org":{"name":"Staff name","email":"person@example.org"}}` |
+| `RELAY_ADDRESSES_JSON` | Secret | `{"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}}` |
 | `RELAY_KEYS_JSON` | Secret | `{"current":"k1","keys":{"k1":"<32 random bytes in base64>"}}` |
 | `RELAY_REPLY_ADDRESS` | Variable | The address that receives `reply+<token>` |
 | `EMAIL` | Send binding | `allowed_sender_addresses` lists each configured station address |
