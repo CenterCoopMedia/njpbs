@@ -223,13 +223,26 @@ describe('the second run as a job', () => {
     expect(processor.cleanupAudio).toHaveBeenCalledTimes(1);
   });
 
-  it('starts for older transcripts by number, and never twice', async () => {
-    const other = { ...transcript(), id: 'c'.repeat(64), createdAt: '2026-12-02' };
-    const older = { ...transcript(), id: 'd'.repeat(64), createdAt: '2026-12-01' };
-    await Promise.all([other, older].map(job => db.doc(`${worker.JOBS}/${job.id}`).set(job)));
-    expect(await checkOlderNames({ firestore: db, count: 1, now })).toEqual({ waiting: 1, left: 1 });
-    expect(await read(db.doc(`${check.NAME_CHECKS}/${other.id}`))).toEqual({ ...queued, transcriptId: other.id });
-    expect(await checkOlderNames({ firestore: db, count: 5, now })).toEqual({ waiting: 1, left: 0 });
+  it('gives the same lease again when the answer to a claim got lost', async () => {
+    const first = await claim();
+    for (let count = 0; count < 4; count++)
+      expect(await claim({ now: now + 1000 })).toMatchObject({ leaseToken: first.leaseToken, leaseUntil: first.leaseUntil });
+    expect(await read(jobRef)).toMatchObject({ active: true, attempt: 1 });
+    // After the lease ends, it is a new attempt.
+    expect((await claim({ now: now + 200_000 })).leaseToken).not.toBe(first.leaseToken);
+    expect(await read(jobRef)).toMatchObject({ attempt: 2 });
+  });
+
+  it('starts for older transcripts by number, behind the new ones, and never twice', async () => {
+    const older = (letter, fields) => ({ ...transcript(), id: letter.repeat(64), totalSegments: 2, durationSeconds: 3600, ...fields });
+    const [one, two] = [older('c', { createdAt: '2026-12-02T00:00:00Z' }), older('d', { createdAt: '2026-12-01T00:00:00Z' })];
+    const without = older('e', { createdAt: '2026-12-03T00:00:00Z', totalSegments: 0 });
+    await Promise.all([one, two, without].map(job => db.doc(`${worker.JOBS}/${job.id}`).set(job)));
+    const none = { transcripts: 0, hours: 0 }, single = { transcripts: 1, hours: 1 };
+    expect(await checkOlderNames({ firestore: db, count: 0 })).toEqual({ added: none, left: { transcripts: 2, hours: 2 } });
+    expect(await checkOlderNames({ firestore: db, count: 1 })).toEqual({ added: single, left: single });
+    expect(await read(db.doc(`${check.NAME_CHECKS}/${one.id}`))).toEqual({ ...queued, transcriptId: one.id, createdAt: Date.parse(one.createdAt) });
+    expect(await checkOlderNames({ firestore: db, count: 5 })).toEqual({ added: single, left: none });
   });
 });
 

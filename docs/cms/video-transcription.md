@@ -159,7 +159,9 @@ older Functions.
 
 For transcripts that were ready before this release, run
 `node scripts/collect-transcript-names.mjs --project <project> --check-names <number>`. It asks for the second run of that
-many transcripts, the newest first. New transcripts go before them.
+many transcripts, the newest first, and prints how many hours of video they have and how many are left. The number 0
+only counts. It leaves out transcripts without words. New transcripts go before them. Start with 3, and read the billed
+seconds of these runs in the log of the audio function before you start more.
 
 ### Does it get better
 

@@ -360,7 +360,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             self.assertIn('Worker job handed back: job ', output.getvalue())
 
     def test_claims_as_busy_when_other_work_fills_the_memory(self):
-        for fits, body in ((True, {}), (False, {'busy': True})):
+        for fits, body in ((True, {'names': True}), (False, {'busy': True})):
             broker = Mock()
             broker.call.return_value = {'job': None}
             with patch.object(worker, 'job_fits', return_value=fits):
@@ -599,7 +599,7 @@ class GpuLockTests(unittest.TestCase):
 
     def test_claims_as_busy_while_another_job_has_the_gpu(self):
         other = self.hold()
-        for body in ({'busy': True}, {}):
+        for body in ({'busy': True}, {'names': True}):
             broker = Mock()
             broker.call.return_value = {'job': None}
             worker.poll_jobs(broker, Mock(), once=True)
@@ -627,6 +627,55 @@ class GpuLockTests(unittest.TestCase):
             finally:
                 os.umask(before)
             self.assertEqual(worker.GPU_LOCK.stat().st_mode & 0o777, 0o644)
+
+
+def names_fixture(**fields):
+    job = {**alignment_fixture(), 'kind': 'names',
+           'passages': [{'index': 3, 'startSeconds': 1, 'endSeconds': 8, 'names': ['Ada Example', 'Ben Sample']}]}
+    del job['engine']
+    return {**job, **fields}
+
+
+class NamesJobTests(unittest.TestCase):
+    def test_refuses_passages_that_boardwalk_never_sends(self):
+        self.assertEqual(worker.validate_names_job(names_fixture()), names_fixture())
+        good = names_fixture()['passages'][0]
+        for passages in ([], None, [good] * 101, [{**good, 'endSeconds': 1}], [{**good, 'endSeconds': 22}],
+                         [{**good, 'startSeconds': None}], [{**good, 'names': []}], [{**good, 'names': ['a'] * 16}],
+                         [{**good, 'names': ['a' * 201]}], [{'index': 3}]):
+            with self.subTest(passages=passages), self.assertRaisesRegex(ValueError, 'names_input_failed'):
+                worker.validate_names_job(names_fixture(passages=passages))
+        with self.assertRaisesRegex(ValueError, 'names_input_failed'):
+            worker.validate_names_job(names_fixture(languageCode='fr-FR'))
+
+    def test_only_a_names_job_gives_names_to_the_model(self):
+        model, lease = Mock(), Mock()
+        model.transcribe.return_value = ([], None)
+        worker.decode_words(model, [0] * 160000, 'en', lease)
+        self.assertNotIn('hotwords', model.transcribe.call_args.kwargs)
+        worker.decode_words(model, [0] * 160000, 'en', lease, 1, 8, ['Ada Example', 'Ben Sample'])
+        self.assertEqual(model.transcribe.call_args.kwargs['hotwords'], 'Ada Example, Ben Sample')
+        self.assertEqual(len(model.transcribe.call_args.args[0]), 7 * 16000)
+
+    def test_sends_the_text_of_the_passages_and_no_transcript(self):
+        broker, output = Mock(), io.StringIO()
+        broker.call.return_value = {}
+        heard = [{'index': 3, 'text': 'Ada Example'}]
+        with patch.object(worker, 'download'), patch.object(worker, 'run_inference', return_value=heard), \
+             redirect_stdout(output):
+            worker.run_job(broker, names_fixture(), alignment_args())
+        self.assertEqual(broker.call.call_args.args, ('Complete', {
+            'jobId': names_fixture()['id'], 'leaseToken': names_fixture()['leaseToken'], 'kind': 'names', 'passages': heard}))
+        self.assertRegex(output.getvalue(), r'Worker job completed: \S+ names after')
+
+    def test_reports_a_fixed_code(self):
+        for error, code in ((RuntimeError('secret'), 'names_processing_failed'), (ValueError('worker_busy'), 'worker_busy')):
+            broker = Mock()
+            with patch.object(worker, 'download'), patch.object(worker, 'run_inference', side_effect=error), \
+                 redirect_stdout(io.StringIO()):
+                worker.run_job(broker, names_fixture(), alignment_args())
+            self.assertEqual(broker.call.call_args.args[0], 'Fail')
+            self.assertEqual(broker.call.call_args.args[1]['errorCode'], code)
 
 
 class RepeatedWordsTests(unittest.TestCase):
