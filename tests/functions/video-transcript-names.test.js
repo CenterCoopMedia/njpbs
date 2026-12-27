@@ -106,18 +106,27 @@ describe('with the database', () => {
     `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
     { method: 'DELETE' }, db));
   const list = async () => (await db.doc(names.NAMES).get()).data()?.videos;
-  const save = (speakerNames, now, before = [], after = []) => names.learnNames({ firestore: db,
-    job: { assetId: 'one', speakerNames }, before: before.map(text), after: after.map(text), now });
+  const save = (speakerNames, editRevision, before = [], after = [], id = 'first') => names.learnNames({ firestore: db,
+    job: { id, assetId: 'one', editRevision, speakerNames }, before: before.map(text), after: after.map(text), now: 9 });
+  const learned = (revision, fields = {}, transcriptId = 'first') => ({ one: row({ tags: ['Rivers'], transcriptId, revision, ...fields }, 9) });
 
-  it('replaces the row of the video at each save, and writes nothing when the names are the same', async () => {
+  it('replaces the row of the video at each save', async () => {
     await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
-    expect(await save({}, 1)).toBe(false);
-    expect(await save({ spk_0: 'Ada Example' }, 2, ['We asked Ben Sampel.'], ['We asked Ben Sample.'])).toBe(true);
-    expect(await list()).toEqual({ one: { speakers: ['Ada Example'], names: ['Ben Sample'], removed: ['Ben Sampel'], tags: ['Rivers'], at: 2 } });
-    expect(await save({ spk_0: 'Ada Example' }, 3, ['We asked Ben Sampel.'], ['We asked Ben Sample.'])).toBe(false);
+    await save({ spk_0: 'Ada Example' }, 1, ['We asked Ben Sampel.'], ['We asked Ben Sample.']);
+    expect(await list()).toEqual(learned(1, { speakers: ['Ada Example'], names: ['Ben Sample'], removed: ['Ben Sampel'] }));
     // Staff take the correction and the speaker back.
-    expect(await save({}, 4, ['We asked Ben Sampel.'], ['We asked Ben Sampel.'])).toBe(true);
-    expect(await list()).toEqual({});
+    await save({}, 2, ['We asked Ben Sampel.'], ['We asked Ben Sampel.']);
+    expect(await list()).toEqual(learned(2));
+  });
+
+  it('keeps the newest save when an older one finishes later', async () => {
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
+    await save({}, 3);
+    expect(await save({ spk_0: 'Ada Example' }, 2)).toBe(false);
+    expect(await list()).toEqual(learned(3));
+    // A new transcript of the video starts at revision 0 again.
+    await save({ spk_0: 'Ada Example' }, 1, [], [], 'second');
+    expect(await list()).toEqual(learned(1, { speakers: ['Ada Example'] }, 'second'));
   });
 
   it('knows the names of the video, the related published stories and the list, in that order', async () => {
