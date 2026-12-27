@@ -6,7 +6,15 @@ Run the adjacent focused tests before changing a template or worker. Deployment 
 
 ## Several workers
 
-Each GPU host runs one worker. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
+Each GPU host runs one worker unless it passed the check below. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
+
+Automatic drafts go only to workers with rank 0. Give that rank to the workers of one computer, and a higher rank to the workers of every other computer, so those stay free for staff.
+
+### More than one worker on one host
+
+Workers on one host share the program, the runtime and the models. Each one needs its own worker ID and token, its own relay configuration and its own `--work-dir`. The lock and the job folder are in the work directory, so two workers with one directory stop each other. Each job needs the free memory that "GPU memory" names.
+
+Check the host first. Transcribe one public recording alone, then two and three copies at the same time, and compare the text and the time. Use one worker when the text differs or when the copies together take longer than one after the other. On December 26, 2026, on the AMD host, a 60-second clip that ran beside another job gave no words after 84 seconds. The CPU found 13 words in the same clip.
 
 ## Language and missing words
 
