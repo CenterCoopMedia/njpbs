@@ -550,8 +550,9 @@ async function getTranscriptJob({ firestore, source, request, renditionBucket })
     }
     // A failed fallback child must not hide its parent while Amazon is still running.
     const current = legacy?.active ? legacy : (newest ?? legacy);
-    if (current) return current;
-    // The worker heard another language than the one of this read and changed the automatic draft to it.
+    if (current?.active) return current;
+    // The worker heard another language than the one of this read and changed the automatic draft to it. Like each ready
+    // transcript, it goes before a request that failed.
     const heard = await tx.get(
       collection
         .where("assetId", "==", asset.id)
@@ -566,7 +567,7 @@ async function getTranscriptJob({ firestore, source, request, renditionBucket })
         if (![404, 409].includes(error.status)) throw error;
       }
     }
-    return null;
+    return current ?? null;
   });
 }
 

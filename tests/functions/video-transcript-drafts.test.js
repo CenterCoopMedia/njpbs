@@ -507,6 +507,13 @@ describe('a new run of an older draft', () => {
     const [id] = await start();
     await rerun({ spokenLanguage: 'es-US' });
     expect(await read('video')).toMatchObject({ id, phase: 'ready', languageCode: 'es-US' });
+    // Also when an earlier staff request failed.
+    const first = { ...old };
+    delete first.requestedProvider;
+    delete first.attemptGeneration;
+    const failed = contract.transcriptId(asset('video'), source.bucket, request('video'));
+    await jobRef(failed).set({ ...first, id: failed, automatic: false, phase: 'failed' });
+    expect((await read('video')).id).toBe(id);
   });
 
   it('goes behind a new video and a staff request', async () => {
