@@ -31,6 +31,12 @@ describe('the passages for the second run', () => {
     expect(check.passagesToCheck([passage('We met Ada Exampel here.')], [])).toEqual([]);
   });
 
+  it('leaves out the people of a place, a word near an acronym and a short word', () => {
+    const near = text => check.passagesToCheck([passage(text)], ['New Sample', 'WXYZ', 'Mirro']).length;
+    expect(['many new samplers came.', 'Los samplanos, dicen.', 'We met Wxyza there.', "It is Mirr's."].map(near)).toEqual([0, 0, 0, 0]);
+    expect(['many new sampels came.', 'We asked the WXYS.', 'We met Mirru there.'].map(near)).toEqual([1, 1, 1]);
+  });
+
   it('gives the close names first and 15 names at most', () => {
     const many = [...Array.from({ length: 30 }, (_, index) => `Person ${String.fromCharCode(65 + index)}qqqq`), 'x'.repeat(81), 'Ada Example'];
     const [{ names, ...rest }] = check.passagesToCheck([passage('We met Ada Exampel here.')], many);
@@ -64,6 +70,11 @@ describe('the names that the second run heard', () => {
     ['We saw one two three four five here.', 'We saw Ada Example here.', []],
     ['We met him here.', 'We met with Ada Example here.', []],
     ['', 'Ada Example', []],
+    // The people of a place, a word in place of an acronym, and a short word.
+    ['We met many Samplers, here.', 'We met many Sample, here.', []],
+    ['los samplanos dicen que no', 'los Sample que no', []],
+    ['We asked Wendy about it.', 'We asked WXYZ about it.', []],
+    ['We met Samp there.', 'We met Sample there.', []],
   ])('%s', (text, heard, expected) => expect(check.heardNames(text, heard, known)).toEqual(expected));
 });
 

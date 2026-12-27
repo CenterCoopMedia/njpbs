@@ -124,6 +124,10 @@ When the transcript opens, a passage with a name that is close to a known one sh
 Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. Nothing changes without a
 person. The buttons go away when staff mark the transcript as reviewed.
 
+Three kinds of words are no wrong spelling, here and in the second run, however close their letters are: the people of a
+place ("New Yorkers", "cubanos"), a word without the capitals of an acronym when the known name is one, and one word of
+4 letters or less that is not an acronym.
+
 Only text that a person typed gives a name. `mediaTranscriptNames/list` holds the third group: one row for each video,
 with the speaker names, the names that staff wrote into a passage, and the spellings that they replaced. Each save in
 the editor replaces the row of its video. A spelling that staff replaced leaves the list for all videos, until a later

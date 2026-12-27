@@ -11,7 +11,16 @@
 
 const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
-const { NAME_CHECKS, addToMonth, difference, nameKey, namesIn, unique } = require("./video-transcript-names");
+const {
+  NAME_CHECKS,
+  addToMonth,
+  difference,
+  isOtherWord,
+  isPeopleOf,
+  nameKey,
+  namesIn,
+  unique,
+} = require("./video-transcript-names");
 const { preparationPaused } = require("./video-transcript-processor");
 const { MARKER, USES } = require("./video-transcript-audio-runtime");
 const {
@@ -48,7 +57,8 @@ const reviewed = (transcript) => transcript.reviewedRevision === (transcript.edi
 
 /** The names that a run of words in the passage is close to, whatever its capitals and spaces. */
 function nearNames(text, known) {
-  const keys = textWords(text).map(wordKey);
+  const spoken = textWords(text);
+  const keys = spoken.map(wordKey);
   const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
   const isNear = (name) => {
     const key = nameKey(name);
@@ -62,7 +72,7 @@ function nearNames(text, known) {
         const longest = Math.max(run.length, key.length);
         if (!run || right.has(run) || run.includes(key) || Math.abs(run.length - key.length) > NEAR_NAME * longest)
           return false;
-        return difference(run, key) <= NEAR_NAME;
+        return difference(run, key) <= NEAR_NAME && !isOtherWord(spoken.slice(index, index + count).join(" "), name);
       });
     });
   };
@@ -148,8 +158,9 @@ function heardNames(text, heard, names) {
       const run = closestRun(from, to);
       const isNear = difference(run.join(""), to.join("")) <= NEAR_NAME;
       const bare = (run) => run.join(" ").replace(/^[^\p{L}\p{N}]+|(?:['’]s)?[^\p{L}\p{N}]*$/gu, "");
-      if (isNear || from.length <= MAX_CHANGED_WORDS)
-        found.push({ from: bare(isNear ? run : withoutSmallWords(from)), to: bare(to) });
+      const place = isNear ? run : withoutSmallWords(from);
+      const isOther = isPeopleOf(run.join(" "), to.join(" ")) || isOtherWord(place.join(" "), to.join(" "));
+      if (!isOther && (isNear || from.length <= MAX_CHANGED_WORDS)) found.push({ from: bare(place), to: bare(to) });
     }
     [i, j] = [nextA + 1, nextB + 1];
   }
