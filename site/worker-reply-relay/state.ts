@@ -1,23 +1,17 @@
-// Token records and the daily send count of each person.
-//
-// Why a store and not a token that carries everything: an address has at most 64
-// characters before the @. "reply+" leaves 58. Mail systems may change upper and
-// lower case, so only base32 is safe: 58 characters hold 36 bytes. AES-GCM needs
-// 28 of them for its nonce and tag, and one more names the key. The 7 bytes that
-// remain cannot hold an email address. So the token is 160 random bits, and the
-// record behind it is encrypted, authenticated and deleted at its expiry.
+// Who gets the answer to each relayed message, and the daily send count of each person.
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 // An answer to mail older than this is refused with a request to write a new one.
-export const TOKEN_LIFETIME_MS = 90 * DAY_MS;
+export const THREAD_LIFETIME_MS = 90 * DAY_MS;
 // A person who answers by hand stays far below this number. A stolen inbox can
 // send at most this many answers, and only to people who wrote to the station.
 export const DAILY_CAP = 100;
 
-export interface TokenRecord {
-  sender: string;
+/** Names a record. An answer finds it only for the same station, staff member and message IDs. */
+export interface ThreadKey {
   station: string;
   staff: string;
+  ids: string[];
 }
 export interface RelayKeys {
   current: string;
@@ -74,41 +68,40 @@ async function call(namespace: StateNamespace, name: string, body: unknown): Pro
   return response.json();
 }
 
-export async function createToken(namespace: StateNamespace, keys: RelayKeys, record: TokenRecord): Promise<string> {
+const threadName = async ({ station, staff, ids }: ThreadKey) => `thread:${await digest(station, staff, ...ids)}`;
+
+/** Stores the address that gets the answer, encrypted and bound to the name of the record. */
+export async function storeThread(namespace: StateNamespace, keys: RelayKeys, thread: ThreadKey, answerTo: string) {
   const key = await importKey(keys, keys.current);
   if (!key) throw new Error("current relay key is missing");
-  const token = Array.from(
-    crypto.getRandomValues(new Uint8Array(32)),
-    (byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte & 31],
-  ).join("");
+  const name = await threadName(thread);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: encoder.encode(token) },
+    { name: "AES-GCM", iv, additionalData: encoder.encode(name) },
     key,
-    encoder.encode(JSON.stringify(record)),
+    encoder.encode(answerTo),
   );
   const sealed: Sealed = { keyId: keys.current, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
-  await call(namespace, `token:${await digest(token)}`, { operation: "store", sealed });
-  return token;
+  await call(namespace, name, { operation: "store", sealed });
 }
 
-/** Undefined for an unknown, expired or altered token, and for a retired key. Throws when the store is down. */
-export async function openToken(
+/** Undefined for an unknown, expired or altered record, and for a retired key. Throws when the store is down. */
+export async function openThread(
   namespace: StateNamespace,
   keys: RelayKeys,
-  token: string,
-): Promise<TokenRecord | undefined> {
-  if (!/^[a-z2-7]{32}$/.test(token)) return undefined;
-  const sealed = (await call(namespace, `token:${await digest(token)}`, { operation: "read" })) as Sealed | null;
+  thread: ThreadKey,
+): Promise<string | undefined> {
+  const name = await threadName(thread);
+  const sealed = (await call(namespace, name, { operation: "read" })) as Sealed | null;
   const key = sealed && (await importKey(keys, sealed.keyId));
   if (!key) return undefined;
   try {
     const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: fromBase64(sealed.iv), additionalData: encoder.encode(token) },
+      { name: "AES-GCM", iv: fromBase64(sealed.iv), additionalData: encoder.encode(name) },
       key,
       fromBase64(sealed.data),
     );
-    return JSON.parse(new TextDecoder().decode(plain)) as TokenRecord;
+    return new TextDecoder().decode(plain);
   } catch {
     return undefined;
   }
@@ -138,12 +131,12 @@ export class ReplyRelayState {
     const now = Date.now();
 
     if (input.operation === "store") {
-      await storage.put("token", { sealed: input.sealed, expires: now + TOKEN_LIFETIME_MS });
-      await storage.setAlarm(now + TOKEN_LIFETIME_MS);
+      await storage.put("thread", { sealed: input.sealed, expires: now + THREAD_LIFETIME_MS });
+      await storage.setAlarm(now + THREAD_LIFETIME_MS);
       return Response.json("stored");
     }
     if (input.operation === "read") {
-      const stored = await storage.get<{ sealed: Sealed; expires: number }>("token");
+      const stored = await storage.get<{ sealed: Sealed; expires: number }>("thread");
       return Response.json(stored && stored.expires > now ? stored.sealed : null);
     }
 

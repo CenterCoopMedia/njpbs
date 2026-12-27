@@ -41,8 +41,6 @@ export function soleAddress(headers: Header[], name: string) {
   return SIMPLE_ADDRESS.test(found[0].address) ? found[0] : undefined;
 }
 
-export type Dmarc = "pass" | "fail" | "unknown";
-
 /** Splits a header value at each ";" outside quotes and comments. Undefined when either stays open. */
 function splitResults(value: string): string[] | undefined {
   const parts = [""];
@@ -62,21 +60,53 @@ function splitResults(value: string): string[] | undefined {
 }
 
 /**
- * Cloudflare's own DMARC result. Cloudflare puts its field on top, so only the
- * first one counts. A sender can write any number of later fields.
+ * Cloudflare's own SPF, DKIM and DMARC results. Cloudflare puts its field on top, so
+ * only the first one counts. A sender can write any number of later fields.
  */
-export function dmarcResult(headers: Header[], fromAddress: string): Dmarc {
+function checkResults(headers: Header[]) {
   const [first] = headerValues(headers, "authentication-results");
   const [server, ...results] = splitResults(first ?? "") ?? [];
-  if (!/^\s*mx\.cloudflare\.net(\s+1)?\s*$/i.test(server ?? "")) return "unknown";
-  const found = results.filter((result) => /^\s*dmarc\b/i.test(result));
-  if (found.length !== 1) return "unknown";
-  const verdict = /^\s*dmarc\s*=\s*([a-z]+)(?:\s|$)/i.exec(found[0])?.[1].toLowerCase();
-  if (verdict === "fail") return "fail";
-  const checked = /\sheader\.from\s*=\s*(\S+)/i.exec(found[0])?.[1].toLowerCase();
-  const domain = fromAddress.toLowerCase().split("@")[1];
-  if (checked && domain !== checked && !domain.endsWith(`.${checked}`)) return "unknown";
-  return verdict === "pass" ? "pass" : "unknown";
+  if (!/^\s*mx\.cloudflare\.net(\s+1)?\s*$/i.test(server ?? "")) return [];
+  return results.map((result) => {
+    const [, method, verdict] = /^\s*([a-z]+)\s*=\s*([a-z]+)(?:\s|$)/i.exec(result) ?? [];
+    return {
+      isDmarc: /^\s*dmarc\b/i.test(result),
+      method: method?.toLowerCase(),
+      verdict: verdict?.toLowerCase(),
+      /** The domain in a property such as header.d. For an address, the part after the last @. */
+      domain: (property: "header.from" | "header.d" | "smtp.mailfrom") =>
+        new RegExp(`\\s${property.replace(".", "\\.")}\\s*=\\s*(\\S+)`, "i")
+          .exec(result)?.[1]
+          .toLowerCase()
+          .split("@")
+          .at(-1) ?? "",
+    };
+  });
+}
+const domainOf = (address: string) => address.toLowerCase().split("@").at(-1) ?? "";
+const isWithin = (domain: string, parent: string) => domain === parent || domain.endsWith(`.${parent}`);
+
+export function dmarcPasses(headers: Header[], fromAddress: string): boolean {
+  const found = checkResults(headers).filter(({ isDmarc }) => isDmarc);
+  if (found.length !== 1 || found[0].verdict !== "pass") return false;
+  const checked = found[0].domain("header.from");
+  return !checked || isWithin(domainOf(fromAddress), checked);
+}
+
+/**
+ * DMARC passed. For a domain without DMARC: SPF or DKIM passed for the domain in From.
+ * A pass for another domain proves nothing, because each sender can get one for a domain of their own.
+ */
+export function senderIsVerified(headers: Header[], fromAddress: string): boolean {
+  if (dmarcPasses(headers, fromAddress)) return true;
+  const results = checkResults(headers);
+  if (results.some(({ isDmarc, verdict }) => isDmarc && verdict !== "none")) return false;
+  const from = domainOf(fromAddress);
+  return results.some(({ method, verdict, domain }) => {
+    if (verdict !== "pass" || (method !== "spf" && method !== "dkim")) return false;
+    const checked = domain(method === "spf" ? "smtp.mailfrom" : "header.d");
+    return checked !== "" && (isWithin(from, checked) || isWithin(checked, from));
+  });
 }
 
 /** Bounces, out-of-office answers, newsletters and mailing lists. */
@@ -119,6 +149,47 @@ export function threadHeaders(ids: string[], parent = ids.at(-1)): Record<string
 export const messageIds = (headers: Header[], name: string) =>
   headerValues(headers, name).flatMap((value) => value.match(/<[^<>\s]+>/g) ?? []);
 
+// The relay adds a message ID of its own as the last one in References of each copy to staff. A mail
+// program repeats that list in the answer and puts the ID of the copy after it. This ID is random, so
+// no other sender can repeat it or know it, which is not true for the ID that a sender chose.
+const RELAY_ID = /^<reply-relay\.[a-z2-7]{32}@[^<>\s@]+>$/;
+
+export function createRelayId(address: string): string {
+  const random = Array.from(
+    crypto.getRandomValues(new Uint8Array(32)),
+    (byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte & 31],
+  ).join("");
+  return `<reply-relay.${random}@${domainOf(address)}>`;
+}
+
+export interface Parent {
+  /** The message that this one answers. */
+  id: string;
+  /** The newest relay ID above it. */
+  relayId: string;
+  /** The parent is the copy that the relay sent, and not a later message in the same thread. */
+  isCopy: boolean;
+  /** The IDs that the outside person knows, oldest first. */
+  thread: string[];
+}
+
+/** Undefined when the headers do not name exactly one parent below a relayed copy. */
+export function relayParent(headers: Header[]): Parent | undefined {
+  const references = messageIds(headers, "references");
+  const named = [...new Set(messageIds(headers, "in-reply-to"))];
+  if (named.length > 1) return undefined;
+  const id = named[0] ?? references.at(-1);
+  const above = references.slice(0, Math.max(0, references.lastIndexOf(id ?? "")));
+  const position = above.findLastIndex((value) => RELAY_ID.test(value));
+  if (!id || position < 0 || RELAY_ID.test(id)) return undefined;
+  return {
+    id,
+    relayId: above[position],
+    isCopy: position === above.length - 1,
+    thread: above.slice(0, position).filter((value) => !RELAY_ID.test(value)),
+  };
+}
+
 export function outgoingAttachments(
   attachments: Attachment[],
   clean: (value: string) => string = (value) => value,
@@ -141,14 +212,9 @@ export function outgoingAttachments(
 const LINE_START = "[NJ PBS mail:";
 const LINE_IN_QUOTE = /\[NJ[\s>]+PBS[\s>]+mail:[^\]]{0,1500}\]/g;
 
-export function topLine(from: string, station: string, answerTo: string, dmarc: Dmarc): string {
+export function topLine(from: string, station: string, answerTo: string): string {
   const target = answerTo.toLowerCase() === from.toLowerCase() ? "" : ` Your reply goes to ${answerTo}.`;
-  const warning = {
-    pass: "",
-    fail: " WARNING: this message failed the sender check. The address may be forged.",
-    unknown: " The sender's domain did not confirm this address.",
-  }[dmarc];
-  return `${LINE_START} from ${from} to ${station}.${target}${warning}]`;
+  return `${LINE_START} from ${from} to ${station}.${target}]`;
 }
 
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -377,10 +443,10 @@ function plainText(root: ParentNode): string {
   return trimLines(pieces.join(""));
 }
 
-/** Removes the top line and puts the station address wherever a private address stands. */
-export function answerCleaner(privateAddresses: string[], station: string) {
+/** Removes the top line and puts the station address wherever one of the other addresses stands. */
+export function answerCleaner(otherAddresses: string[], station: string) {
   // A link can hold the address in percent form.
-  const forms = privateAddresses.map((address) =>
+  const forms = otherAddresses.map((address) =>
     address.replace(/[^a-z0-9]/gi, (char) => {
       const encoded = `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`;
       return `(?:\\${char}|${encoded})`;
