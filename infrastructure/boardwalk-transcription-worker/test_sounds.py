@@ -151,6 +151,10 @@ class SoundsTest(unittest.TestCase):
                 self.poll({'job': self.transcription()}, complete=[{'keepSound': True}])
                 self.assertEqual(self.files(), [ONE, 'c' * 64])
                 self.assertEqual(sorted(self.sounds.ids), self.files())
+                # A worker can stop before it deletes the oldest file.
+                self.store('d' * 64, age=2)
+                self.assertEqual(sorted(worker.Sounds(self.work_dir).ids), [ONE, 'c' * 64])
+                self.assertEqual(self.files(), [ONE, 'c' * 64])
 
     def test_a_start_deletes_the_copy_of_a_killed_worker(self):
         (self.work_dir / 'job-left').mkdir()

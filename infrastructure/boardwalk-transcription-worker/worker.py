@@ -456,6 +456,7 @@ class Sounds:
         for left in Path(work_dir).glob('job-*'):
             shutil.rmtree(left, ignore_errors=True)
         self.ids = [path.stem for path in self.files()]
+        self.limit()
 
     def files(self):
         """The oldest first."""
@@ -473,12 +474,17 @@ class Sounds:
             source.chmod(0o600)
             source.replace(path)
             self.ids = [path.stem, *(name for name in self.ids if name != path.stem)]
-            # Boardwalk checks the newest transcript first, so the oldest sound would wait longest.
-            files = [(file, file.stat().st_size) for file in self.files()]
-            while len(files) > MAX_SOUNDS or sum(size for _, size in files) > MAX_SOUND_BYTES:
-                self.delete(files.pop(0)[0].stem)
+            self.limit()
         except (OSError, ValueError) as error:
             print(f'Worker did not keep a sound ({type(error).__name__})', flush=True)
+
+    def limit(self):
+        """Delete the oldest files over the limit: Boardwalk checks the newest transcript first.
+
+        Also at the start: a worker can stop between a new file and this step, and Boardwalk refuses a longer list."""
+        files = [(file, file.stat().st_size) for file in self.files()]
+        while len(files) > MAX_SOUNDS or sum(size for _, size in files) > MAX_SOUND_BYTES:
+            self.delete(files.pop(0)[0].stem)
 
     def take(self, job):
         """The sound for this name check, if it is the one that Boardwalk means."""
