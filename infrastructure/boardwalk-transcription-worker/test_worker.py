@@ -924,6 +924,30 @@ class InventedWordsTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.left(worker.without_timeless, text), expected)
 
+    def test_hears_the_segment_around_invented_words_again(self):
+        def segments(*texts):
+            words = timed(' '.join(texts))
+            for index in range(len(texts)):
+                words[len(' '.join(texts[:index]).split())]['startsSegment'] = True
+            return words
+
+        before, invented, after = 'We met in town.', 'Ada Sample,:0 Example:0 Coastal:0 Climate:0 change is making', 'It is late.'
+        words, right = segments(before, invented, after), timed('Climate change is making')
+        decode = Mock(return_value=right)
+        self.assertEqual(worker.repair_timeless(words, decode, 60.0), words[:4] + right + words[12:])
+        decode.assert_called_once_with(2.0, 4.0)
+        # A second try that has the same fault, a loop or no words is not used.
+        for bad in (segments(invented), timed('we are here ' * 4), []):
+            self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0), words)
+        # The segment goes to the end of the recording. Two groups in it are heard one time.
+        words = segments(invented + ' and' + ' then:0' * 3)
+        decode = Mock(return_value=[])
+        worker.repair_timeless(words, decode, 60.0)
+        decode.assert_called_once_with(0.0, 60.0)
+        # One or two words without time, and a segment of less than a second, are not heard again.
+        for words in (segments('Oh, did:0 you?'), segments(before, 'a:0 b:0 c:0', after)):
+            self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0), words)
+
     def test_the_next_word_starts_the_segment_of_a_dropped_word(self):
         words = timed('a bill. bill.:0.1:0.1 It is')
         words[2]['startsSegment'] = True

@@ -69,7 +69,7 @@ MAX_ECHO_GAP_SECONDS = 0.05
 MAX_ECHO_SECONDS = 0.05
 ECHO_CONFIDENCE = 0.6
 MIN_ECHO_ENDING = 3
-# It can also write words that nobody says there, and gives them no time: see without_timeless.
+# It can also write words that nobody says there, and gives them no time: see repair_timeless.
 TIMELESS_SECONDS = 0.03
 MIN_TIMELESS_WORDS = 3
 # The model can stop writing signs and capitals for up to 100 seconds: see restore_signs. An example sentence brings them
@@ -824,22 +824,55 @@ def lasts(word):
     return round(word['end'] - word['start'], 3)
 
 
+def timeless_groups(words):
+    """The groups of words without time, as (first, after last). A word of a loop that stays has the confidence 0, and it
+    does not count: see repair_loops."""
+    groups, first = [], 0
+    while first < len(words):
+        last = first
+        while last < len(words) and lasts(words[last]) <= TIMELESS_SECONDS and words[last]['confidence'] > 0:
+            last += 1
+        if last > first:
+            groups.append((first, last))
+        first = last + 1
+    return groups
+
+
+def is_invented(group):
+    return group[1] - group[0] >= MIN_TIMELESS_WORDS
+
+
+def repair_timeless(words, decode, duration):
+    """Decode the segments around each longer group without time again.
+
+    The model wrote its text over a short sound, so the words beside the group can be wrong too."""
+    repaired, done, tried = [], 0, 0
+    for first, last in filter(is_invented, timeless_groups(words)):
+        if first < tried:
+            continue
+        while first and 'startsSegment' not in words[first]:
+            first -= 1
+        while last < len(words) and 'startsSegment' not in words[last]:
+            last += 1
+        tried = last
+        start = float(words[first - 1]['end']) if first else 0.0
+        end = float(words[last]['start']) if last < len(words) else duration
+        fresh = join_pieces(decode(start, end)) if end - start >= 1 else []
+        if fresh and not looped_passages(fresh) and not any(map(is_invented, timeless_groups(fresh))):
+            repaired += words[done:first] + fresh
+            done = last
+    return repaired + words[done:]
+
+
 def without_timeless(words):
     """The words without the groups that have no time and that nobody says there.
 
-    One or two such words go only when they repeat a word beside them: "has cut [to cut] veteran". A word of a loop that
-    stays has the confidence 0, and it is kept: see repair_loops."""
+    One or two such words go only when they repeat a word beside them: "has cut [to cut] veteran"."""
     keys = word_keys(words)
-    timeless = [lasts(word) <= TIMELESS_SECONDS and word['confidence'] > 0 for word in words]
-    dropped, first = set(), 0
-    while first < len(words):
-        last = first
-        while last < len(words) and timeless[last]:
-            last += 1
-        if last - first >= MIN_TIMELESS_WORDS or last > first and (
-                keys[last - 1] in keys[max(0, first - 1):first] or keys[first] in keys[last:last + 1]):
+    dropped = set()
+    for first, last in timeless_groups(words):
+        if is_invented((first, last)) or keys[last - 1] in keys[max(0, first - 1):first] or keys[first] in keys[last:last + 1]:
             dropped.update(range(first, last))
-        first = last + 1
     return without(words, dropped)
 
 
@@ -1153,7 +1186,7 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         # Boardwalk counts whole words. One word can also repeat its own pieces without end.
         if repeats_one_word(words) or repeats_one_word(pieces):
             raise ValueError('repeated_words')
-        words = without_echoes(without_timeless(words))
+        words = without_echoes(without_timeless(repair_timeless(words, decode, len(audio) / 16000)))
         missed = missed_speech_seconds(words, speech, left_out)
         words = restore_signs(words, decode, SIGN_EXAMPLES[language])
     finally:

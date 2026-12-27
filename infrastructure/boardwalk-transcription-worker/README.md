@@ -74,7 +74,7 @@ The model judges at most 30 seconds of sound at once. So the speech that the sil
 
 The model can write the last word again, or only its ending: "facilities. facilities." or "tonight. night.". That was about 100 of 32,572 words. `without_echoes` drops such a word when it follows within 0.05 seconds, and its confidence is below 0.6 or it lasts 0.05 seconds or less. A real repeat, such as "they, they", has its own time and a high confidence.
 
-A word of 0.03 seconds or less has no real time. Three or more of them in a row are text that nobody says there, so `without_timeless` drops them. One or two go only when they repeat the word beside them: "has cut [to cut] veteran services". In "Oh, [did] you?" the word is real and stays.
+A word of 0.03 seconds or less has no real time. Three or more of them in a row are text that the model wrote over a short sound, and the words beside them can be wrong too. So `repair_timeless` decodes the segment around them again alone. It takes that text when it has words, no loop and no such group. If not, `without_timeless` drops only the words without time. One or two go only when they repeat the word beside them: "has cut [to cut] veteran services". In "Oh, [did] you?" the word is real and stays.
 
 Both steps come after `join_pieces`, so they never drop a piece of a word. They keep the words of a loop that stays.
 
