@@ -104,6 +104,18 @@ A worker of rank 0 with nothing else to do can get a finished transcript again, 
 
 The worker says that it can do this with `names` in its question for a job. Boardwalk Functions from before that version refuse the question, so update Functions first, and put an older worker back before older Functions.
 
+### The kept sound
+
+The worker of rank 0 keeps the sound file of a finished transcript for the name check, so Boardwalk does not have to prepare the sound a second time. The file is `sounds/<transcript id>.m4a` in the work directory, and only the worker's user can read it.
+
+- The worker moves the file there after the transcript is saved, and only when the answer of Boardwalk says `keepSound`. Boardwalk says that when it opened a name check for this transcript.
+- Each question for a job names the kept files in `sounds`. For a name check with a kept file, Boardwalk prepares no sound and sends the checksum with the storage name `worker`. The worker compares the checksum before it uses the file. When it is not the same, the worker deletes the file and reports `names_input_failed`, and Boardwalk prepares the sound at the next question.
+- The worker deletes the file when the check is complete. Each answer to a question also says for the first 3 files whether an open check still needs them. The worker deletes the others: the check ended, staff deleted or replaced the video, or staff reviewed the transcript. The files that are still needed go to the end of the list. The worker asks about files only between two jobs, so a file can stay until the job that runs is over.
+- The folder holds 100 files and 1 GB at most. Then the oldest file goes, because the newest transcript gets its check first. A check without a file still works.
+- When the worker starts, it deletes the `job-` folders that a killed worker left.
+
+Update Functions first. New Functions work with an older worker, which keeps nothing. Before you put an older worker back, or stop using a computer, stop the worker and delete its `sounds` folder. Functions from before this version refuse a question with `sounds`, so put the older worker back before older Functions.
+
 ## Broken connections
 
 A broken connection does not end a job. No answer, half an answer, and the answers 408, 429 and 5xx count as broken. The worker tries the same call again every 5 seconds until the lease is over, 2 minutes after the last heartbeat that arrived. The model keeps running. This holds for each call with a lease and for the download of the audio. When the lease is over, the worker stops the job without a report of a failure, and Boardwalk gives the job out again. Any other refusal, such as 409, ends the job at once. An idle worker that cannot ask for a job asks again after 30 seconds.

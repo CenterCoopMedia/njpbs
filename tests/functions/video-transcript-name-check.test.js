@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import check from '../../functions/lib/video-transcript-name-check.js';
+import passages from '../../functions/lib/video-transcript-name-passages.js';
 import contract from '../../functions/lib/video-transcript-contract.js';
 import handlers from '../../functions/video-transcript-worker.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
@@ -16,7 +17,7 @@ const passage = (text, confidence = 0.99, start = 0) => ({ startSeconds: start, 
   words: text.split(' ').map((word, index) => ({ startSeconds: start + index / 10, endSeconds: start + index / 10, text: word, confidence })) });
 
 describe('the passages for the second run', () => {
-  const chosen = segments => check.passagesToCheck(segments, known).map(({ index }) => index);
+  const chosen = segments => passages.passagesToCheck(segments, known).map(({ index }) => index);
 
   it('takes a word that is close to a known name, and an unsure name', () => {
     expect(chosen([
@@ -28,18 +29,18 @@ describe('the passages for the second run', () => {
       passage('and we did not know about it.', 0.2),
       passage('We asked Dora Other about it.'),
     ])).toEqual([0, 1, 2]);
-    expect(check.passagesToCheck([passage('We met Ada Exampel here.')], [])).toEqual([]);
+    expect(passages.passagesToCheck([passage('We met Ada Exampel here.')], [])).toEqual([]);
   });
 
   it('leaves out the people of a place, and a word near an acronym', () => {
-    const near = text => check.passagesToCheck([passage(text)], ['New Sample', 'WXYZ', 'Mirro']).length;
+    const near = text => passages.passagesToCheck([passage(text)], ['New Sample', 'WXYZ', 'Mirro']).length;
     expect(['many new samplers came.', 'Los samplanos, dicen.', 'We met Wxyza there.'].map(near)).toEqual([0, 0, 0]);
     expect(['many new sampels came.', 'We asked the WXYS.', 'We met Mirr there.'].map(near)).toEqual([1, 1, 1]);
   });
 
   it('gives the close names first and 15 names at most', () => {
     const many = [...Array.from({ length: 30 }, (_, index) => `Person ${String.fromCharCode(65 + index)}qqqq`), 'x'.repeat(81), 'Ada Example'];
-    const [{ names, ...rest }] = check.passagesToCheck([passage('We met Ada Exampel here.')], many);
+    const [{ names, ...rest }] = passages.passagesToCheck([passage('We met Ada Exampel here.')], many);
     expect(rest).toEqual({ index: 0, startSeconds: 0, endSeconds: 10 });
     expect([names[0], names.length]).toEqual(['Ada Example', 15]);
   });
@@ -90,25 +91,27 @@ const read = async ref => (await ref.get()).data();
 const me = { id: worker.WORKER_ID, rank: 0 };
 const slot = () => read(db.doc(`${worker.WORKERS}/${me.id}`));
 
-describe('the second run as a job', () => {
-  let processor;
-  const queued = { transcriptId: id, active: true, phase: 'queued', attempt: 0, leaseToken: null, leaseUntil: 0, createdAt: now - 1 };
-  const args = (request, fields = {}) => ({ firestore: db, source, worker: me, processor, now, log: { warn: vi.fn() }, assertBillingEnabled: async () => {}, request, ...fields });
-  const claim = fields => check.claimNameCheck(args(undefined, fields));
-  const waiting = () => db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).set({ provider: 'local', active: true });
+let processor;
+const queued = { transcriptId: id, active: true, phase: 'queued', attempt: 0, leaseToken: null, leaseUntil: 0, createdAt: now - 1 };
+const args = (request, fields = {}) => ({ firestore: db, source, worker: me, processor, now, log: { warn: vi.fn() }, assertBillingEnabled: async () => {}, request, ...fields });
+const claim = fields => check.claimNameCheck(args(undefined, fields));
+const waiting = () => db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).set({ provider: 'local', active: true });
 
-  beforeEach(async () => {
-    await clearEmulatorFirestore(
-    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
-    { method: 'DELETE' }, db);
-    processor = {
-      readOriginal: vi.fn(async () => [passage('Nothing here.'), passage('We met Ada Exampel here.', 0.9, 10)]),
-      signInput: vi.fn(async () => ({ url: 'signed' })),
-      cleanupAudio: vi.fn(async () => {}),
-      prepareLocalInputs: vi.fn(async () => {}),
-    };
-    await Promise.all([db.doc('mediaSourceAssets/one').set(asset), db.doc(`${worker.JOBS}/${id}`).set(transcript()), jobRef.set(queued)]);
-  });
+async function startCheck() {
+  await clearEmulatorFirestore(
+  `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
+  { method: 'DELETE' }, db);
+  processor = {
+    readOriginal: vi.fn(async () => [passage('Nothing here.'), passage('We met Ada Exampel here.', 0.9, 10)]),
+    signInput: vi.fn(async () => ({ url: 'signed' })),
+    cleanupAudio: vi.fn(async () => {}),
+    prepareLocalInputs: vi.fn(async () => {}),
+  };
+  await Promise.all([db.doc('mediaSourceAssets/one').set(asset), db.doc(`${worker.JOBS}/${id}`).set(transcript()), jobRef.set(queued)]);
+}
+
+describe('the second run as a job', () => {
+  beforeEach(startCheck);
 
   it('gives the passages to the worker and keeps the names, not the text', async () => {
     const job = await claim();
@@ -237,6 +240,15 @@ describe('the second run as a job', () => {
     expect(processor.signInput).not.toHaveBeenCalled();
   });
 
+  it('gives the next check at once when one ends without a passage', async () => {
+    const newer = 'c'.repeat(64);
+    await Promise.all([db.doc(`${worker.JOBS}/${newer}`).set(transcript({ id: newer })),
+      db.doc(`${check.NAME_CHECKS}/${newer}`).set({ ...queued, transcriptId: newer, createdAt: now })]);
+    processor.readOriginal.mockResolvedValueOnce([passage('Nothing here.')]);
+    expect(await claim()).toMatchObject({ id });
+    expect(await read(db.doc(`${check.NAME_CHECKS}/${newer}`))).toMatchObject({ active: false, phase: 'complete', passages: 0 });
+  });
+
   it('prepares no audio when no passage can have a wrong name', async () => {
     processor.readOriginal.mockResolvedValue([passage('Nothing here.')]);
     expect(await claim()).toBeNull();
@@ -264,8 +276,14 @@ describe('the second run as a job', () => {
         { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body }, res);
       return { status: res.status.mock.calls[0][0], body: res.json.mock.calls[0][0] };
     };
-    for (const body of [{}, { busy: true, names: true }]) expect((await post('claim', body)).body.job).toBeNull();
+    for (const body of [{}, { busy: true, names: true }]) expect((await post('claim', body)).body).toEqual({ success: true, job: null, retryAfterSeconds: 30 });
+    for (const sounds of ['a', ['a'], Array(101).fill(id)]) expect((await post('claim', { sounds })).status).toBe(400);
+    const full = Array.from({ length: worker.MAX_SOUNDS }, (_, index) => String(index).padStart(64, '0'));
+    expect((await post('claim', { busy: true, sounds: full })).status).toBe(200);
     await waiting();
+    // Also a worker with other work hears which sounds it can delete.
+    for (const body of [{ busy: true }, { names: true }])
+      expect((await post('claim', { ...body, sounds: [id, 'c'.repeat(64)] })).body).toMatchObject({ job: null, sounds: { [id]: true, ['c'.repeat(64)]: false } });
     expect((await post('claim', { names: true })).body.job).toBeNull();
     await db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).delete();
     const { job } = (await post('claim', { names: true })).body;
@@ -297,6 +315,65 @@ describe('the second run as a job', () => {
     expect(await checkOlderNames({ firestore: db, count: 1 })).toEqual({ added: single, left: single });
     expect(await read(db.doc(`${check.NAME_CHECKS}/${one.id}`))).toEqual({ ...queued, transcriptId: one.id, createdAt: Date.parse(one.createdAt) });
     expect(await checkOlderNames({ firestore: db, count: 5 })).toEqual({ added: single, left: none });
+  });
+});
+
+describe('with the sound that the worker still has', () => {
+  beforeEach(startCheck);
+  const sha256 = 'f'.repeat(64);
+  const audioInput = { receipt: { output: { sha256, sizeBytes: 7 } } };
+  const withSound = fields => db.doc(`${worker.JOBS}/${id}`).set(transcript({ audioInput, ...fields }));
+
+  it('prepares no audio, and else prepares it again', async () => {
+    await withSound();
+    expect((await claim({ request: { sounds: ['b'.repeat(64), id] } })).input).toEqual({ storage: 'worker', sha256, sizeBytes: 7 });
+    expect(processor.signInput).not.toHaveBeenCalled();
+    // The file was not the right one, so the worker deleted it.
+    const { leaseToken } = await read(jobRef);
+    await check.failNameCheck(args({ jobId: id, leaseToken, errorCode: 'names_input_failed' }));
+    expect((await claim({ request: { sounds: ['b'.repeat(64)] } })).input).toEqual({ url: 'signed' });
+    expect(processor.signInput).toHaveBeenCalledTimes(1);
+  });
+
+  it('never uses the video file of a transcript from before the prepared audio', async () => {
+    expect((await claim({ request: { sounds: [id] } })).input).toEqual({ url: 'signed' });
+  });
+
+  it.each([
+    ['waits', () => {}, true],
+    ['is complete', () => jobRef.update({ active: false }), false],
+    ['was never opened', () => jobRef.delete(), false],
+    ['is for a deleted video', () => db.doc('mediaSourceAssets/one').update({ lifecycle: 'deleted' }), false],
+    ['is for a video without a record', () => db.doc('mediaSourceAssets/one').delete(), false],
+    ['is for a reviewed transcript', () => withSound({ reviewedRevision: 0 }), false],
+  ])('tells the worker whether to keep it when the check %s', async (_, change, needed) => {
+    await change();
+    expect(await check.neededSounds(args({ sounds: [id] }))).toEqual({ [id]: needed });
+  });
+
+  it('answers for the first sounds of a long list only', async () => {
+    const ids = [...'abcde'].map(letter => letter.repeat(64));
+    expect(Object.keys(await check.neededSounds(args({ sounds: ids })))).toEqual(ids.slice(0, 3));
+  });
+
+  it.each([
+    ['a name that can be wrong', 'We met Ada Exampel here.', {}, true, true],
+    ['no such name', 'We met Ada Example here.', {}, false, false],
+    ['no words', null, {}, false, false],
+    ['no known names', 'We met Ada Exampel here.', { knownNames: [] }, false, false],
+    ['only a video file as its input', 'We met Ada Exampel here.', { audioInput: null }, true, false],
+    ['a worker that checks no names', 'We met Ada Exampel here.', {}, true, false, { id: 'other', rank: 1 }],
+  ])('opens a check and keeps the sound only when it has a use: %s', async (_, text, fields, opened, keepSound, by = me) => {
+    const leaseToken = '12345678-1234-4234-8234-123456789abc';
+    await Promise.all([jobRef.delete(),
+      withSound({ phase: 'running', active: true, workerId: by.id, localLeaseToken: leaseToken, localLeaseUntil: now + 1000, maxSpeakers: 2, ...fields }),
+      db.doc(`${worker.WORKERS}/${by.id}`).set({ kind: 'transcription', jobId: id, leaseUntil: now + 1000, rank: by.rank })]);
+    const complete = () => worker.completeLocalJob(args({ jobId: id, leaseToken, engineRevision: worker.LOCAL_ENGINE,
+      segments: text ? [passage(text)] : [] }, { worker: by, writeExports: async () => ({ 'segments.json': 'v1' }) }));
+    expect(await complete()).toEqual({ completed: true, keepSound });
+    expect((await jobRef.get()).exists).toBe(opened);
+    // The first answer can get lost.
+    expect(await complete()).toEqual({ completed: true, keepSound });
   });
 });
 

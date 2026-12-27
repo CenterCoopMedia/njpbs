@@ -122,14 +122,17 @@ function createWorkerHandler(operation, dependencies = {}) {
         await (dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore })).cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
+      // Each answer to a claim says which kept sounds the worker can delete.
+      const claimAnswer = { success: true };
+      if (operation === "claim" && request.sounds.length) claimAnswer.sounds = await nameCheck.neededSounds(args);
       const idle = operation === "claim" && (await worker.nothingToClaim(args));
       if (idle && (request.busy || !request.names || !config.localEnabled))
-        return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
+        return res.status(200).json({ ...claimAnswer, job: null, retryAfterSeconds: 30 });
       const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
       if (idle) {
         const billing = () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore);
         const job = await nameCheck.claimNameCheck({ ...args, processor, assertBillingEnabled: billing });
-        return res.status(200).json({ success: true, job, retryAfterSeconds: 30 });
+        return res.status(200).json({ ...claimAnswer, job, retryAfterSeconds: 30 });
       }
       if (operation === "complete") {
         const result = await worker.completeLocalJob({
@@ -163,7 +166,7 @@ function createWorkerHandler(operation, dependencies = {}) {
             mutate: () => null,
           });
           return res.status(200).json({
-            success: true,
+            ...claimAnswer,
             job: {
               kind: "alignment",
               id: claimed.alignment.id,
@@ -179,7 +182,7 @@ function createWorkerHandler(operation, dependencies = {}) {
         }
       }
       const job = config.localEnabled ? await worker.claimLocalJob(args) : null;
-      if (!job) return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
+      if (!job) return res.status(200).json({ ...claimAnswer, job: null, retryAfterSeconds: 30 });
       const [input, knownNames] = await Promise.all([
         processor.signInput(job),
         // A transcript without marks is better than none.
@@ -197,7 +200,7 @@ function createWorkerHandler(operation, dependencies = {}) {
         mutate: ({ tx, ref }) => tx.update(ref, { localInputStorage: input.storage ?? "s3", knownNames }),
       });
       return res.status(200).json({
-        success: true,
+        ...claimAnswer,
         job: {
           id: job.id,
           leaseToken: job.localLeaseToken,

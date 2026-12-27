@@ -68,6 +68,10 @@ NAMES_FAILURES = ('names_processing_failed', 'names_model_unavailable', 'names_i
 # Boardwalk gives this time at each contact. It is LEASE_MS in functions/lib/video-transcript-worker.js, and a test there
 # keeps the numbers equal.
 LEASE_SECONDS = 120
+# The sounds that wait for a name check. Their ids fit in the 8 KB of a Claim call: functions/lib/video-transcript-worker.js
+# has the same number. 100 sounds of the usual 1.2 MB take 0.12 GB, and 9 of the largest measured one (110 MB) take 1 GB.
+MAX_SOUNDS = 100
+MAX_SOUND_BYTES = 1_000_000_000
 RETRY_SECONDS = 5
 STOP = threading.Event()
 TAKEOVER_REQUEST = 'worker.takeover'
@@ -125,6 +129,11 @@ def validate_job(job):
     if type(job.get('maxSpeakers')) is not int or not 2 <= job['maxSpeakers'] <= 10:
         raise ValueError('local_input_failed')
     item = job.get('input', {})
+    if job.get('kind') == 'names' and item.get('storage') == 'worker':
+        # This worker still has the sound: see Sounds.
+        if not re.fullmatch(r'[a-f0-9]{64}', item.get('sha256', '')) or type(item.get('sizeBytes')) is not int:
+            raise ValueError('local_input_failed')
+        return job
     url = urllib.parse.urlsplit(item.get('url', ''))
     query = urllib.parse.parse_qs(url.query)
     audio_path = (f"/transcripts/inputs/audio/{item.get('preparationId')}/attempts/"
@@ -432,6 +441,77 @@ def download(job, destination, lease):
         raise ConnectionBroken('connection_broken')
     if count != item['sizeBytes'] or (item.get('sha256') and digest.hexdigest() != item['sha256']):
         raise ValueError('local_input_failed')
+
+
+class Sounds:
+    """The sound of each finished transcript that waits for its name check, so that nobody prepares it twice.
+
+    A file stays only while Boardwalk says that a check needs it. No clock decides that: each Claim call names the files,
+    and the answer says for the first ones whether they are still needed. Files that nobody asked about yet move up."""
+
+    def __init__(self, work_dir):
+        self.directory = Path(work_dir) / 'sounds'
+        self.directory.mkdir(mode=0o700, exist_ok=True)
+        # A worker that was killed during a job could not delete its copy.
+        for left in Path(work_dir).glob('job-*'):
+            shutil.rmtree(left, ignore_errors=True)
+        self.ids = [path.stem for path in self.files()]
+        self.limit()
+
+    def files(self):
+        """The oldest first."""
+        return sorted(self.directory.glob('*.m4a'), key=lambda path: path.stat().st_mtime_ns)
+
+    def path(self, job):
+        if not re.fullmatch(r'[a-f0-9]{64}', job['id']):
+            raise ValueError('names_input_failed')
+        return self.directory / (job['id'] + '.m4a')
+
+    def keep(self, job, source):
+        """Take the sound of a finished transcript. The transcript is saved, so a problem here only costs the sound."""
+        try:
+            path = self.path(job)
+            source.chmod(0o600)
+            source.replace(path)
+            self.ids = [path.stem, *(name for name in self.ids if name != path.stem)]
+            self.limit()
+        except (OSError, ValueError) as error:
+            print(f'Worker did not keep a sound ({type(error).__name__})', flush=True)
+
+    def limit(self):
+        """Delete the oldest files over the limit: Boardwalk checks the newest transcript first.
+
+        Also at the start: a worker can stop between a new file and this step, and Boardwalk refuses a longer list."""
+        files = [(file, file.stat().st_size) for file in self.files()]
+        while len(files) > MAX_SOUNDS or sum(size for _, size in files) > MAX_SOUND_BYTES:
+            self.delete(files.pop(0)[0].stem)
+
+    def take(self, job):
+        """The sound for this name check, if it is the one that Boardwalk means."""
+        path = self.path(job)
+        try:
+            with path.open('rb') as file:
+                same = hashlib.file_digest(file, 'sha256').hexdigest() == job['input']['sha256']
+        except OSError:
+            same = False
+        if not same:
+            # The next Claim call does not name it, so Boardwalk prepares the sound again.
+            self.delete(path.stem)
+            raise ValueError('names_input_failed')
+        return path
+
+    def delete(self, name):
+        (self.directory / (name + '.m4a')).unlink(missing_ok=True)
+        self.ids = [other for other in self.ids if other != name]
+
+    def settle(self, needed):
+        """Follow the answer of Boardwalk: a map from the id of a sound to whether a check needs it."""
+        for name in [name for name in self.ids if name in needed]:
+            if needed[name]:
+                self.ids.remove(name)
+                self.ids.append(name)
+            else:
+                self.delete(name)
 
 
 def overlapping_windows(turns):
@@ -1042,7 +1122,10 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             with tempfile.TemporaryDirectory(prefix='job-', dir=args.work_dir) as directory:
                 source = Path(directory) / ('input.m4a' if job['input'].get('mimeType') == 'audio/x-m4a' else 'input.mp4')
                 lease.checkpoint('downloading')
-                lease.keep_trying(lambda: download(job, source, lease))
+                if job['input'].get('storage') == 'worker':
+                    source = args.sounds.take(job)
+                else:
+                    lease.keep_trying(lambda: download(job, source, lease))
                 result = (align_in_process(source, job, lease, args.alignment_model) if alignment_job else
                           check_names_in_process(source, job, lease, args.asr_model) if names_job else
                           transcribe_in_process(source, job, lease, args.asr_model, args.diarization_model))
@@ -1050,7 +1133,11 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 completing = True
                 completion = ({'result': result} if alignment_job else {'passages': result} if names_job else
                               {'engineRevision': ENGINE, **result})
-                lease.call('Complete', **completion)
+                response = lease.call('Complete', **completion)
+                if names_job:
+                    args.sounds.delete(job['id'])
+                elif not alignment_job and response.get('keepSound') is True:
+                    args.sounds.keep(job, source)
             log_job('completed', job, started)
         except LeaseLost:
             log_job('lease ended', job, started)
@@ -1147,7 +1234,11 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     while not stop.is_set():
         try:
             # A busy machine says that it is alive and takes no job. `names` says that this version can check names.
-            response = broker.call('Claim', {'names': True} if gpu_is_free() and job_fits() else {'busy': True})
+            question = {'names': True} if gpu_is_free() and job_fits() else {'busy': True}
+            if args.sounds.ids:
+                question['sounds'] = args.sounds.ids
+            response = broker.call('Claim', question)
+            args.sounds.settle(response.get('sounds', {}))
             if response.get('job'):
                 idle_delay = 30
                 # A recovered lease retains its original watchdog budget, even
@@ -1204,6 +1295,7 @@ def main():
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
     threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()
+    args.sounds = Sounds(args.work_dir)
     broker = Broker(read_token())
     if args.stop_on_stdin_close:
         def watch_relay():

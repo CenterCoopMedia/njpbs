@@ -15,7 +15,7 @@ const { firestoreDocumentBytes } = require("./document-size");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 
 const NAMES = "mediaTranscriptNames/list";
-// One job for each finished transcript with known names: see video-transcript-name-check.js.
+// One job for each finished transcript with a passage to hear again: see video-transcript-name-check.js.
 const NAME_CHECKS = "mediaTranscriptNameChecks";
 // Firestore refuses a document over 1 MiB. The oldest rows make room.
 const MAX_LIST_BYTES = 900_000;

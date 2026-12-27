@@ -11,13 +11,16 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
 const { releaseLocalQueue } = require("./video-transcript-local-queue");
 const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
-const { countMonth, queueNameCheck, spelledNames } = require("./video-transcript-names");
+const { NAME_CHECKS, countMonth, queueNameCheck, spelledNames } = require("./video-transcript-names");
+const { passagesToCheck } = require("./video-transcript-name-passages");
 const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
 const LOCAL_ENGINE = "faster-whisper-large-v3-pyannote-community-1-v1";
 const PRIMARY_WORKER = Object.freeze({ id: WORKER_ID, rank: 0 });
 const LEASE_MS = 120_000;
+// The ids of these sounds fit in the 8 KB of a claim. MAX_SOUNDS in worker.py is the same number.
+const MAX_SOUNDS = 100;
 // A restart of one machine, or of the relay in front of all of them, takes a few minutes.
 const WORKER_AWAY_MS = 5 * 60_000;
 const MAX_LOCAL_FAILURES = 3;
@@ -126,7 +129,7 @@ function validLease(job, request, worker, now) {
 }
 function parseWorkerRequest(operation, body) {
   const fields = {
-    claim: ["busy", "names"],
+    claim: ["busy", "names", "sounds"],
     heartbeat: ["jobId", "leaseToken", "stage", "processedSeconds"],
     complete: [
       "jobId",
@@ -149,8 +152,11 @@ function parseWorkerRequest(operation, body) {
     throw invalid();
   if (operation === "claim") {
     if (["busy", "names"].some((key) => body[key] !== undefined && typeof body[key] !== "boolean")) throw invalid();
-    // An older worker does not say that it can check names.
-    return { busy: body.busy === true, names: body.names === true };
+    const { sounds = [] } = body;
+    const isId = (id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
+    if (!Array.isArray(sounds) || sounds.length > MAX_SOUNDS || !sounds.every(isId)) throw invalid();
+    // An older worker does not say that it can check names, and keeps no sounds.
+    return { busy: body.busy === true, names: body.names === true, sounds };
   }
   if (
     typeof body.jobId !== "string" ||
@@ -547,8 +553,15 @@ async function failLocalJob(args) {
   });
 }
 async function completeLocalJob(args) {
+  const worker = args.worker ?? PRIMARY_WORKER;
   const checked = await withLocalLease({ ...args, mutate: ({ job }) => ({ job }) });
-  if (checked.completed) return { completed: true };
+  // The worker keeps its sound for the second run over the names. It also hears this when it sends its result again.
+  const answer = async () => {
+    const mayKeep = worker.rank === MAIN_RANK && Boolean(checked.job.audioInput);
+    const check = mayKeep ? await args.firestore.collection(NAME_CHECKS).doc(checked.job.id).get() : null;
+    return { completed: true, keepSound: check?.data()?.active === true };
+  };
+  if (checked.completed) return answer();
   const { spokenLanguage, missedSpeechSeconds, loopedWords } = args.request;
   // A worker that did not listen for the language can write a Spanish video with English settings.
   if (checked.job.automatic && !spokenLanguage) throw invalid("Transcript result is invalid");
@@ -560,13 +573,14 @@ async function completeLocalJob(args) {
   }
   await args.assertBillingEnabled();
   const outputs = await args.writeExports(checked.job, segments);
-  return withLocalLease({
+  const hasPassages = passagesToCheck(segments, checked.job.knownNames ?? []).length > 0;
+  await withLocalLease({
     ...args,
     now: args.clock?.() ?? Date.now(),
     mutate: ({ tx, ref, job, asset, now }) => {
       const nameSpelling = spelledNames(asset, segments);
       countMonth(tx, args.firestore, nameSpelling, now);
-      queueNameCheck(tx, args.firestore, job, now);
+      if (hasPassages) queueNameCheck(tx, args.firestore, job, now);
       releaseLocalQueue(tx, args.firestore, job);
       tx.update(
         ref,
@@ -592,11 +606,12 @@ async function completeLocalJob(args) {
         ),
       );
       enqueueVideoSearchShard(tx, args.firestore, job.assetId, job.sourceId);
-      clearLocalFailures(tx, args.firestore, (args.worker ?? PRIMARY_WORKER).id);
-      setSlot(tx, args.firestore, args.worker ?? PRIMARY_WORKER, { lastSeenAt: now });
+      clearLocalFailures(tx, args.firestore, worker.id);
+      setSlot(tx, args.firestore, worker, { lastSeenAt: now });
       return { completed: true };
     },
   });
+  return answer();
 }
 /** The worker stopped during the job. Count that, so a job that always stops a worker cannot repeat forever. */
 function returnToLocalQueue(tx, ref, job, slots, now) {
@@ -661,6 +676,7 @@ module.exports = {
   PRIMARY_WORKER,
   LOCAL_ENGINE,
   LEASE_MS,
+  MAX_SOUNDS,
   WORKER_AWAY_MS,
   WORKER_BUSY,
   localRetryChanges,

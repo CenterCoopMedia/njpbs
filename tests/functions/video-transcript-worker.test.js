@@ -79,6 +79,7 @@ describe('a transcript that repeats one word', () => {
 
   it('has the same length of a lease in the worker and here', () => {
     expect(Number(workerFile('worker.py').match(/^LEASE_SECONDS = (\d+)$/m)?.[1]) * 1000).toBe(worker.LEASE_MS);
+    expect(Number(workerFile('worker.py').match(/^MAX_SOUNDS = (\d+)$/m)?.[1])).toBe(worker.MAX_SOUNDS);
   });
 });
 describe('a transcript with a phrase that still loops', () => {
