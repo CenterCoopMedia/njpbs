@@ -74,7 +74,7 @@ describe('a change that can correct a name', () => {
   const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
     'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
     'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Gov. Williams', 'Will Lu',
-    'Cory Lobb', 'Mikie Lobb', 'Chris Lobb', 'Gabriela Lobb'];
+    'Cory Lobb', 'Mikie Lobb', 'Chris Lobb', 'Gabriela Lobb', 'Mark Johnson Jr.'];
   const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
   const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
 
@@ -84,6 +84,7 @@ describe('a change that can correct a name', () => {
     ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'], ['William', 'Williams'],
     ['Will Li', 'Will Lu'], ['Mirroing', 'Mirro'],
     ['Corey', 'Cory'], ['Mikey', 'Mikie'], ['Kris', 'Chris'], ['Corey Lobb', 'Cory Lobb'], ['Mike Lob', 'Michael Lobb'],
+    ['Mark John Jr.', 'Mark Johnson Jr.'], ['John Jr.', 'Johnson Jr.'],
   ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
 
   it.each([

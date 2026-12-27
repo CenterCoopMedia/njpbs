@@ -227,14 +227,12 @@ function isShortForm(one, other) {
   return (stem.length > 1 && full.startsWith(stem)) || (stem.length > 2 && full.includes(stem));
 }
 
-/** Whether the only difference between two full names is a short form of a first name: "Mike Lobb" and "Michael Lobb". */
-function isShortFullName(from, wanted) {
+/** Whether two names differ only in a short form of the first name: "Mike Lobb" and "Michael Lobb". */
+function isShortFullName(from, wanted, sources) {
   const said = nameWords(from);
-  if (wanted.length < 2 || said.length !== wanted.length) return false;
-  const other = wanted.flatMap((key, index) => (key === said[index] ? [] : [index]));
-  return (
-    other.length > 0 && other.every((index) => index < wanted.length - 1 && isShortForm(said[index], wanted[index]))
-  );
+  // In "Johnson Jr." of "Mark Johnson Jr.", the first word is no first name.
+  const hasFirstName = wanted.length > 1 && sources.every((name) => nameWords(name)[0] === wanted[0]);
+  return hasFirstName && said.slice(1).join(" ") === wanted.slice(1).join(" ") && isShortForm(said[0] ?? "", wanted[0]);
 }
 
 // First names that are a last name with one "s" more. No other rule tells "Williams" from "Democrats" when the list has
@@ -264,7 +262,7 @@ function correctsName({ from, to }, known, written = new Set()) {
   const hasCapital = said.some((word) => /\p{Lu}/u.test(word));
   const isLess = !hasCapital || said.length < to.split(" ").length;
   if (isLess && difference(said.join(""), to) > SAME_SOUND) return false;
-  if (hasCapital && isShortFullName(from, wanted)) return false;
+  if (hasCapital && isShortFullName(from, wanted, sources)) return false;
   if (said.length !== 1 || wanted.length !== 1) return true;
   const [word] = said;
   const [key] = wanted;
