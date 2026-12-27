@@ -60,9 +60,13 @@ MIN_REPEATED_WORDS = 30
 MAX_PHRASE_WORDS = 12
 MIN_PHRASE_TIMES = 4
 MIN_LOOPED_WORDS = 12
-# The model writes "Thank you." for music and noise. It judges at most 30 seconds of sound at once. In 12 of 12 invented
-# passages it was 75% to 91% sure that nobody speaks, and at most 44% in 494 real ones.
+# The model writes "Thank you." for music and noise. It judges at most 30 seconds of sound at once. In 11 of 11 invented
+# segments of 34 clips it was 75% to 91% sure that nobody speaks, and at most 44% in the real ones of a first run. In a
+# second try of a short part it was 73% sure for 6.4 seconds of clear speech. The invented ones had 1 to 4 words in 0.2 to
+# 0.7 seconds, so a longer segment stays. The avg_logprob of the model does not tell them apart: -0.32 and -0.30.
 NO_SPEECH_PROBABILITY = 0.7
+MAX_NO_SPEECH_WORDS = 5
+MAX_NO_SPEECH_SECONDS = 1.5
 WINDOW_SECONDS = 30
 # The model can write the last word, or its ending, again: see without_echoes. A real repeat has its own time and is certain.
 MAX_ECHO_GAP_SECONDS = 0.05
@@ -1114,6 +1118,13 @@ def transcript(segments, job, missed=0, looped=0):
             **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
 
 
+def is_without_speech(segment):
+    """Whether the model invented a short text such as "Thank you." for sound without speech."""
+    text = ''.join(word.word for word in segment.words or [])
+    return segment.no_speech_prob >= NO_SPEECH_PROBABILITY and len(text.split()) <= MAX_NO_SPEECH_WORDS \
+        and segment.end - segment.start < MAX_NO_SPEECH_SECONDS
+
+
 def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotwords=(), left_out=None):
     """The words that the model hears from `start` to `end`.
 
@@ -1128,7 +1139,7 @@ def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotword
     words = []
     for segment in result:
         lease.check()
-        if segment.no_speech_prob >= NO_SPEECH_PROBABILITY:
+        if is_without_speech(segment):
             if left_out is not None:
                 left_out.append((start + segment.start, start + segment.end))
             continue

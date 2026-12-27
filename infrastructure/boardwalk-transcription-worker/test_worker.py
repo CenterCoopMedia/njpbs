@@ -772,7 +772,7 @@ class LoopedPhraseTests(unittest.TestCase):
         self.assertEqual(worker.transcript([], fixture(), looped=12)['loopedWords'], 12)
 
     def test_a_passage_is_decoded_alone_with_its_own_times(self):
-        part = SimpleNamespace(no_speech_prob=0.0, words=[
+        part = SimpleNamespace(start=0.5, end=2.4, no_speech_prob=0.0, words=[
             SimpleNamespace(start=0.5, end=1.0, word=' one', probability=0.8), SimpleNamespace(start=1.5, end=2.4, word=' two', probability=0.7)])
         model = Mock()
         model.transcribe.return_value = ([part], None)
@@ -792,8 +792,8 @@ class LoopedPhraseTests(unittest.TestCase):
             self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
 
 
-def heard_segment(*pieces, start=0.0, no_speech=0.0):
-    return SimpleNamespace(start=start, end=start + len(pieces), no_speech_prob=no_speech, words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
+def heard_segment(*pieces, start=0.0, no_speech=0.0, seconds=None):
+    return SimpleNamespace(start=start, end=start + (seconds or len(pieces)), no_speech_prob=no_speech, words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
                                   for index, piece in enumerate(pieces)])
 
 
@@ -855,13 +855,23 @@ class NoSpeechTests(unittest.TestCase):
         return worker.decode_words(model, [0] * 16000 * 100, 'en', Mock(), start, left_out=left_out), left_out
 
     def test_leaves_out_a_segment_where_nobody_speaks(self):
-        invented, real = heard_segment(' Thank', ' you.', start=2.0, no_speech=0.7), heard_segment(' Hello.', no_speech=0.69)
+        invented = heard_segment(' Thank', ' you.', start=2.0, no_speech=0.7, seconds=1.4)
+        real = heard_segment(' Hello.', no_speech=0.69)
         words, left_out = self.decode(real, invented, start=10.0)
         self.assertEqual([word['text'] for word in words], [' Hello.'])
-        self.assertEqual(left_out, [(12.0, 14.0)])
+        self.assertEqual(left_out, [(12.0, 13.4)])
+
+    def test_a_longer_segment_has_speech(self):
+        for pieces, seconds, stays in (
+                ((' Thank', ' you.'), 0.5, False), ((' Climate', ' change', ' is', ' making', ' more', ' storms.'), 6.4, True),
+                ((' We', ' go', ' to', ' the', ' old', ' town.'), 1.0, True), ((' It', ' is', ' done.'), 1.5, True),
+                ((' a', ' full', '-time', ' job', ' for', ' us'), 1.0, False)):
+            with self.subTest(pieces=pieces, seconds=seconds):
+                words, left_out = self.decode(heard_segment(*pieces, no_speech=0.85, seconds=seconds))
+                self.assertEqual((len(words), len(left_out)), (len(pieces), 0) if stays else (0, 1))
 
     def test_sound_without_speech_is_not_missed_speech(self):
-        words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9))
+        words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9, seconds=1.4))
         self.assertEqual(worker.missed_speech_seconds(words, [(0, 28)], left_out), 0)
         # The segment says nothing about speech that the model skipped much later.
         self.assertEqual(worker.missed_speech_seconds(words, [(0, 28), (40, 90)], left_out), 50)

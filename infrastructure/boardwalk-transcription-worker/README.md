@@ -66,7 +66,7 @@ The model splits a word at most signs inside it: "full-time" comes as " full" an
 
 ## Sound without speech
 
-The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 12 of 12 invented passages, and at most 0.44 in 494 real ones. `decode_words` leaves out a segment with 0.7 or more. A recording that has only such segments gets an empty transcript.
+The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 11 of 11 invented segments of 34 clips, and at most 0.44 in the real ones of a first run. In a second try of a short part, 6.4 seconds of clear speech had 0.73. So `decode_words` leaves out a segment only when it has 0.7 or more, at most 5 words, and less than 1.5 seconds. The invented ones had 1 to 4 words in 0.2 to 0.7 seconds. The `avg_logprob` of the model does not tell them apart. A recording that has only such segments gets an empty transcript.
 
 The model judges at most 30 seconds of sound at once. So the speech that the silence filter found up to 30 seconds before and after such a segment does not count in `missedSpeechSeconds`.
 
