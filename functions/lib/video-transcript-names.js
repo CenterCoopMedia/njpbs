@@ -158,10 +158,8 @@ function isPeopleOf(from, to) {
 /** Whether the words are no wrong spelling of the name, however close the letters are. */
 function isOtherWord(from, to) {
   if (isPeopleOf(from, to)) return true;
-  const spoken = from.split(" ");
-  if (spoken.some(isAcronym)) return false;
-  // Only an acronym can be a wrong spelling of an acronym, and one short word is close to too many names.
-  return to.split(" ").some(isAcronym) || (spoken.length === 1 && bareWord(from).length <= 4);
+  // Only an acronym can be a wrong spelling of an acronym.
+  return to.split(" ").some(isAcronym) && !from.split(" ").some(isAcronym);
 }
 
 /**
@@ -172,7 +170,9 @@ function nameSuggestions(text, known) {
   const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
   return unique(namesIn(text)).flatMap((from) => {
     const parts = from.split(" ");
-    if (!text.includes(from) || parts.every((part) => right.has(nameKey(part)))) return [];
+    // One short word is close to too many names. The second run can still hear one.
+    const isShort = parts.length === 1 && from.length <= 4 && !isAcronym(from);
+    if (isShort || !text.includes(from) || parts.every((part) => right.has(nameKey(part)))) return [];
     const [best] = known
       .flatMap((name) => {
         const whole = name.split(" ");
