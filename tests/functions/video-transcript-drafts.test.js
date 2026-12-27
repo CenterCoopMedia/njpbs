@@ -500,6 +500,15 @@ describe('a new run of an older draft', () => {
     expect(await shown('video')).toEqual([id]);
   });
 
+  it('shows the new draft in the default read when the new run hears another language', async () => {
+    const old = await oldDraft('video');
+    expect(old.languageCode).toBe('en-US');
+    await again();
+    const [id] = await start();
+    await rerun({ spokenLanguage: 'es-US' });
+    expect(await read('video')).toMatchObject({ id, phase: 'ready', languageCode: 'es-US' });
+  });
+
   it('goes behind a new video and a staff request', async () => {
     await oldDraft('video');
     await again();
