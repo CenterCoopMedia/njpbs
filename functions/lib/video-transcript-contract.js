@@ -517,6 +517,7 @@ function transcriptSummary(job) {
           "local_processing_failed",
           "local_model_unavailable",
           "local_input_failed",
+          "repeated_words",
         ].includes(job.fallbackReason)
           ? job.fallbackReason
           : null,

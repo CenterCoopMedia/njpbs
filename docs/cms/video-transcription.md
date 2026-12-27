@@ -28,7 +28,8 @@ Local retries have no daily or per-person limit. Only one local retry of the sam
 earlier transcript runs at a time. When a retry stops with the same error as the
 attempt before it, its reply has `repeatedFailure: true`, and Boardwalk suggests
 a paid service or a problem report. Matching active work under the same provider
-policy or a ready local result is returned without new work.
+policy or a ready local result is returned without new work. A new attempt of a
+doubtful local result that nobody has reviewed, edited or approved is the exception.
 
 `cmsRequestByokVideoTranscript` accepts `newAttemptOf` and `attemptKey` with its
 ElevenLabs credential fields. A retry preserves the earlier request and its
@@ -74,6 +75,12 @@ A finished local transcript keeps `lowConfidenceShare` and `missedSpeechSeconds`
 Boardwalk marks it as doubtful when more than 15% of its words have a confidence
 below 0.5, or when 10 seconds of speech or more between two words have no words.
 Check both limits after the first 100 drafts. A review by staff ends the mark.
+Staff can make a doubtful transcript again for free while nobody has reviewed, edited
+or approved it: New transcript in the transcript settings sends its ID as `newAttemptOf`.
+The old one stays the default until the new one is ready, and stays in the history.
+
+A result that mostly repeats one word is not stored. The attempt fails with
+`repeated_words` and a worker tries again. The worker README gives the rule.
 
 ### Start and stop
 
@@ -87,8 +94,8 @@ node scripts/queue-transcript-drafts.mjs --project <project> --at-once 2   # 1 t
 ```
 
 The switch and a lower number stop new drafts. The open drafts finish. Set the number
-to the workers on the rank 0 computer plus 1: the extra draft waits with its audio
-ready, so no worker is idle between two drafts. The server prepares the audio of 5
+to 2: one computer runs one GPU job at a time, and the extra draft waits with its audio
+ready, so the worker is not idle between two drafts. The server prepares the audio of 5
 open requests at a time, so a higher number than 5 has no use.
 
 First release: deploy the Firestore index of `mediaSourceTranscriptJobs`

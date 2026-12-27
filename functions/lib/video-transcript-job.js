@@ -163,6 +163,14 @@ async function listLegacyOutstandingIds(tx, firestore) {
   ].slice(0, GLOBAL_OUTSTANDING_LIMIT);
 }
 
+/** Staff may make a doubtful transcript again while no person has reviewed, edited or approved it. */
+const canMakeAgain = (job) =>
+  job.doubtful === true && !job.editRevision && job.reviewedRevision == null && !job.captionApproval;
+
+/**
+ * The ready local transcript that answers a request, or null. A request for a new attempt passes over the transcripts
+ * that can be made again, except the one that already came from the same earlier transcript.
+ */
 async function readReadyLocalAttempt(tx, firestore, asset, source, request) {
   const web = asset.rendition.web;
   const page = await tx.get(
@@ -191,6 +199,7 @@ async function readReadyLocalAttempt(tx, firestore, asset, source, request) {
     const job = row.data();
     if (
       job?.id === row.id &&
+      !(request.newAttemptOf && canMakeAgain(job) && job.previousTranscriptId !== request.newAttemptOf) &&
       job.durationSeconds === web.durationSeconds &&
       sourceMatches(asset, job, source) &&
       transcriptId(asset, source.bucket, job) === job.id

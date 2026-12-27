@@ -1,5 +1,6 @@
 """Qualify installed GPU libraries with trusted offline models and local speech."""
 import argparse
+import fcntl
 from importlib.metadata import version
 import io
 import json
@@ -140,6 +141,8 @@ def main():
     assert args.alignment_model_revision == worker.ALIGNMENT_REVISION
     assert worker.directory_sha256(args.alignment_model) == args.alignment_cache_sha256
     check_startup(args)
+    # Waits for a running job, and holds the GPU until this process ends.
+    fcntl.flock(worker.open_gpu_lock(), fcntl.LOCK_EX)
     start = time.monotonic()
     fixtures = Path(__file__).with_name('fixtures')
     results = [check_fixture(fixtures / name, args) for name in

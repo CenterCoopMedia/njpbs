@@ -82,6 +82,7 @@ const fallbackReasons = {
   local_processing_failed: "Local worker could not complete processing.",
   local_model_unavailable: "The transcription model on Local worker was unavailable.",
   local_input_failed: "Local worker could not prepare the input.",
+  repeated_words: "Local worker repeated one word instead of the speech.",
 };
 const providers = {
   elevenlabs: "ElevenLabs · Scribe v2",

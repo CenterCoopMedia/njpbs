@@ -1,6 +1,7 @@
 // Functions test group: unit
 import { describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import nle from '../../functions/lib/video-transcript-nle.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
 import alignment from '../../functions/lib/video-transcript-alignment-job.js';
@@ -38,6 +39,43 @@ async function claimed() {
 const segments=[{startSeconds:0,endSeconds:2,speaker:'spk_0',text:'Hello.'}];
 const completeArgs=s=>({...s,request:{...s.request,engineRevision:worker.LOCAL_ENGINE,segments},clock:()=>now,
   assertBillingEnabled:vi.fn(async()=>{}),writeExports:vi.fn(async()=>({'segments.json':'v1',txt:'v2',vtt:'v3'}))});
+const workerFile = name => readFileSync(new URL(`../../infrastructure/boardwalk-transcription-worker/${name}`, import.meta.url), 'utf8');
+describe('a transcript that repeats one word', () => {
+  const said = words => [{ startSeconds: 0, endSeconds: 60, speaker: 'spk_0', text: words.join(' '),
+    words: words.map(text => ({ startSeconds: 0, endSeconds: 1, text })) }];
+  const finish = (s, segments) => { const args = completeArgs(s); args.request.segments = segments; return { args, done: worker.completeLocalJob(args) }; };
+  const ruined = said(Array(40).fill('the'));
+
+  it.each(JSON.parse(workerFile('fixtures/repeated-words.json')))('$name: ruined is $ruined', async sample => {
+    const words = Array(sample.repeat).fill([sample.text, ...Array(sample.times).fill(sample.word)].join(' ')).join(' ').trim().split(/\s+/);
+    // An old result has the text of a passage and no words.
+    for (const segments of [said(words), said(words).map(({ startSeconds, endSeconds, speaker, text }) => ({ startSeconds, endSeconds, speaker, text }))]) {
+      const s = await claimed(), { args, done } = finish(s, segments);
+      if (sample.ruined) await expect(done).rejects.toMatchObject({ status: 409 });
+      else await done;
+      expect(args.writeExports).toHaveBeenCalledTimes(sample.ruined ? 0 : 1);
+      expect(s.get().phase).toBe(sample.ruined ? 'pending' : 'ready');
+    }
+  });
+
+  it('gets three tries on the only worker, then fails without a transcript', async () => {
+    const s = store(); s.get().requestedProvider = 'local';
+    for (const count of [1, 2, 3]) {
+      const job = await worker.claimLocalJob(s);
+      await expect(finish({ ...s, job, fallbackEnabled: true, request: { jobId: id, leaseToken: job.localLeaseToken } }, ruined).done).rejects.toMatchObject({ status: 409 });
+      expect(s.get()).toMatchObject({ localFailureCount: count, active: count < 3 });
+    }
+    expect(s.get()).toMatchObject({ phase: 'needs_reconciliation', errorCode: 'repeated_words', provider: 'local' });
+    expect(s.get().outputs).toBeUndefined();
+  });
+
+  it('has the same limits in the worker and here', () => {
+    const limits = source => ['REPEATED_WORD_SHARE', 'MIN_REPEATED_WORDS'].map(name => source.match(new RegExp(`^(?:const )?${name} = ([\\d.]+);?$`, 'm'))?.[1]);
+    const here = limits(readFileSync(new URL('../../functions/lib/video-transcript-worker.js', import.meta.url), 'utf8'));
+    expect(here).toEqual(['0.5', '30']);
+    expect(limits(workerFile('worker.py'))).toEqual(here);
+  });
+});
 describe('local transcript worker leases and fallback',()=>{
   it('retires a stale source before waiting for its audio input',async()=>{
     const s=store();s.rows.get('mediaSourceAssets/asset').lifecycle='deleted';

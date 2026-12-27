@@ -24,6 +24,9 @@ _broker_patch = patch.object(worker, "BROKER", "https://broker.fixture.test/")
 _host_patch = patch.object(worker, "INPUT_HOST", INPUT_HOST)
 _environment_patch = patch.dict(os.environ, {"BOARDWALK_INPUT_HOST": INPUT_HOST})
 _memory_patch = patch.object(worker, "job_fits", return_value=True)
+# Never the real lock file: a live worker on this computer would wait for a test.
+_lock_directory = tempfile.TemporaryDirectory()
+_lock_patch = patch.object(worker, "GPU_LOCK", Path(_lock_directory.name) / "gpu.lock")
 
 
 def setUpModule():
@@ -31,9 +34,12 @@ def setUpModule():
     _host_patch.start()
     _broker_patch.start()
     _memory_patch.start()
+    _lock_patch.start()
 
 
 def tearDownModule():
+    _lock_patch.stop()
+    _lock_directory.cleanup()
     _memory_patch.stop()
     _broker_patch.stop()
     _host_patch.stop()
@@ -548,6 +554,106 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
                 self.assertIn('Complete', calls)
                 self.assertNotIn('Fail', calls)
                 self.assertNotIn('failure', state)
+
+
+def lock_holding_child(connection, *_):
+    connection.send(('result', os.getpid()))
+    time.sleep(60)
+
+
+class GpuLockTests(unittest.TestCase):
+    def hold(self):
+        handle = worker.open_gpu_lock()
+        self.addCleanup(lambda: os.close(handle))
+        worker.fcntl.flock(handle, worker.fcntl.LOCK_EX)
+        return handle
+
+    def test_a_job_waits_for_another_gpu_job_and_keeps_its_time_budget(self):
+        other = self.hold()
+        clock = [1000.0]
+        lease = worker.Lease(Mock(), fixture(), deadline=1002, attempt_state={})
+
+        def pause(seconds):
+            clock[0] += seconds
+            child.assert_not_called()
+            if clock[0] == 1010:
+                worker.fcntl.flock(other, worker.fcntl.LOCK_UN)
+
+        def run(*_):
+            self.assertFalse(worker.gpu_is_free())
+            return []
+
+        output = io.StringIO()
+        with patch.object(worker, 'supervise_child', side_effect=run) as child, \
+             patch.object(worker.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(lease.lost, 'wait', side_effect=pause), redirect_stdout(output):
+            self.assertEqual(worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer'), [])
+            self.assertTrue(worker.gpu_is_free())
+            lease.check()
+        self.assertEqual(output.getvalue().splitlines(), ['Worker waits for the GPU lock', 'Worker has the GPU lock'])
+
+    def test_a_lost_lease_ends_the_wait(self):
+        self.hold()
+        lease = worker.Lease(Mock(), fixture())
+        with patch.object(lease.lost, 'wait', side_effect=lambda _: lease.lost.set()), \
+             patch.object(worker, 'supervise_child') as child, redirect_stdout(io.StringIO()), \
+             self.assertRaises(worker.LeaseLost):
+            worker.transcribe_in_process('input', fixture(), lease, 'asr', 'diarizer')
+        child.assert_not_called()
+
+    def test_claims_as_busy_while_another_job_has_the_gpu(self):
+        other = self.hold()
+        for body in ({'busy': True}, {}):
+            broker = Mock()
+            broker.call.return_value = {'job': None}
+            worker.poll_jobs(broker, Mock(), once=True)
+            broker.call.assert_called_once_with('Claim', body)
+            worker.fcntl.flock(other, worker.fcntl.LOCK_UN)
+
+    def test_the_process_on_the_gpu_keeps_the_lock_when_the_worker_dies(self):
+        receive, send = multiprocessing.Pipe(duplex=False)
+        with worker.gpu_turn(Mock()) as lock:
+            child = multiprocessing.get_context('spawn').Process(target=lock_holding_child, args=(send, lock))
+            child.start()
+            self.addCleanup(child.kill)
+            self.assertTrue(receive.poll(30))
+        self.assertFalse(worker.gpu_is_free())
+        child.kill()
+        child.join()
+        self.assertTrue(worker.gpu_is_free())
+
+    def test_every_user_can_open_the_lock_file(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(worker, 'GPU_LOCK', Path(directory) / 'gpu.lock'):
+            before = os.umask(0o077)
+            try:
+                self.assertTrue(worker.gpu_is_free())
+            finally:
+                os.umask(before)
+            self.assertEqual(worker.GPU_LOCK.stat().st_mode & 0o777, 0o644)
+
+
+class RepeatedWordsTests(unittest.TestCase):
+    def test_refuses_a_repeated_word_and_keeps_real_speech(self):
+        for case in json.loads(Path(__file__).with_name('fixtures').joinpath('repeated-words.json').read_text()):
+            words = (case['text'].split() + case['word'].split() * case['times']) * case['repeat']
+            with self.subTest(case['name']):
+                self.assertEqual(worker.repeats_one_word([{'text': ' ' + word} for word in words]), case['ruined'])
+        self.assertFalse(worker.repeats_one_word([]))
+
+    def test_a_ruined_transcript_is_a_failed_attempt(self):
+        connection = Mock()
+        with patch.object(worker, 'transcribe', side_effect=ValueError('repeated_words')):
+            worker.inference_child(connection, 'input', {}, None, None)
+        connection.send.assert_called_once_with(('error', 'repeated_words'))
+        broker = Mock()
+        args = Mock(work_dir=None, asr_model=None, diarization_model=None)
+        with patch.object(worker, 'download'), redirect_stdout(io.StringIO()), \
+             patch.object(worker, 'transcribe_in_process', side_effect=ValueError('repeated_words')):
+            worker.run_job(broker, fixture(), args)
+        self.assertEqual(broker.call.call_args.args,
+                         ('Fail', {'jobId': 'job', 'leaseToken': 'lease', 'errorCode': 'repeated_words'}))
+        self.assertNotIn('Complete', [call.args[0] for call in broker.call.call_args_list])
 
 
 class JobLogTests(unittest.TestCase):

@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import multiprocessing
+from multiprocessing.connection import Connection
 from numbers import Real
 import os
 from pathlib import Path
@@ -43,6 +44,15 @@ TORCH_MEMORY_BYTES = 12 * 1024 ** 3
 # A separate GPU has its own memory, so the peak above counts once for each kind, with room to spare.
 NVIDIA_MEMORY_BYTES = 10 * 1024 ** 3
 SYSTEM_MEMORY_BYTES = 10 * 1024 ** 3
+# Every GPU job on the computer holds an exclusive flock on this file while it uses the GPU: see the README. Two jobs at
+# once on the AMD host ruined each other's words, without an error.
+GPU_LOCK = Path('/run/lock/gpu.lock')
+# A transcript that repeats one word this much is a failed attempt. A draft that another GPU job ruined had 71% repeated
+# words, and 22 good drafts had 0% to 0.2%. "Row, row, row your boat" and the refrain of Poe's "The Bells" have 28%.
+# The count keeps a short chant or "No, no, no". Boardwalk checks the same rule in
+# functions/lib/video-transcript-worker.js, and a test there keeps the numbers equal.
+REPEATED_WORD_SHARE = 0.5
+MIN_REPEATED_WORDS = 30
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -465,6 +475,14 @@ def missed_speech_seconds(words, speech):
                      for (_, before), (after, _) in zip(times, times[1:])))
 
 
+def repeats_one_word(words):
+    """Whether most words only repeat the word before them."""
+    # A word of only signs, such as "!!!", stays as it is.
+    keys = [re.sub(r'[\W_]', '', text) or text for text in (word['text'].strip().lower() for word in words)]
+    repeated = sum(word == previous for previous, word in zip(keys, keys[1:]))
+    return repeated >= MIN_REPEATED_WORDS and repeated > REPEATED_WORD_SHARE * len(keys)
+
+
 def heard_language(probabilities):
     """The Boardwalk language that the model hears."""
     language, probability = probabilities[0]
@@ -499,6 +517,52 @@ def job_fits():
     if shared:
         return min(system, gpu) >= JOB_MEMORY_BYTES
     return gpu >= NVIDIA_MEMORY_BYTES and system >= SYSTEM_MEMORY_BYTES
+
+
+def open_gpu_lock():
+    try:
+        # Without O_CREAT: Linux refuses that flag for the file of another user in this directory.
+        return os.open(GPU_LOCK, os.O_RDONLY)
+    except FileNotFoundError:
+        handle = os.open(GPU_LOCK, os.O_RDONLY | os.O_CREAT, 0o644)
+        os.fchmod(handle, 0o644)  # Other users must be able to open it, whatever the umask is.
+        return handle
+
+
+def take_lock(handle, kind):
+    try:
+        fcntl.flock(handle, kind | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def gpu_is_free():
+    handle = open_gpu_lock()
+    try:
+        # A shared lock, so two workers that look at the same time do not see each other.
+        return take_lock(handle, fcntl.LOCK_SH)
+    finally:
+        os.close(handle)
+
+
+@contextmanager
+def gpu_turn(lease):
+    """Hold the computer's GPU lock. The wait for it does not use the job's time budget."""
+    # The child gets a copy of this handle, which only a Connection can carry. So the lock lasts until the process that
+    # uses the GPU is gone, also when this process is killed first.
+    lock = Connection(open_gpu_lock(), writable=False)
+    try:
+        if not take_lock(lock.fileno(), fcntl.LOCK_EX):
+            print('Worker waits for the GPU lock', flush=True)
+            with lease.paused_budget():
+                while not take_lock(lock.fileno(), fcntl.LOCK_EX):
+                    lease.lost.wait(5)
+                    lease.check()
+            print('Worker has the GPU lock', flush=True)
+        yield lock
+    finally:
+        lock.close()
 
 
 def wait_for_gpu_memory(lease):
@@ -577,6 +641,8 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         del model
         gc.collect()
         torch.cuda.empty_cache()
+    if repeats_one_word(words):
+        raise ValueError('repeated_words')
     missed = missed_speech_seconds(words, speech)
     if not words:
         return transcript([], job, missed)
@@ -694,7 +760,7 @@ def align_passages(path, job, lease, model_path):
 
 
 
-def inference_child(connection, path, settings, asr_path, diarization_path):
+def inference_child(connection, path, settings, asr_path, diarization_path, _gpu_lock=None):
     class Progress:
         def check(self):
             pass
@@ -704,13 +770,13 @@ def inference_child(connection, path, settings, asr_path, diarization_path):
         result = transcribe(path, settings, Progress(), asr_path, diarization_path)
         connection.send(('result', result))
     except Exception as error:
-        code = 'language_unsupported' if str(error) == 'language_unsupported' else 'local_processing_failed'
+        code = str(error) if str(error) in ('language_unsupported', 'repeated_words') else 'local_processing_failed'
         connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', code))
     finally:
         connection.close()
 
 
-def alignment_child(connection, path, settings, model_path):
+def alignment_child(connection, path, settings, model_path, _gpu_lock=None):
     class Progress:
         def check(self):
             pass
@@ -771,13 +837,14 @@ def supervise_child(target, arguments, lease, failure):
 
 
 def run_inference(target, arguments, lease, failure):
-    """Wait for GPU memory, and start again if another job takes it. The job's time budget ends the retries."""
-    while True:
-        wait_for_gpu_memory(lease)
-        result = supervise_child(target, arguments, lease, failure)
-        if result is not None:
-            return result
-        print('Worker ran out of GPU memory; starting the job again', flush=True)
+    """Wait for the GPU and its memory, and start again if another job takes the memory. The time budget ends the retries."""
+    with gpu_turn(lease) as lock:
+        while True:
+            wait_for_gpu_memory(lease)
+            result = supervise_child(target, (*arguments, lock), lease, failure)
+            if result is not None:
+                return result
+            print('Worker ran out of GPU memory; starting the job again', flush=True)
 
 
 def transcribe_in_process(path, job, lease, asr_path, diarization_path):
@@ -836,7 +903,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed')
                         if job.get('kind') == 'alignment' else
                         ('local_processing_failed', 'local_model_unavailable', 'local_input_failed',
-                         'language_unsupported'))
+                         'language_unsupported', 'repeated_words'))
             # Take the code from the fixed list, never from the exception.
             code = next((failure for failure in failures if failure == message), failures[0])
             # Log first: the Fail call can raise too.
@@ -916,7 +983,7 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     while not stop.is_set():
         try:
             # A busy machine says that it is alive and leaves the job to another worker.
-            response = broker.call('Claim', {} if job_fits() else {'busy': True})
+            response = broker.call('Claim', {} if gpu_is_free() and job_fits() else {'busy': True})
             if response.get('job'):
                 idle_delay = 30
                 # A recovered lease retains its original watchdog budget, even
@@ -969,6 +1036,7 @@ def main():
     configured_input_host(INPUT_HOST)
     configured_private_r2(PRIVATE_R2_INPUT_HOST, PRIVATE_R2_INPUT_BUCKET)
     free_memory()  # Refuse to start on a host without the GPU.
+    gpu_is_free()  # Or on one where the lock file cannot be opened.
     args.work_dir.mkdir(parents=True, exist_ok=True)
     worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
     threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()

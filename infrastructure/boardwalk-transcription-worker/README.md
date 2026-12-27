@@ -2,21 +2,42 @@
 
 The worker polls the configured broker for bounded transcription work. Source input must match BOARDWALK_INPUT_HOST or the explicitly configured private object-storage origin. Tokens arrive on standard input. The relay reads its command and credential_command arrays from operator-owned JSON, fetches a credential in memory, and forwards it only to the owned child stdin. No host or credential-store entry is selected by this source. Use a process supervisor for restart and shutdown. The supplied user service is an installation example; configure its executable paths and relay file before use.
 
-Run the adjacent focused tests before changing a template or worker. Deployment needs separate authorization and configured credentials.
+Run the adjacent focused tests before changing a template or worker. Never run a test or the runtime check on a computer that has a live worker connected. Stop its relay first, or use another computer. Deployment needs separate authorization and configured credentials.
 
 ## Several workers
 
-Each GPU host runs one worker unless it passed the check below. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
+Each GPU host runs one worker. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
 
-Automatic drafts go only to workers with rank 0. Give that rank to the workers of one computer, and a higher rank to the workers of every other computer, so those stay free for staff.
+Automatic drafts go only to workers with rank 0. Give that rank to the worker of one computer, and a higher rank to the workers of the other computers, so those stay free for staff.
 
-### More than one worker on one host
+## One GPU job on each computer
 
-Workers on one host share the program, the runtime and the models. Each one needs its own worker ID and token, its own relay configuration and its own `--work-dir`. The lock and the job folder are in the work directory, so two workers with one directory stop each other. Each job needs the free memory that "GPU memory" names.
+Two GPU jobs at the same time can ruin each other's words without an error. On December 26, 2026, two test transcriptions ran on the AMD host beside a live draft. The draft was saved with one word repeated hundreds of times. A single job beside a draft gave no words, where the same clip alone gave 13. Two copies of one clip gave the same text on that day, so a good test does not prove that two jobs are safe.
 
-Check the host first. Transcribe one public recording alone, then two and three copies at the same time, and compare the text and the time. Use one worker when the text differs or when the copies together take longer than one after the other. Other GPU work on the host counts as a copy too.
+Every GPU job on the computer holds the lock file `/run/lock/gpu.lock` while it uses the GPU. The worker holds it for each transcription and each word alignment. `check_runtime.py` holds it too. While another job has the lock, an idle worker reports that it is busy and Boardwalk gives the job to another computer. A worker that already has a job waits, renews its lease and logs `Worker waits for the GPU lock`. The wait does not use the job's time budget. The process on the GPU keeps the lock until it ends, also when the worker dies first.
 
-Measured on the AMD host on December 26, 2026, with a 60-second clip: one job took 13 seconds, and two at once took 19 seconds with the same text. Of three at once, none finished in 55 seconds. A single job beside a production draft gave no words, where the same clip alone gave 13. So that host runs at most two.
+Start any other GPU job on the computer with the lock:
+
+```bash
+( flock 9 && <command> ) 9</run/lock/gpu.lock
+```
+
+This form works for every user. `flock <file> <command>` fails for the file of another user in this directory. The first worker start after a boot makes the file. Do not delete it: a job that holds the deleted file does not stop the next one. A container needs the file as a mount. A program in Windows cannot see the lock of its Linux guest, and a program that does not ask for the lock is not stopped.
+
+Run one worker on each host. A second one needs its own worker ID, token, relay configuration and `--work-dir`, and only waits for the first.
+
+What the sources say, read on December 26, 2026:
+
+- The driver shares one GPU between processes. It can save a running compute wave and continue it later ([module parameters](https://docs.kernel.org/gpu/amdgpu/module-parameters.html): `sched_policy`, `cwsr_enable`). Both are on for the AMD host.
+- Its GPU uses the memory of the computer. When the kernel moves or changes memory of a GPU process, the driver stops all GPU queues of that process and starts them again (`svm_range_evict` in [kfd_svm.c](https://github.com/torvalds/linux/blob/v7.0/drivers/gpu/drm/amd/amdkfd/kfd_svm.c), `amdgpu_hmm_invalidate_hsa` in [amdgpu_hmm.c](https://github.com/torvalds/linux/blob/v7.0/drivers/gpu/drm/amd/amdgpu/amdgpu_hmm.c)). The host's kernel log shows this restore work on that day, and no GPU fault or reset.
+- AMD names one known fault of this GPU, a wrong size of the save area, and kernel 6.18.4 or later as the fix ([Strix Halo](https://rocm.docs.amd.com/en/latest/how-to/system-optimization/strixhalo.html)). The host has kernel 7.0 with that fix, so this is not the cause.
+- No source says that two jobs can change each other's results, and none says that they cannot. The faulty step is not known. The lock removes the condition, not the fault.
+
+## Repeated words
+
+A transcript is a failed attempt when more than half of its words only repeat the word before them, and at least 30 words do. The worker fails the job with `repeated_words` before it looks for speakers. Boardwalk checks the same rule when a result arrives, so an older worker cannot store such a transcript either. It then ends the attempt, and the worker logs `Worker job lease ended`. The next free worker tries the job. When there is none, the same worker tries again. After 3 failed attempts, or when no worker can try, the job ends without a transcript, or goes to a paid service if the request allows one.
+
+The numbers and their reasons are beside `REPEATED_WORD_SHARE` in `worker.py`. A recording where one word fills more than half of the speech, for example a long chant, gets no free transcript.
 
 ## Language and missing words
 
@@ -24,7 +45,7 @@ A job with `detectLanguage` is an automatic draft. The worker listens to at most
 
 Each result has `missedSpeechSeconds`: the most seconds of speech between two words that follow each other. The speech comes from the silence filter. A recording without speech gives an empty transcript.
 
-Deploy Functions before you update a worker, because older Functions refuse these fields.
+Deploy Functions before you update a worker, because older Functions refuse these fields and the error code `repeated_words`.
 
 ## Relay link
 
@@ -93,7 +114,7 @@ The models come from Hugging Face at these revisions. The pyannote model needs a
 
 ## Runtime check
 
-The check runs transcription, speaker detection and word alignment on both speech fixtures. It also checks that startup refuses a changed model before it reads a credential. It never claims a job. The first run on a host is slower because the GPU code is compiled and cached.
+The check runs transcription, speaker detection and word alignment on both speech fixtures. It also checks that startup refuses a changed model before it reads a credential. It never claims a job. Run it only while no live worker is connected to the computer. It also waits for the GPU lock. The first run on a host is slower because the GPU code is compiled and cached.
 
 Set `RUNTIME_PYTHON` to `<directory>/venv/bin/python` and the other variables to the model folders, the Qwen revision and the SHA-256 that Boardwalk expects:
 
