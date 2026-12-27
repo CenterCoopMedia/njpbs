@@ -401,6 +401,50 @@ it.each([{ enabled: false }, { localEnabled: false }])("refuses an initial local
   expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(0);
 });
 
+describe("a doubtful free transcript", () => {
+  const ready = { active: false, phase: "ready", outputs: { txt: "text" }, doubtful: true };
+  const again = (newAttemptOf) => call("request", { ...identity, ...settings, provider: "local", newAttemptOf });
+  async function doubtful(changes = {}) {
+    const id = (await call("request", { ...identity, ...settings, provider: "local" })).body.transcript.id;
+    await ref(id).update({ ...ready, ...changes });
+    return id;
+  }
+
+  it("can be made again, and stays until the new one is ready", async () => {
+    const processor = { read: async () => [{ speaker: "spk_0", startSeconds: 0, endSeconds: 1, text: "Saved words" }] };
+    const shown = async () => (await call("get", { ...identity, ...settings }, { processor })).body.transcript.id;
+    const first = await doubtful(), before = (await ref(first).get()).data();
+    // Only a request for a new attempt makes it again.
+    expect((await call("request", { ...identity, ...settings, provider: "local" })).body).toMatchObject({ cached: true, transcript: { id: first } });
+    const second = await again(first), id = second.body.transcript.id;
+    expect(second.body).toMatchObject({ cached: false, transcript: { state: "queued" } });
+    expect((await ref(id).get()).data()).toMatchObject({ provider: "local", requestedProvider: "local", previousTranscriptId: first });
+    expect((await again(first)).body).toMatchObject({ cached: true, transcript: { id } });
+    expect(await shown()).toBe(first);
+    expect((await ref(first).get()).data()).toEqual(before);
+    await ref(id).update(ready);
+    expect(await shown()).toBe(id);
+    // The first one had its new attempt. The new one is doubtful too, so it can have its own.
+    expect((await again(first)).body).toMatchObject({ cached: true, transcript: { id } });
+    const third = await again(id);
+    expect(third.body.cached).toBe(false);
+    expect([first, id]).not.toContain(third.body.transcript.id);
+  });
+
+  it("can be made again after a new attempt fails", async () => {
+    const first = await doubtful(), failed = (await again(first)).body.transcript.id;
+    await ref(failed).update({ active: false, phase: "needs_reconciliation", errorCode: "repeated_words" });
+    expect((await again(failed)).body).toMatchObject({ cached: false, transcript: { state: "queued" } });
+  });
+
+  it.each([["reviewed", { editRevision: 1, reviewedRevision: 1 }], ["edited", { editRevision: 1, reviewedRevision: null }],
+    ["approved for captions", { captionApproval: { contentHash: "a".repeat(64) } }], ["not doubtful", { doubtful: false }]])(
+    "is never made again when it is %s", async (_, changes) => {
+      const id = await doubtful(changes);
+      expect((await again(id)).body).toMatchObject({ cached: true, transcript: { id } });
+    });
+});
+
 it("fails closed when the free retry record of a transcript is malformed", async () => {
   const previous = await uncertain();
   const record = createHash("sha256").update(JSON.stringify(["free-transcript-retry-predecessor-v1", previous])).digest("hex");

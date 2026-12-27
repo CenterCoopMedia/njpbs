@@ -72,7 +72,12 @@ export interface VideoProcessingStatus {
   statusCode: string | null;
   localStage?: "downloading" | "preparing" | "transcribing" | "aligning" | "diarizing" | "finalizing" | null;
   fallbackReason?:
-    "local_worker_unavailable" | "local_processing_failed" | "local_model_unavailable" | "local_input_failed" | null;
+    | "local_worker_unavailable"
+    | "local_processing_failed"
+    | "local_model_unavailable"
+    | "local_input_failed"
+    | "repeated_words"
+    | null;
   estimatedAwsChargeUsd?: number | null;
 }
 

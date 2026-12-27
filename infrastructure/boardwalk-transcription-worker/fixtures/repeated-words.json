@@ -1,0 +1,58 @@
+[
+  {
+    "name": "a draft with the shape of the ruined one: 71% repeated words",
+    "text": "the council voted on the new budget last night and then",
+    "word": "the",
+    "times": 30,
+    "repeat": 12,
+    "ruined": true
+  },
+  {
+    "name": "the same word with other signs and capitals",
+    "text": "we",
+    "word": "You, you! YOU",
+    "times": 12,
+    "repeat": 1,
+    "ruined": true
+  },
+  {
+    "name": "only signs",
+    "text": "we",
+    "word": "!!!",
+    "times": 40,
+    "repeat": 1,
+    "ruined": true
+  },
+  {
+    "name": "a song that repeats words, sung twenty times",
+    "text": "Row, row, row your boat, gently down the stream. Merrily, merrily, merrily, merrily, life is but a dream.",
+    "word": "",
+    "times": 0,
+    "repeat": 20,
+    "ruined": false
+  },
+  {
+    "name": "the refrain of The Bells, read twenty times",
+    "text": "To the swinging and the ringing Of the bells, bells, bells, Of the bells, bells, bells, bells, Bells, bells, bells, To the rhyming and the chiming of the bells!",
+    "word": "",
+    "times": 0,
+    "repeat": 20,
+    "ruined": false
+  },
+  {
+    "name": "a short chant",
+    "text": "",
+    "word": "USA!",
+    "times": 30,
+    "repeat": 1,
+    "ruined": false
+  },
+  {
+    "name": "a long chant between speeches: exactly half of the words",
+    "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten ",
+    "word": "go",
+    "times": 61,
+    "repeat": 1,
+    "ruined": false
+  }
+]

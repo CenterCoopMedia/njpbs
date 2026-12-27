@@ -22,11 +22,13 @@ const WORKER_AWAY_MS = 5 * 60_000;
 const MAX_LOCAL_FAILURES = 3;
 const STAGES = new Set(["downloading", "preparing", "transcribing", "aligning", "diarizing", "finalizing"]);
 const UNSUPPORTED_LANGUAGE = "language_unsupported";
+const REPEATED_WORDS = "repeated_words";
 const FAILURES = new Set([
   "local_processing_failed",
   "local_model_unavailable",
   "local_input_failed",
   UNSUPPORTED_LANGUAGE,
+  REPEATED_WORDS,
 ]);
 const LANGUAGES = new Set(["en-US", "es-US"]);
 // A transcript is doubtful when more than this share of its words have a low confidence, or when it has no words
@@ -35,6 +37,10 @@ const LANGUAGES = new Set(["en-US", "es-US"]);
 const LOW_CONFIDENCE = 0.5;
 const DOUBTFUL_WORD_SHARE = 0.15;
 const DOUBTFUL_MISSED_SECONDS = 10;
+// A transcript that repeats one word this much is a failed attempt. The worker checks the same rule before it sends a
+// result, and its worker.py gives the reason for the numbers. An older worker sends the result, so it is checked here.
+const REPEATED_WORD_SHARE = 0.5;
+const MIN_REPEATED_WORDS = 30;
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const slotRef = (firestore, workerId = WORKER_ID) => firestore.collection(WORKERS).doc(workerId);
@@ -236,6 +242,16 @@ function validateWords(segment) {
     previous = word.startSeconds;
   }
   return segment.words.length;
+}
+/** Whether most words only repeat the word before them. */
+function repeatsOneWord(segments) {
+  const words = segments.flatMap(({ words: timed, text }) => timed?.map((word) => word.text) ?? text.split(/\s+/));
+  // A word of only signs, such as "!!!", stays as it is.
+  const keys = words
+    .map((word) => word.trim().toLowerCase())
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, "") || word);
+  const repeated = keys.filter((key, index) => index > 0 && key === keys[index - 1]).length;
+  return repeated >= MIN_REPEATED_WORDS && repeated > REPEATED_WORD_SHARE * keys.length;
 }
 /** How far a person can trust the words. A word without a confidence counts as certain. */
 function transcriptQuality(segments, missedSpeechSeconds = 0) {
@@ -463,8 +479,12 @@ async function failLocalJob(args) {
       };
       const slots = await readSlots(tx, args.firestore);
       await countLocalFailure(tx, args.firestore, worker.id, job, args.request.errorCode, now);
-      if (someWorkerCanTry(slots, { ...job, ...attempts }, now)) {
-        tx.update(ref, localRetryChanges(job, attempts, now));
+      // Another GPU job can ruin the words, so the same worker may try again when no other one can.
+      const { localFailureCount } = attempts;
+      const tries = args.request.errorCode === REPEATED_WORDS ? [attempts, { localFailureCount }] : [attempts];
+      const next = tries.find((changes) => someWorkerCanTry(slots, { ...job, ...changes }, now));
+      if (next) {
+        tx.update(ref, localRetryChanges(job, next, now));
         setSlot(tx, args.firestore, worker, { lastSeenAt: now });
         return { fallback: false, retry: true };
       }
@@ -499,6 +519,11 @@ async function completeLocalJob(args) {
   // A worker that did not listen for the language can write a Spanish video with English settings.
   if (checked.job.automatic && !spokenLanguage) throw invalid("Transcript result is invalid");
   const segments = validateSegments(args.request.segments, checked.job);
+  if (repeatsOneWord(segments)) {
+    await failLocalJob({ ...args, request: { ...args.request, errorCode: REPEATED_WORDS } });
+    // The attempt is over, so the worker must not report it again.
+    throw invalid("Transcript repeats one word", 409);
+  }
   await args.assertBillingEnabled();
   const outputs = await args.writeExports(checked.job, segments);
   return withLocalLease({
