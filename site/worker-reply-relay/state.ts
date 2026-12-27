@@ -114,10 +114,14 @@ export async function openToken(
   }
 }
 
-/** One object per person. `message` identifies one answer, so a retry by the mail server is not sent twice. */
-export function sendCounter(namespace: StateNamespace, person: string) {
+/**
+ * `message` identifies one message, so a repeated delivery by the mail server is not sent twice.
+ * Answers share one object per person, which also counts the daily cap. Each incoming message has
+ * its own object, so incoming mail has no cap.
+ */
+export function sendRecord(namespace: StateNamespace, kind: "person" | "incoming", id: string) {
   const run = async (operation: "reserve" | "sent" | "failed", message: string) =>
-    call(namespace, `person:${await digest(person)}`, { operation, message });
+    call(namespace, `${kind}:${await digest(id)}`, { operation, message });
   return {
     reserve: (message: string) => run("reserve", message) as Promise<"send" | "duplicate" | "busy" | "cap">,
     sent: (message: string) => run("sent", message),
@@ -158,7 +162,7 @@ export class ReplyRelayState {
       await storage.put("attempts", attempts);
       return Response.json("failed");
     }
-    // "busy": another delivery of this answer is being sent, or stopped before it
+    // "busy": another delivery of this message is being sent, or stopped before it
     // reported a result. The mail server tries again until the result is known or
     // the entry is a day old.
     if (known) return Response.json(known.sent ? "duplicate" : "busy");

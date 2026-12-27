@@ -67,7 +67,7 @@ function setup() {
     const bytes = new TextEncoder().encode(raw.replace(/\r?\n/g, "\r\n"));
     const headers = new Headers();
     for (const line of raw.split(/\r?\n\r?\n/)[0].split(/\r?\n(?!\s)/)) {
-      headers.append(line.slice(0, line.indexOf(":")), "present");
+      headers.append(line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).replace(/\s+/g, " "));
     }
     const setReject = vi.fn();
     await worker.email({ from, to, headers, raw: new Blob([bytes]).stream(), rawSize, setReject, forward }, env);
@@ -176,7 +176,62 @@ describe("mail to a station address", () => {
     send.mockRejectedValue(Object.assign(new Error(`refused ${VIEWER}`), { code: "E_DAILY_LIMIT_EXCEEDED" }));
     expect((await deliver(fixture("viewer-message"))).forward).toHaveBeenCalledOnce();
     const forward = vi.fn(async () => Promise.reject(new Error(`refused ${STAFF}`)));
-    await expect(deliver(fixture("viewer-message"), { forward })).rejects.toThrow(/^njpbs-reply-relay: forwarding/);
+    const another = fixture("viewer-message").replace("question-2@", "question-3@");
+    await expect(deliver(another, { forward })).rejects.toThrow(/^njpbs-reply-relay: forwarding/);
+  });
+
+  it("reaches staff once when the mail server delivers it again", async () => {
+    const { deliver, send } = setup();
+    const raw = fixture("viewer-message");
+    await deliver(raw);
+    const again = await deliver(`Received: from second-try.example.org; Sun, 27 Dec 2026 17:00:00 +0000\n${raw}`);
+    expect(again.refusal).toBeUndefined();
+    expect(again.forward).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+
+    // A sender's program can use one message ID for different messages.
+    await deliver(raw.replace("JVBERi0xLjQK", "JVBERi0xLjcK"));
+    await deliver(raw.replace("Subject:", "Reply-To: writer@form.example.org\nSubject:"));
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("forwards an automatic message once when it is delivered again", async () => {
+    const { deliver } = setup();
+    const raw = `Precedence: bulk\n${fixture("viewer-message")}`;
+    expect((await deliver(raw)).forward).toHaveBeenCalledOnce();
+    expect((await deliver(raw)).forward).not.toHaveBeenCalled();
+  });
+
+  it("forwards a message over the size limit each time, because its content is not compared", async () => {
+    const { deliver } = setup();
+    const large = { rawSize: MAX_MESSAGE_BYTES + 1 };
+    expect((await deliver(fixture("viewer-message"), large)).forward).toHaveBeenCalledOnce();
+    expect((await deliver(fixture("viewer-message"), large)).forward).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a retry while the first delivery is still being sent", async () => {
+    const { deliver, send } = setup();
+    let finish = () => {};
+    send.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
+    const first = deliver(fixture("viewer-message"));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    await expect(deliver(fixture("viewer-message"))).rejects.toThrow("the same message is being sent");
+    finish();
+    await first;
+    await deliver(fixture("viewer-message"));
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("delivers again after a failure and when the store is down", async () => {
+    const { deliver, send, env } = setup();
+    send.mockRejectedValueOnce(new Error("down"));
+    const forward = vi.fn(async () => Promise.reject(new Error("down")));
+    await expect(deliver(fixture("viewer-message"), { forward })).rejects.toThrow(/forwarding failed/);
+    await deliver(fixture("viewer-message"));
+    expect(send).toHaveBeenCalledTimes(2);
+
+    env.RELAY_STATE = { idFromName: (name) => name, get: () => ({ fetch: () => Promise.reject(new Error("down")) }) };
+    expect((await deliver(fixture("viewer-message"))).forward).toHaveBeenCalledOnce();
   });
 
   it("stops a copy that comes back", async () => {
@@ -391,5 +446,135 @@ describe("an answer from staff", () => {
     const to = await relayAddress();
     send.mockRejectedValueOnce(Object.assign(new Error(VIEWER), { code: "E_RECIPIENT_SUPPRESSED" }));
     expect((await answer(fixture("gmail-answer"), to)).refusal).toMatch(/mail service refused/);
+  });
+});
+
+describe("the subject of an answer", () => {
+  it.each([
+    ["Re: [EXTERNAL] Test", "Re: Test"],
+    ["[EXTERNAL] Re: Test", "Re: Test"],
+    ["Re: [External]: RE: [EXTERNAL] Test [2 of 3]", "Re: RE: Test [2 of 3]"],
+    ["Re: [Schedule] Test", "Re: [Schedule] Test"],
+    ["Re: What does [EXTERNAL] mean?", "Re: What does [EXTERNAL] mean?"],
+    ["[EXTERNAL]", "(no subject)"],
+  ])("turns the subject %j into %j", async (subject, expected) => {
+    const { relayAddress, answer, send } = setup();
+    await answer(fixture("gmail-answer").replace(/^Subject: .*$/m, `Subject: ${subject}`), await relayAddress());
+    expect(send.mock.calls[0][0].subject).toBe(expected);
+  });
+});
+
+describe("the signature of an answer", () => {
+  const LOGO = '<img src="cid:ii_logo1" alt="Other Organization">';
+  const INNER = `<div dir="ltr"><b>Private Nickname</b><br>Other Organization<br>${LOGO}<a href="https://other.example.org/">Website</a></div>`;
+  const WEB = `<div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">${INNER}</div>`;
+  const PREFIX = '<span class="gmail_signature_prefix">-- </span><br>';
+  const QUOTED = `<div class="gmail_attr" dir="ltr">On Sun, Viewer wrote:<br></div><blockquote class="gmail_quote" style="margin:0"><p>When does it start?</p><div class="m_-12gmail_signature" data-smartmail="gmail_signature">Viewer Signature</div><div data-smartmail="gmail_signature">Viewer Phone</div></blockquote>`;
+  const QUOTE = `<br><div class="gmail_quote gmail_quote_container">${QUOTED}</div>`;
+  const TYPED = '<div dir="ltr"><div>At 8.</div><div><br></div><div>Regards &amp; thanks</div>';
+  const STATION_SIGNATURE = "<div>Staff Name<br>NJ PBS</div>";
+
+  const sendHtml = async (html: string, { title, logo = false }: { title?: string; logo?: boolean } = {}) => {
+    const { relayAddress, answer, send, env } = setup();
+    env.RELAY_ADDRESSES_JSON = JSON.stringify({ [STATION]: { name: "Staff Name", title, email: STAFF } });
+    const file = (id: string) =>
+      `--mix\nContent-Type: image/png; name="${id}.png"\nContent-Disposition: inline; filename="${id}.png"\nContent-ID: <${id}>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgo=\n`;
+    const head = fixture("gmail-answer").split(/\nContent-Type: multipart/)[0];
+    const raw = `${head}
+Content-Type: multipart/mixed; boundary="mix"
+
+--mix
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset="UTF-8"
+
+Text part as Gmail wrote it
+--alt
+Content-Type: text/html; charset="UTF-8"
+
+${html}
+--alt--
+${logo ? file("ii_logo1") + file("ii_photo") : ""}--mix--
+`;
+    expect((await answer(raw, await relayAddress())).refusal).toBeUndefined();
+    return send.mock.calls[0][0];
+  };
+
+  it.each([
+    ["Gmail on the web, above the quote", `${TYPED}<br clear="all"><div><br></div>${PREFIX}${WEB}</div>${QUOTE}`],
+    ["Gmail on the web, below the quote", `${TYPED}</div>${QUOTE}<br clear="all"><br>${PREFIX}${WEB}`],
+    [
+      "Gmail on the web, after an answer between quoted lines",
+      `${TYPED}</div><div class="gmail_quote">${QUOTED}<div><br clear="all"></div>${PREFIX}${WEB}</div>`,
+    ],
+    ["Gmail on Android", `${TYPED}</div><br><div data-smartmail="gmail_signature" dir="auto">${INNER}</div>${QUOTE}`],
+    ["Gmail on iOS", `${TYPED}</div><div><br></div><div dir="ltr" class="gmail_signature">${INNER}</div>${QUOTE}`],
+  ])("is replaced in the form of %s", async (_name, html) => {
+    const sent = await sendHtml(html);
+    for (const part of [sent.html, sent.text]) {
+      expect(part).not.toMatch(/Private Nickname|Other Organization|other\.example|Website|-- /);
+      expect(part).toMatch(/At 8\./);
+      expect(part).toMatch(/When does it start\?/);
+      expect(part).toContain("Viewer Signature");
+      expect(part).toContain("Viewer Phone");
+    }
+    expect(sent.html!.split(STATION_SIGNATURE)).toHaveLength(2);
+    expect(sent.text).toContain("At 8.\n\nRegards & thanks\n");
+    expect(sent.text!.split("Staff Name\nNJ PBS")).toHaveLength(2);
+    expect(sent.text).toMatch(/^> When does it start\?$/m);
+  });
+
+  it("has the title of the person on its own line", async () => {
+    const sent = await sendHtml(`${TYPED}${WEB}</div>`, { title: "Editor <News>" });
+    expect(sent.html).toContain("<div>Staff Name<br>Editor &lt;News&gt;<br>NJ PBS</div>");
+    expect(sent.text).toBe("At 8.\n\nRegards & thanks\nStaff Name\nEditor <News>\nNJ PBS");
+  });
+
+  it("takes its logo away and keeps other pictures", async () => {
+    const files = async (html: string) =>
+      (await sendHtml(html, { logo: true })).attachments.map(({ contentId }) => contentId);
+    expect(await files(`${TYPED}<img src="cid:ii_photo">${WEB}</div>`)).toEqual(["ii_photo"]);
+    // The same picture also stands in the answer.
+    expect(await files(`${TYPED}${LOGO}${WEB}</div>`)).toEqual(["ii_logo1", "ii_photo"]);
+    expect(await files(`<table background="cid:ii_logo1"></table>${WEB}`)).toContain("ii_logo1");
+    expect(await files(`<p style="background:url(cid:ii_logo1)">At 8.</p>${WEB}`)).toContain("ii_logo1");
+  });
+
+  it("is replaced in deeply nested HTML", async () => {
+    const depth = 2_500;
+    const sent = await sendHtml(`${"<div>".repeat(depth)}At 8.${WEB}${"</div>".repeat(depth)}`);
+    expect(sent.text).toBe("At 8.\nStaff Name\nNJ PBS");
+  });
+
+  it.each([
+    ["a signature that Gmail did not mark", `${TYPED}<div>-- <br>Typed Name<br>Typed Organization</div></div>${QUOTE}`],
+    ["a signature in quoted mail only", `${TYPED}</div>${QUOTE}`],
+    [
+      "a signature in a forwarded message",
+      `${TYPED}</div><div class="gmail_quote">---------- Forwarded message ---------<br>${WEB}</div>`,
+    ],
+    [
+      "a signature in a forwarded message with a quote",
+      `${TYPED}</div><div class="gmail_quote">---------- Forwarded message ---------<br>${WEB}<blockquote>Old</blockquote></div>`,
+    ],
+    [
+      "a signature below a quote in a forwarded message",
+      `<div class="gmail_quote"><div class="gmail_attr">Forwarded message<br>From: <strong class="gmail_sendername">Viewer</strong></div><blockquote>Old</blockquote>${WEB}</div>`,
+    ],
+    ["a marked block that holds quoted mail", `<div class="gmail_signature">At 8.${QUOTE}</div>`],
+  ])("leaves %s and the text part as they are", async (_name, html) => {
+    const sent = await sendHtml(html);
+    expect(sent.text!.trim()).toBe("Text part as Gmail wrote it");
+    expect(sent.html).toContain(html);
+  });
+
+  it("keeps lists, links, tables and line breaks in the text part", async () => {
+    const sent = await sendHtml(
+      `<p>First</p><p>Second<br>line</p><ul><li>One</li><li>Two</li></ul><table><tr><td>A</td><td>B</td></tr></table><a href="https://example.org/a">Page</a> and <a href="https://example.org/b">https://example.org/b</a>${WEB}`,
+    );
+    expect(sent.text).toBe(
+      "First\n\nSecond\nline\n\n- One\n- Two\nA B\nPage <https://example.org/a> and https://example.org/b\nStaff Name\nNJ PBS",
+    );
   });
 });
