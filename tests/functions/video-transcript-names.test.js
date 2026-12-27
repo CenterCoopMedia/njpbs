@@ -70,6 +70,36 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
   expect(suggested('We met Mirru there.')).toEqual([{ from: 'Mirru', to: 'Mirro' }]);
 });
 
+describe('a change that can correct a name', () => {
+  const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
+    'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
+    'Ada Nguyen', 'Maria Mirro'];
+  const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
+  const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
+
+  it.each([
+    ['Governor Marche', 'Gov. Marsh'], ['Marche', 'Marsh'], ['asia', 'Aja'], ['Asia', 'Aja'], ['the caucus', 'Secaurus'], ['Lin Ton', 'Lington'],
+    ['Dora Other', 'Cleo Marsh'], ['Samlington', 'Sam Lington'], ['Gov. J. Marche', 'Gov. Cleo Marsh'], ['VBZ', 'WXYZ'], ['WXYZS', 'WXYZ'],
+    ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'],
+  ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
+
+  it.each([
+    ['only a title', 'Governor', 'Gov'], ['only a title', 'Gov', 'Senator'],
+    ['a date', 'DEP', 'Dec'], ['words of two names', 'Jerseyans', 'Jersey, Nov'], ['words of two names', 'Dora Other', 'Marsh Example'],
+    ['a longer name that sounds different', 'Atlantic', 'Mayor Interview'], ['a longer name that sounds different', 'people', 'Cleo Marsh'],
+    ['an ordinary word that sounds different', 'building', 'Government'], ['an ordinary word of the transcript', 'found', 'Fund'],
+    ['another form of the word', 'new', 'News'], ['another form of the word', 'Democrat', 'Democrats'],
+    ['the end of a sentence', 'Marche. Thank you, Aja', 'Marsh'],
+    ['a short first name', 'Ben', 'Benjamin'], ['a short first name', 'Mike', 'Michael'],
+  ])('drops %s: "%s" to "%s"', (_, from, to) => expect(fits(from, to)).toBe(false));
+
+  it('takes no title, date, person of a body or other form as the spelling of a name', () => {
+    const suggested = value => names.nameSuggestions(value, known);
+    expect(suggested('We asked the DEP, a Congressman, a Democrat and Senater there.')).toEqual([]);
+    expect(suggested('We asked Gov. Marsch there.')).toEqual([{ from: 'Gov. Marsch', to: 'Gov. Marsh' }]);
+  });
+});
+
 it('counts how the transcript spells the names of the title and the description', () => {
   const video = { name: 'A walk with Ada Example', description: 'With Ben Sample, Cleo Marsh and Dan Story.' };
   const spelled = value => names.spelledNames(video, [text(value)]);
@@ -149,7 +179,7 @@ describe('with the database', () => {
   });
 
   it('knows the names of the video, the related published stories and the list, in that order', async () => {
-    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'], description: 'Filmed in Sample Falls.' }));
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'], description: 'Filmed in Sample Falls with the Mayor in Nov. 2026.' }));
     await Promise.all([
       db.doc('cmsPosts/new').set(story('A day with Cleo Story', '2026-12-02', { credits: [{ kind: 'registered', authorId: 'a', displayName: 'Dan Author' }] })),
       db.doc('cmsPosts/hidden').set(story('A day with Withdrawn Person', '2026-12-03', {}, false)),

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "title": "Fewer wrong name suggestions in transcripts",
+  "body": "Transcripts showed some buttons that changed a word which was not a name, such as a title, a month or an ordinary word, or a short first name such as Mike. Boardwalk now leaves these out, also in the transcripts that you already have. Some wrong suggestions can remain, so listen to the passage before you use one. The text of your transcripts does not change.",
+  "prs": []
+}

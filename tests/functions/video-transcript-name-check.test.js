@@ -305,6 +305,18 @@ describe('the second run as a job', () => {
   });
 });
 
+describe('the answer of the second run', () => {
+  beforeEach(startCheck);
+
+  it('keeps no heard words that are not the name', async () => {
+    await db.doc(`${worker.JOBS}/${id}`).update({ knownNames: ['Gov. Example', 'Benjamin Sample'] });
+    processor.readOriginal.mockResolvedValue([passage('We met Governor Example and Ben Sampel.', 0.5)]);
+    const { leaseToken } = await claim();
+    await check.completeNameCheck(args({ jobId: id, leaseToken, passages: [{ index: 0, text: 'We met Gov. Example and Benjamin Sample.' }] }));
+    expect((await read(db.doc(`${worker.JOBS}/${id}`))).heardNames).toEqual([{ index: 0, from: 'Ben Sampel', to: 'Benjamin Sample' }]);
+  });
+});
+
 describe('with the sound that the worker still has', () => {
   beforeEach(startCheck);
   const sha256 = 'f'.repeat(64);
@@ -370,5 +382,7 @@ it('shows the heard names until staff change the words or review the transcript'
   [passage(text)]).segments[0].nameSuggestions;
   expect(shown('We asked Ada Exampel at VBZ.')).toEqual([{ from: 'Ada Exampel', to: 'Ada Example' }, { from: 'VBZ', to: 'WXYZ' }]);
   expect(shown('We asked her at WXYZ.')).toBeUndefined();
+  // A name that was stored before the rule for it.
+  expect(shown('We met Governor Example.', { knownNames: ['Gov. Example'], heardNames: [{ index: 0, from: 'Governor', to: 'Gov' }] })).toBeUndefined();
   expect(shown('We asked Ada Exampel at VBZ.', { reviewedRevision: 0 })).toBeUndefined();
 });

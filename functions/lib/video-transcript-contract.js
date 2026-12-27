@@ -9,7 +9,7 @@ const { parseSourceMediaRendition } = require("./source-media-rendition");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { captionCues, editCaptions, numberedCaptions } = require("./video-caption-cues");
 const { captionPlace, parseCaptionEdits } = require("./caption-edits");
-const { nameSuggestions } = require("./video-transcript-names");
+const { fittingNames, nameSuggestions } = require("./video-transcript-names");
 const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
@@ -610,6 +610,10 @@ function transcriptPage(job, segments, cursor) {
   }
   const end = Math.min(offset + PAGE_SIZE, segments.length);
   const known = job.knownNames ?? [];
+  // The marks end when a person has checked the transcript.
+  const isReviewed = job.reviewedRevision === (job.editRevision ?? 0);
+  // The rule for a name can change after the second run, so it also decides here.
+  const heard = isReviewed ? [] : fittingNames(job.heardNames ?? [], known, segments);
   return {
     ...transcriptSummary(job),
     captionVersion: captions,
@@ -622,15 +626,13 @@ function transcriptPage(job, segments, cursor) {
     ],
     segments: segments.slice(offset, end).map((segment, index) => {
       const place = offset + index;
-      // The marks end when a person has checked the transcript.
-      const suggestions =
-        job.reviewedRevision === (job.editRevision ?? 0)
-          ? []
-          : withHeardNames(
-              segment.text,
-              nameSuggestions(segment.text, known),
-              (job.heardNames ?? []).filter((name) => name.index === place),
-            );
+      const suggestions = isReviewed
+        ? []
+        : withHeardNames(
+            segment.text,
+            nameSuggestions(segment.text, known),
+            heard.filter((name) => name.index === place),
+          );
       return { ...segment, index: place, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
     }),
     captions: pageCaptions(segments, offset, end),
