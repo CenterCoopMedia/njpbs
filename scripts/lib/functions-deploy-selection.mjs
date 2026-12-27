@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
+import { PRIVATE_INPUTS } from "./functions-configuration.mjs";
 
 /**
  * Which Functions a CMS release deploys (scripts/deploy-cms.mjs), and which live Functions run older code
@@ -10,11 +11,12 @@ import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
  * when its module closure in the function graph (fingerprintFunctionGraph) has the same fingerprint at that commit
  * and at the source; of functions/index.js, the fingerprint holds the startup code and the Function's own
  * registration line. Every Function deploys when the graph cannot be built; when the inputs shared by all Functions
- * (startup modules, lockfiles, build configuration, that startup code), the Functions configuration table, or a
- * Functions file that no export reaches differ; when a deploy entry changed since that commit; or
- * when a runtime variable differs from the live one. One of those, CMS_FUNCTIONS_RENDER_INPUTS, is the hash of the
- * deployment input values, because the graph renders old and new source with today's values. The two
- * per-commit stamps reach only the Functions whose closure reads them.
+ * (startup modules, the Functions lockfile, the contract compiler, build configuration, that startup code) or a
+ * Functions file that no export reaches differ; when a deploy entry changed since that commit; or when
+ * CMS_FUNCTIONS_RENDER_INPUTS differs from the live one. That variable is the hash of the deployment input values,
+ * because the graph renders old and new source with today's values. Another changed runtime variable reaches the
+ * Functions that name it (parametersOfEvery has the exceptions), and the two per-commit stamps the Functions whose
+ * closure reads them.
  */
 
 const run = promisify(execFile);
@@ -29,7 +31,6 @@ export const DEPLOY_ALL_PATHS = Object.freeze([
   "scripts/configure-cms-functions.mjs",
   "scripts/resolve-media-purge.sh",
   "scripts/resolve-cost-ledger-pulls.sh",
-  "scripts/lib/cms-firebase-deploy.mjs",
 ]);
 
 const shortName = (fn) => fn.name.split("/").at(-1);
@@ -39,15 +40,19 @@ export function gitSelectionSource({ cwd, env = process.env } = {}) {
   return {
     graphAt: (sha) => fingerprintFunctionGraph(sha, { cwd, env, includeRuntimeInputs: true }),
     async changedSince(sha, head) {
-      try {
-        await run("git", ["diff", "--quiet", sha, head, "--", ...DEPLOY_ALL_PATHS], { cwd });
-        return false;
-      } catch (error) {
-        if (error.code === 1) return true;
-        throw error;
-      }
+      const { stdout } = await run("git", ["diff", "--name-only", sha, head, "--", ...DEPLOY_ALL_PATHS], { cwd });
+      return stdout.split("\n").filter(Boolean);
     },
   };
+}
+
+/**
+ * The parameters of `keys` whose new value every Function must get: a private one, whose live values the release and
+ * the drift check compare on every Function, and one that no Function names, because its reader is then unknown.
+ * Another parameter goes to the Functions that name it; the rest keep the old value, which they cannot read.
+ */
+export function parametersOfEvery(keys, readers) {
+  return keys.filter((key) => PRIVATE_INPUTS.includes(key) || !readers?.[key]?.length);
 }
 
 /**
@@ -72,8 +77,7 @@ export async function closureChanges({ head, live, graphAt, changedSince }) {
           if (!at?.graph) return { graph: null };
           // A module that export closures reach counts in their fingerprints, so only the rest is shared.
           if (at.deploySharedFingerprint !== current.deploySharedFingerprint) return { all: "shared_inputs_changed" };
-          if (at.configurationContract !== current.configurationContract) return { all: "configuration_table_changed" };
-          return (await changedSince(revision, head)) ? { all: "deploy_entry_changed" } : { graph: at };
+          return (await changedSince(revision, head)).length ? { all: "deploy_entry_changed" } : { graph: at };
         })(),
       );
     const at = await prior.get(revision);
@@ -113,12 +117,7 @@ export async function selectFunctionDeploy({
   // A managed parameter that left the environment must leave the live Functions too.
   const config = [...new Set([...Object.keys(expected), ...managed])].filter((key) => !STAMP_KEYS.includes(key));
   const differ = new Set(present.flatMap((fn) => config.filter((key) => vars(fn)[key] !== expected[key])));
-  if (differ.size)
-    return all(
-      [...differ].every((key) => key === "CMS_FUNCTIONS_RENDER_INPUTS")
-        ? "render_inputs_changed"
-        : "runtime_config_changed",
-    );
+  if (differ.has("CMS_FUNCTIONS_RENDER_INPUTS")) return all("render_inputs_changed");
   if (!secretChanges) return all("secret_versions_unread");
   const closure = await closureChanges({
     head,
@@ -127,7 +126,8 @@ export async function selectFunctionDeploy({
     live: present.map((fn) => ({ name: shortName(fn), revision: vars(fn).CMS_ADMIN_BUILD_REVISION })),
   });
   if (closure.all) return all(closure.all);
-  const { reads, rendererReaders } = closure.graph;
+  const { reads, rendererReaders, parameterReaders } = closure.graph;
+  if (parametersOfEvery([...differ], parameterReaders).length) return all("runtime_config_changed");
   const reasons = {};
   for (const name of sorted) {
     const fn = byName.get(name);
@@ -135,7 +135,13 @@ export async function selectFunctionDeploy({
       ? ["not_live"]
       : fn.state !== "ACTIVE"
         ? ["not_active"]
-        : [...(closure.changed[name] ?? []), ...(secretChanges[name] ?? [])];
+        : [
+            ...(closure.changed[name] ?? []),
+            ...(secretChanges[name] ?? []),
+            ...[...differ]
+              .filter((key) => parameterReaders[key].includes(name) && vars(fn)[key] !== expected[key])
+              .map((key) => `runtime_parameter:${key}`),
+          ];
     // The renderer pin moves only with Functions source, and preview.js pairs with it.
     if (
       fn &&
@@ -206,4 +212,52 @@ export function describeSelection({ all, targets, reasons }, total) {
     `Functions to deploy: ${targets.length} of ${total}`,
     ...[...by].map(([reason, list]) => `  ${reason}: ${list.join(", ")}`),
   ].join("\n");
+}
+
+/**
+ * What a release of `head` over `base` updates, from the two commits alone: the names, or the reason for all, and the
+ * files that cause it with the number of Functions that each one reaches. Of the runtime parameters it knows only a new
+ * one and a new default, not the values and secrets of the environment. Returns null when a graph cannot be built.
+ */
+export async function plannedUpdates({ base, head, graphAt, changedSince }) {
+  const [old, now] = await Promise.all([graphAt(base), graphAt(head)]);
+  if (!old?.graph || !now?.graph) return null;
+  const names = Object.keys(now.deployFingerprints);
+  const differs = (before, after) =>
+    [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]);
+  const live = names.filter((name) => old.deployFingerprints[name]).map((name) => ({ name, revision: base }));
+  const { all, changed } = await closureChanges({ head, live, graphAt, changedSince });
+  const settings = differs(old.parameterDefaults, now.parameterDefaults).filter((key) => key in now.parameterDefaults);
+  const every = parametersOfEvery(settings, now.parameterReaders);
+  if (all || every.length) {
+    const files = all
+      ? all === "deploy_entry_changed"
+        ? await changedSince(base, head)
+        : differs(old.deployFiles.shared, now.deployFiles.shared)
+      : every.map((key) => `${key} in config/functions-configuration.json`);
+    return {
+      all: all ?? "runtime_config_changed",
+      total: names.length,
+      targets: names,
+      causes: files.map((file) => [file, names.length]),
+    };
+  }
+  const targets = new Set([...names.filter((name) => !old.deployFingerprints[name]), ...Object.keys(changed)]);
+  const causes = settings.map((key) => [
+    `${key} in config/functions-configuration.json`,
+    now.parameterReaders[key].length,
+  ]);
+  for (const key of settings) for (const name of now.parameterReaders[key]) targets.add(name);
+  for (const file of differs(old.deployFiles.modules, now.deployFiles.modules)) {
+    const count = names.filter((name) =>
+      [old, now].some((graph) => graph.deployFiles.closures[name]?.includes(file)),
+    ).length;
+    causes.push([file, count]);
+  }
+  return {
+    all: null,
+    total: names.length,
+    targets: names.filter((name) => targets.has(name)),
+    causes: causes.sort((a, b) => b[1] - a[1]),
+  };
 }

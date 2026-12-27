@@ -303,3 +303,8 @@ jobs:
           npm run functions:build
       - name: Release plan and Functions graph tests
         run: npx --no-install vitest run tests/scripts/cms-function-graph.test.js tests/scripts/cms-release-plan.test.js
+      # Information only: the checkout is the pull request merged into its base, so HEAD^1 is that base.
+      - name: Functions that a release of this pull request updates
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node scripts/functions-deploy-count.mjs HEAD^1 HEAD

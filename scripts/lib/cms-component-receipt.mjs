@@ -817,6 +817,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     const registrations = Object.fromEntries(entries.map(([line, name]) => [name, line]));
     const exports = {};
     const deployFingerprints = {};
+    const closures = {};
     const reads = {};
     const rendererReaders = [];
     for (const [name, root] of Object.entries(roots)) {
@@ -829,6 +830,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       };
       if (deps.includeRuntimeInputs) {
         deployFingerprints[name] = digest([...paths], entryIdentity(registrations[name]));
+        closures[name] = [...paths];
         if (sources.some((source) => source.includes("CMS_PREVIEW_RENDERER_SHA"))) rendererReaders.push(name);
         const inputs = [...paths].map((path) => runtimeReads.get(path)).filter(Boolean);
         reads[name] = {
@@ -848,7 +850,9 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     if (!deps.includeRuntimeInputs) return graph;
     // A README deployed all 192 Functions in v2.33.2 (#2527). A loaded module can still read such a file as data, so
     // a file counts when a loaded module holds its name or the end of its path.
-    const loaded = (await Promise.all([...reachable].map(read))).join("\n");
+    const loadedFiles = await Promise.all([...reachable].map(async (path) => [path, await read(path)]));
+    const loaded = loadedFiles.map(([, source]) => source).join("\n");
+    const words = new Map(loadedFiles.map(([path, source]) => [path, new Set(source.match(/\b[A-Z][A-Z0-9_]+\b/g))]));
     const named = [...new Set(loaded.match(/[\w@./-]+\.(?:md|[cm]?ts|json)\b/g))].map((name) =>
       name.replace(/^[./]+/, ""),
     );
@@ -864,8 +868,30 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       files.has("package.json") && !reachable.has("package.json")
         ? { "package.json": `workspace-package:${functionsWorkspacePackageFingerprint(await read("package.json"))}` }
         : {};
+    // Cloud Build installs functions/package-lock.json. The root lockfile only gives the release its tools, and of
+    // those only the contract compiler writes code that a Function runs. A hono update for a developer tool
+    // selected all 190 Functions in v2.22.0 (#2527).
+    const lockIdentity = {};
+    if (files.has("package-lock.json") && !reachable.has("package-lock.json"))
+      lockIdentity["package-lock.json"] =
+        `contract-compiler:${JSON.parse(await read("package-lock.json")).packages?.["node_modules/esbuild"]?.version}`;
+    const deployShared = [...new Set([...shared, ...comparedPaths])].filter(
+      (path) =>
+        comparedPath(path) &&
+        (startup.has(path) || !reachable.has(path)) &&
+        !(path.startsWith("functions/") && /\.(?:js|mjs|cjs)$/.test(path) && !reachable.has(path)) &&
+        ![
+          FUNCTIONS_CONFIGURATION_TABLE,
+          "config/development-inputs.json",
+          contractRecipe,
+          "functions/.env.example",
+          "functions/.env.njpbs-site-dev",
+        ].includes(path),
+    );
+    const identities = { ...packageIdentity, ...lockIdentity, ...entryIdentity() };
+    const identified = (paths) => Object.fromEntries(paths.map((path) => [path, identities[path] ?? files.get(path)]));
     const compareDigest = (paths, identities) => digest(paths, { ...packageIdentity, ...identities });
-    const { parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
+    const { inputs: settings, parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
     return {
       graph,
       // Per export, for functions-deploy-selection.mjs: the closure with only the entry code that this export runs.
@@ -878,22 +904,21 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       // Every compared input that no export fingerprint covers, for functions-deploy-selection.mjs: shared and unattributed
       // files without the modules that export closures reach (each export fingerprint covers those), Functions modules
       // that nothing reaches (the graph refuses dynamic loads, so none runs), the configuration table
-      // (its contract is compared), the development inputs (each rendered file's fingerprint covers its inputs), the
-      // list of compiled contracts (each compiled module has its own fingerprint) and the example environment file.
-      deploySharedFingerprint: compareDigest(
-        [...new Set([...shared, ...comparedPaths])].filter(
-          (path) =>
-            comparedPath(path) &&
-            (startup.has(path) || !reachable.has(path)) &&
-            !(path.startsWith("functions/") && /\.(?:js|mjs|cjs)$/.test(path) && !reachable.has(path)) &&
-            ![
-              FUNCTIONS_CONFIGURATION_TABLE,
-              "config/development-inputs.json",
-              contractRecipe,
-              "functions/.env.example",
-            ].includes(path),
-        ),
-        entryIdentity(),
+      // (selectFunctionDeploy compares the values it gives), the development inputs (each rendered file's fingerprint covers its inputs), the
+      // list of compiled contracts (each compiled module has its own fingerprint), the example environment file and the
+      // development one (its values are compared too).
+      deploySharedFingerprint: digest([...deployShared], identities),
+      // The files behind the two fingerprints above, to name the file that selects a Function.
+      deployFiles: { shared: identified(deployShared), modules: identified([...reachable]), closures },
+      parameterDefaults: Object.fromEntries(
+        Object.entries(parameters).map(([key, row]) => [key, String(settings[row.input]?.default)]),
+      ),
+      // The Functions whose closure holds the name of a runtime parameter. No other Function can read it.
+      parameterReaders: Object.fromEntries(
+        Object.keys(parameters).map((key) => [
+          key,
+          Object.keys(roots).filter((name) => closures[name].some((path) => words.get(path).has(key))),
+        ]),
       ),
       configurationContract: stableObjectFingerprint({ parameters, secrets, provider }),
       unattributedFingerprint: compareDigest(

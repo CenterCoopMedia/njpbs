@@ -10,6 +10,7 @@ const graph = (fingerprints, deploySharedFingerprint = "g1") => ({
   deploySharedFingerprint, configurationContract: "t1",
   reads: { onBugReportGithubSync: { keys: ["CMS_ADMIN_BUILD_REVISION"], unknown: false } },
   rendererReaders: ["cmsPreview"],
+  parameterReaders: { CMS_MODE: ["cmsSaveContent", "health"], CMS_UNREAD: [], CMS_STAFF_EMAIL_ONLY_TO_SHA256: ["health"] },
 });
 const same = { cmsPreview: "p", cmsSaveContent: "s", health: "h", onBugReportGithubSync: "o" };
 const fn = (name, revision, extra = {}) => ({ name: `projects/njpbs-site/locations/us-central1/functions/${name}`, state: "ACTIVE",
@@ -19,7 +20,7 @@ const expected = { CMS_ADMIN_BUILD_REVISION: head, CMS_PREVIEW_RENDERER_SHA: old
 function select({ graphs = { [head]: graph(same), [older]: graph(same) }, live = names.map(name => fn(name, older)),
   secretChanges = {}, changed = false, env = expected, managed = [] } = {}) {
   return selectFunctionDeploy({ head, names, live, expected: env, managed, secretChanges,
-    graphAt: async sha => graphs[sha] ?? null, changedSince: async () => changed });
+    graphAt: async sha => graphs[sha] ?? null, changedSince: async () => (changed ? ["scripts/entry.mjs"] : []) });
 }
 
 describe("Functions deploy selection", () => {
@@ -42,16 +43,27 @@ describe("Functions deploy selection", () => {
     expect(reporter.reasons.onBugReportGithubSync).toEqual(["runtime_parameter:CMS_ADMIN_BUILD_REVISION"]);
   });
 
-  it("deploys every Function when shared inputs, a deploy entry or a runtime variable changed", async () => {
+  it("deploys every Function when shared inputs, a deploy entry or the render inputs changed", async () => {
     expect((await select({ graphs: { [head]: graph(same, "g2"), [older]: graph(same) } })).all).toBe("shared_inputs_changed");
     expect((await select({ changed: true })).all).toBe("deploy_entry_changed");
     expect((await select({ env: { ...expected, CMS_FUNCTIONS_RENDER_INPUTS: "r2" },
       live: names.map(name => fn(name, older, { CMS_FUNCTIONS_RENDER_INPUTS: "r1" })) })).all).toBe("render_inputs_changed");
-    const all = await select({ env: { ...expected, CMS_MODE: "off" } });
-    expect(all).toMatchObject({ all: "runtime_config_changed", targets: names });
+  });
+
+  it("gives a changed runtime variable to the Functions that name it, and to all when that is unsafe", async () => {
+    const reporter = "onBugReportGithubSync";
+    const { targets, reasons } = await select({ env: { ...expected, CMS_MODE: "off" } });
+    expect(targets).toEqual(["cmsSaveContent", "health", reporter]);
+    expect(reasons.health).toEqual(["runtime_parameter:CMS_MODE"]);
+    // A managed parameter that left the environment leaves its readers too.
     const { CMS_MODE, ...removed } = expected;
     expect(CMS_MODE).toBe("on");
-    expect((await select({ env: removed, managed: ["CMS_MODE"] })).all).toBe("runtime_config_changed");
+    expect((await select({ env: removed, managed: ["CMS_MODE"] })).targets).toEqual(["cmsSaveContent", "health", reporter]);
+    // The next release finds the old value on the Functions that cannot read it, and leaves them.
+    const live = names.map(name => fn(name, older, ["cmsSaveContent", "health"].includes(name) ? { CMS_MODE: "off" } : {}));
+    expect((await select({ live, env: { ...expected, CMS_MODE: "off" } })).targets).toEqual([]);
+    for (const key of ["CMS_UNREAD", "CMS_NOT_IN_THE_TABLE", "CMS_STAFF_EMAIL_ONLY_TO_SHA256"])
+      expect(await select({ env: { ...expected, [key]: "new" } })).toMatchObject({ all: "runtime_config_changed", targets: names });
   });
 
   it("deploys every Function when the graph or the secret versions cannot be read", async () => {
