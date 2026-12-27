@@ -70,6 +70,7 @@ describe('the names that the second run heard', () => {
     ['We saw one two three four five here.', 'We saw Ada Example here.', []],
     ['We met him here.', 'We met with Ada Example here.', []],
     ['', 'Ada Example', []],
+    ['We asked the WXYZS.', 'We asked the WXYZ.', [{ from: 'WXYZS', to: 'WXYZ' }]],
     // The people of a place, a word in place of an acronym, and a short word.
     ['We met many Samplers, here.', 'We met many Sample, here.', []],
     ['los samplanos dicen que no', 'los Sample que no', []],

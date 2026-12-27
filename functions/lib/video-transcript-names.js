@@ -144,6 +144,8 @@ const isAcronym = (word) => /^\p{Lu}[\p{Lu}\p{N}&-]+$/u.test(bareWord(word));
 
 /** Whether the words are the name with the ending for its people. */
 function isPeopleOf(from, to) {
+  // "WXYZS" is a wrong "WXYZ".
+  if (isAcronym(from.split(" ").at(-1)) && isAcronym(to.split(" ").at(-1))) return false;
   const [said, name] = [nameKey(from), nameKey(to)];
   const stem = name.replace(/[aeiouy]$/u, "");
   if (said.startsWith(name)) {

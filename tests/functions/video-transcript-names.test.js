@@ -66,7 +66,8 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
   const suggested = value => names.nameSuggestions(value, ['WXYZ', 'QRS', 'Mirro', 'Lobb']);
   expect(suggested('We asked the WXYS about it.')).toEqual([{ from: 'WXYS', to: 'WXYZ' }]);
   expect(suggested('We asked the QRZ about it.')).toEqual([{ from: 'QRZ', to: 'QRS' }]);
-  expect(suggested('We met Wxyza, Qrz, Mirr and Loba there.')).toEqual([]);
+  expect(suggested('We asked the WXYZS about it.')).toEqual([{ from: 'WXYZS', to: 'WXYZ' }]);
+  expect(suggested('We met WXYZers, Wxyza, Qrz, Mirr and Loba there.')).toEqual([]);
   expect(suggested('We met Mirru there.')).toEqual([{ from: 'Mirru', to: 'Mirro' }]);
 });
 
