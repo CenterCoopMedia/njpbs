@@ -73,17 +73,18 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
 describe('a change that can correct a name', () => {
   const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
     'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
-    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Will Lu',
-    'Cory Lobb', 'Mikie Lobb', 'Chris Lobb', 'Gabriela Lobb'];
+    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Gov. Williams', 'Will Lu',
+    'Cory Lobb', 'Mikie Lobb', 'Chris Lobb', 'Gabriela Lobb', 'Mark Johnson Jr.'];
   const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
   const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
 
   it.each([
     ['Governor Marche', 'Gov. Marsh'], ['Marche', 'Marsh'], ['asia', 'Aja'], ['Asia', 'Aja'], ['the caucus', 'Secaurus'], ['Lin Ton', 'Lington'],
     ['Dora Other', 'Cleo Marsh'], ['Samlington', 'Sam Lington'], ['Gov. J. Marche', 'Gov. Cleo Marsh'], ['VBZ', 'WXYZ'], ['WXYZS', 'WXYZ'],
-    ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'],
+    ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'], ['William', 'Williams'],
     ['Will Li', 'Will Lu'], ['Mirroing', 'Mirro'],
-    ['Corey', 'Cory'], ['Mikey', 'Mikie'], ['Kris', 'Chris'],
+    ['Corey', 'Cory'], ['Mikey', 'Mikie'], ['Kris', 'Chris'], ['Corey Lobb', 'Cory Lobb'], ['Mike Lob', 'Michael Lobb'],
+    ['Mark John Jr.', 'Mark Johnson Jr.'], ['John Jr.', 'Johnson Jr.'],
   ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
 
   it.each([
@@ -96,7 +97,14 @@ describe('a change that can correct a name', () => {
     ['another form of the word', 'Democrat', 'Democrats'],
     ['the end of a sentence', 'Marche. Thank you, Aja', 'Marsh'],
     ['a short first name', 'Ben', 'Benjamin'], ['a short first name', 'Mike', 'Michael'], ['a short first name', 'Gabby', 'Gabriela'],
+    ['a short first name before the last name', 'Mike Lobb', 'Michael Lobb'],
   ])('drops %s: "%s" to "%s"', (_, from, to) => expect(fits(from, to)).toBe(false));
+
+  it('takes a last name of one word, such as a tag, as a name', () => {
+    const one = (from, to) => names.fittingNames([{ from, to }], [to], [text(all)]).length === 1;
+    expect(one('William', 'Williams')).toBe(true);
+    expect(one('Democrat', 'Democrats')).toBe(false);
+  });
 
   it('takes no title, date, person of a body or other form as the spelling of a name', () => {
     const suggested = value => names.nameSuggestions(value, known);
