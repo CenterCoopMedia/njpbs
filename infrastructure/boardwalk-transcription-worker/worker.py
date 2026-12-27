@@ -1,6 +1,7 @@
 """Single-job private transcription worker. Broker credential arrives on stdin."""
 import argparse
 from contextlib import contextmanager
+from difflib import SequenceMatcher
 import fcntl
 import gc
 import hashlib
@@ -59,6 +60,25 @@ MIN_REPEATED_WORDS = 30
 MAX_PHRASE_WORDS = 12
 MIN_PHRASE_TIMES = 4
 MIN_LOOPED_WORDS = 12
+# The model writes "Thank you." for music and noise. It judges at most 30 seconds of sound at once. In 12 of 12 invented
+# passages it was 75% to 91% sure that nobody speaks, and at most 44% in 494 real ones.
+NO_SPEECH_PROBABILITY = 0.7
+WINDOW_SECONDS = 30
+# The model can stop writing signs and capitals for up to 100 seconds: see restore_signs. An example sentence brings them
+# back. In this order, the English ones fixed 98% of 1,666 words in 31 stretches.
+MIN_PLAIN_SEGMENT_WORDS = 6
+MIN_PLAIN_WORDS = 12
+MATCHED_WORD_SHARE = 0.8
+MAX_WORDS_PER_SENTENCE = 40
+SIGN_EXAMPLES = {
+    'en': ("Tonight, the governor's office says the plan will move forward. Residents in Newark, however, are not so sure.",
+           "Well, I think that's right. We worked on it for years, and, you know, people in New Jersey deserve better.",
+           "Good evening. I'm in Trenton."),
+    'es': ('Esta noche, la oficina del gobernador dice que el plan seguirá adelante. Los vecinos de Newark, sin embargo, no '
+           'están tan seguros.',
+           'Bueno, creo que es cierto. Trabajamos en eso durante años y, la verdad, la gente de Nueva Jersey merece algo mejor.',
+           'Buenas noches. Estoy en Trenton.'),
+}
 # The place where one speaker stops and the next one starts: see settle_borders. The words of one sentence follow each other
 # with almost no time between them.
 PAUSE_SECONDS = 0.3
@@ -669,8 +689,21 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
     return segments
 
 
-def missed_speech_seconds(words, speech):
-    """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound."""
+def without_parts(speech, parts):
+    """The speech, as (start, end), outside the given parts."""
+    for first, last in parts:
+        speech = [(start, end) for before, after in speech
+                  for start, end in ((before, min(after, first)), (max(before, last), after)) if end > start]
+    return speech
+
+
+def missed_speech_seconds(words, speech, left_out=()):
+    """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound.
+
+    `left_out` has the segments without speech: see decode_words. The model judged the sound around them too."""
+    if left_out and not words:
+        return 0.0
+    speech = without_parts(speech, [(start - WINDOW_SECONDS, end + WINDOW_SECONDS) for start, end in left_out])
     # The model can stretch a word over the part that it skipped.
     times = [(0, 0), *((word['start'], min(word['end'], word['start'] + MAX_WORD_SECONDS)) for word in words),
              (math.inf, math.inf)]
@@ -725,6 +758,68 @@ def repair_loops(words, decode, duration):
         repaired += words[done:first] + fresh
         done = last
     return repaired + words[done:], looped
+
+
+def is_plain(text):
+    """Whether a text has no sign and no capital letter except "I"."""
+    small = re.sub(r'\bI\b', '', text)
+    return not re.search(r'[.!?,;:]', text) and small == small.lower()
+
+
+def plain_stretches(words):
+    """The stretches, as (first, after last), where the model writes no signs and no capitals.
+
+    A short segment says too little, so it does not end a stretch."""
+    starts = [index for index, word in enumerate(words) if index == 0 or word.get('startsSegment')]
+    stretches, open_stretch = [], False
+    for first, last in zip(starts, [*starts[1:], len(words)]):
+        if last - first < MIN_PLAIN_SEGMENT_WORDS:
+            continue
+        plain = is_plain(''.join(word['text'] for word in words[first:last]))
+        if plain and open_stretch:
+            stretches[-1] = (stretches[-1][0], last)
+        elif plain:
+            stretches.append((first, last))
+        open_stretch = plain
+    return [(first, last) for first, last in stretches if last - first >= MIN_PLAIN_WORDS]
+
+
+def signs_from(words, fresh):
+    """The words with the signs and capitals of a second try, or None when that try is not good enough."""
+    matcher = SequenceMatcher(None, word_keys(words), word_keys(fresh), autojunk=False)
+    pairs = [(block.a + step, block.b + step) for block in matcher.get_matching_blocks() for step in range(block.size)]
+    sentences = sum(bool(SENTENCE_END.search(fresh[index]['text'])) for _, index in pairs)
+    if len(pairs) < MATCHED_WORD_SHARE * len(words) or sentences * MAX_WORDS_PER_SENTENCE < len(words):
+        return None
+    signed = list(words)
+    for mine, other in pairs:
+        # A short segment inside the stretch can have its own signs.
+        if is_plain(words[mine]['text']):
+            signed[mine] = {**words[mine], 'text': ' ' + fresh[other]['text'].strip()}
+    return signed
+
+
+def restore_signs(words, decode, examples):
+    """The words, with signs and capitals where the model wrote none. Words, times and confidence never change.
+
+    An example sentence makes the model write signs, but it can also lose words, so only the signs are taken."""
+    words = list(words)
+    for first, last in plain_stretches(words):
+        start, end = float(words[first]['start']), float(words[last - 1]['end'])
+        # Less than a second cannot hold the words.
+        if end - start < 1:
+            continue
+        tries = (signs_from(words[first:last], join_pieces(decode(start, end, [example]))) for example in examples)
+        signed = next((signed for signed in tries if signed), None)
+        if not signed:
+            continue
+        # The second try starts and ends as a text of its own, also in the middle of a sentence.
+        if first and not ends_sentence(words[first - 1], signed[0]) and words[first]['text'].islower():
+            signed[0] = {**signed[0], 'text': signed[0]['text'].lower()}
+        if last < len(words) and first_letter(words[last]).islower() and SENTENCE_END.search(signed[-1]['text']):
+            signed[-1] = words[last - 1]
+        words[first:last] = signed
+    return words
 
 
 def repeats_one_word(words):
@@ -832,23 +927,29 @@ def transcript(segments, job, missed=0, looped=0):
             **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
 
 
-def decode_words(model, audio, language, lease, start=0.0, end=math.inf, names=()):
+def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotwords=(), left_out=None):
     """The words that the model hears from `start` to `end`.
 
-    With `names` it can lose whole sentences, so a transcript is made without them: see check_names."""
+    With `hotwords` it can lose whole sentences, so the words of a transcript are made without them: see check_names and
+    restore_signs. The list `left_out` gets the times of the segments where the model hears no speech."""
     # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
     end = end if end < len(audio) / 16000 else math.inf
     sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
     # The text of the window before it can put the model in a loop. Measured: see the README.
     result, _ = model.transcribe(sound, language=language, beam_size=5, word_timestamps=True, vad_filter=True,
-                                 condition_on_previous_text=False, **({'hotwords': ', '.join(names)} if names else {}))
+                                 condition_on_previous_text=False, **({'hotwords': ', '.join(hotwords)} if hotwords else {}))
     words = []
     for segment in result:
         lease.check()
+        if segment.no_speech_prob >= NO_SPEECH_PROBABILITY:
+            if left_out is not None:
+                left_out.append((start + segment.start, start + segment.end))
+            continue
         # A piece without a space in front continues the word before it: see join_pieces. A segment starts a new word, also
         # when the model leaves out the space, as in a line of dialogue that opens with a dash.
         words.extend({'start': min(end, start + w.start), 'end': min(end, start + w.end),
-                      'text': w.word if index else ' ' + w.word.lstrip(), 'confidence': w.probability}
+                      'text': w.word if index else ' ' + w.word.lstrip(), 'confidence': w.probability,
+                      **({} if index else {'startsSegment': True})}
                      for index, w in enumerate(segment.words or []))
         if len(words) > 200_000:
             raise ValueError('local_processing_failed')
@@ -905,18 +1006,21 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         if job.get('detectLanguage'):
             _, _, probabilities = model.detect_language(audio, vad_filter=True, language_detection_segments=4)
             job = {**job, 'languageCode': heard_language(probabilities)}
-        def decode(start=0.0, end=math.inf):
-            return decode_words(model, audio, job['languageCode'].split('-')[0], lease, start, end)
-        words, looped = repair_loops(decode(), decode, len(audio) / 16000)
+        language = job['languageCode'].split('-')[0]
+        def decode(start=0.0, end=math.inf, hotwords=(), left_out=None):
+            return decode_words(model, audio, language, lease, start, end, hotwords, left_out)
+        left_out = []
+        pieces, looped = repair_loops(decode(left_out=left_out), decode, len(audio) / 16000)
+        words = join_pieces(pieces)
+        # Boardwalk counts whole words. One word can also repeat its own pieces without end.
+        if repeats_one_word(words) or repeats_one_word(pieces):
+            raise ValueError('repeated_words')
+        words = restore_signs(words, decode, SIGN_EXAMPLES[language])
     finally:
         del model
         gc.collect()
         torch.cuda.empty_cache()
-    missed = missed_speech_seconds(words, speech)
-    pieces, words = words, join_pieces(words)
-    # Boardwalk counts whole words. One word can also repeat its own pieces without end.
-    if repeats_one_word(words) or repeats_one_word(pieces):
-        raise ValueError('repeated_words')
+    missed = missed_speech_seconds(pieces, speech, left_out)
     if not words:
         return transcript([], job, missed)
     lease.checkpoint('diarizing')

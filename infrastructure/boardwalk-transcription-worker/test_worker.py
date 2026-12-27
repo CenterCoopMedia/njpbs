@@ -748,8 +748,8 @@ class LoopedPhraseTests(unittest.TestCase):
         self.assertEqual(worker.transcript([], fixture(), looped=12)['loopedWords'], 12)
 
     def test_a_passage_is_decoded_alone_with_its_own_times(self):
-        part = SimpleNamespace(words=[SimpleNamespace(start=0.5, end=1.0, word=' one', probability=0.8),
-                                      SimpleNamespace(start=1.5, end=2.4, word=' two', probability=0.7)])
+        part = SimpleNamespace(no_speech_prob=0.0, words=[
+            SimpleNamespace(start=0.5, end=1.0, word=' one', probability=0.8), SimpleNamespace(start=1.5, end=2.4, word=' two', probability=0.7)])
         model = Mock()
         model.transcribe.return_value = ([part], None)
         audio = list(range(16000 * 10))
@@ -768,8 +768,8 @@ class LoopedPhraseTests(unittest.TestCase):
             self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
 
 
-def heard_segment(*pieces, start=0.0):
-    return SimpleNamespace(words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
+def heard_segment(*pieces, start=0.0, no_speech=0.0):
+    return SimpleNamespace(start=start, end=start + len(pieces), no_speech_prob=no_speech, words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
                                   for index, piece in enumerate(pieces)])
 
 
@@ -822,6 +822,91 @@ class WordPieceTests(unittest.TestCase):
         pieces = self.decode(heard_segment(*[' uh', '-huh'] * 40))
         self.assertFalse(worker.repeats_one_word(pieces))
         self.assertTrue(worker.repeats_one_word(worker.join_pieces(pieces)))
+
+
+class NoSpeechTests(unittest.TestCase):
+    def decode(self, *segments, start=0.0):
+        model, left_out = Mock(), []
+        model.transcribe.return_value = (segments, None)
+        return worker.decode_words(model, [0] * 16000 * 100, 'en', Mock(), start, left_out=left_out), left_out
+
+    def test_leaves_out_a_segment_where_nobody_speaks(self):
+        invented, real = heard_segment(' Thank', ' you.', start=2.0, no_speech=0.7), heard_segment(' Hello.', no_speech=0.69)
+        words, left_out = self.decode(real, invented, start=10.0)
+        self.assertEqual([word['text'] for word in words], [' Hello.'])
+        self.assertEqual(left_out, [(12.0, 14.0)])
+
+    def test_sound_without_speech_is_not_missed_speech(self):
+        words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9))
+        self.assertEqual(worker.missed_speech_seconds(words, [(0, 90)], left_out), 0)
+        # Music from 0 to 25, then talk. The model skips the talk from 60 to 80, far from the music.
+        words = spoken('we talk here', 25.0) + spoken('and here', 58.0) + spoken('and there', 80.0)
+        speech = [(0, 28), (58, 82)]
+        self.assertEqual(worker.missed_speech_seconds(words, speech), 25)
+        self.assertEqual(worker.missed_speech_seconds(words, speech, [(10.0, 12.0)]), 20.5)
+
+
+def segments_of(*texts, start=0.0):
+    words = []
+    for text in texts:
+        words += spoken(text, start + len(words))
+        words[-len(text.split())]['startsSegment'] = True
+    return words
+
+
+class SignsTests(unittest.TestCase):
+    PLAIN = ('the mayor came to the meeting and', 'then I said we need more time')
+    SIGNED = 'The mayor came to the meeting. And then I said, we need more time.'
+
+    def restored(self, words, *tries):
+        """The text after the tries, and the calls of the decoder."""
+        decode = Mock(side_effect=[segments_of(text) for text in tries])
+        result = worker.restore_signs(words, decode, ('First.', 'Second.', 'Third.'))
+        bare = [[{key: value for key, value in word.items() if key != 'text'} for word in part] for part in (words, result)]
+        self.assertEqual(*bare)
+        return ''.join(word['text'] for word in result).strip(), decode.call_args_list
+
+    def test_a_stretch_without_signs_gets_them_from_a_second_try(self):
+        text, calls = self.restored(segments_of('Good evening.', *self.PLAIN, 'It is late.'), self.SIGNED)
+        self.assertEqual(text, f'Good evening. {self.SIGNED} It is late.')
+        self.assertEqual([call.args for call in calls], [(2.0, 15.5, ['First.'])])
+
+    def test_only_signs_and_capitals_come_from_the_second_try(self):
+        text, _ = self.restored(segments_of(*self.PLAIN), 'Well, the mayor went to the meeting. Then I said, we need more time.')
+        self.assertEqual(text, 'the mayor came to the meeting. and Then I said, we need more time.')
+
+    def test_takes_the_first_good_try_or_none(self):
+        few_words, no_sentence = 'The mayor came.', 'the mayor came to the meeting, and then I said we need more time'
+        text, calls = self.restored(segments_of(*self.PLAIN), few_words, no_sentence, self.SIGNED)
+        self.assertEqual((text, [call.args[2] for call in calls]), (self.SIGNED, [['First.'], ['Second.'], ['Third.']]))
+        text, _ = self.restored(segments_of(*self.PLAIN), few_words, no_sentence, few_words)
+        self.assertEqual(text, ' '.join(self.PLAIN))
+
+    def test_the_edges_fit_the_words_beside_the_stretch(self):
+        text, _ = self.restored(segments_of('Now, this is how it goes: when', *self.PLAIN, 'and we left, all of us, at Nine.'), self.SIGNED)
+        self.assertEqual(text, 'Now, this is how it goes: when the mayor came to the meeting. And then I said, we need more time '
+                               'and we left, all of us, at Nine.')
+
+    def test_finds_the_stretches(self):
+        six = 'we go to the old town'
+        for texts, expected in (
+                ((six, six), [(0, 12)]), ((six,), []), ((six, 'Yes.', six), [(0, 13)]), (('oh yes', six, six, 'right'), [(2, 14)]),
+                ((six, 'We go to the old town.', six), []), ((six, 'we go, to the old town', six), []),
+                (('and I think I\'m in 2024 now', six), [(0, 13)]), ((), [])):
+            with self.subTest(texts):
+                self.assertEqual(worker.plain_stretches(segments_of(*texts)), expected)
+
+    def test_a_short_answer_in_the_stretch_keeps_its_signs(self):
+        text, _ = self.restored(segments_of(self.PLAIN[0], 'Yes!', self.PLAIN[1]),
+                                'The mayor came to the meeting. And yes, then I said, we need more time.')
+        self.assertEqual(text, 'The mayor came to the meeting. And Yes! then I said, we need more time.')
+
+    def test_words_without_time_are_not_heard_again(self):
+        words = [{**word, 'start': 1.0, 'end': 1.0} for word in segments_of(*self.PLAIN)]
+        self.assertEqual(self.restored(words), (' '.join(self.PLAIN), []))
+
+    def test_each_language_has_examples(self):
+        self.assertEqual(set(worker.SIGN_EXAMPLES), set(worker.LANGUAGES))
 
 
 def turns_of(text):
