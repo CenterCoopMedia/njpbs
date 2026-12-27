@@ -578,6 +578,12 @@ function transcriptSummary(job) {
   };
 }
 
+/** Adds the names of the second run that the spelling alone did not show, while staff have not changed the words. */
+function withHeardNames(text, suggestions, heard) {
+  const isNew = ({ from }) => text.includes(from) && !suggestions.some((known) => known.from.includes(from));
+  return [...suggestions, ...heard.filter(isNew).map(({ from, to }) => ({ from, to }))];
+}
+
 function transcriptPage(job, segments, cursor) {
   // Approved word timing changes the captions without a new revision, so each page
   // cursor also names the caption version its earlier pages came from.
@@ -615,9 +621,17 @@ function transcriptPage(job, segments, cursor) {
       ]),
     ],
     segments: segments.slice(offset, end).map((segment, index) => {
+      const place = offset + index;
       // The marks end when a person has checked the transcript.
-      const suggestions = job.reviewedRevision === (job.editRevision ?? 0) ? [] : nameSuggestions(segment.text, known);
-      return { ...segment, index: offset + index, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
+      const suggestions =
+        job.reviewedRevision === (job.editRevision ?? 0)
+          ? []
+          : withHeardNames(
+              segment.text,
+              nameSuggestions(segment.text, known),
+              (job.heardNames ?? []).filter((name) => name.index === place),
+            );
+      return { ...segment, index: place, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
     }),
     captions: pageCaptions(segments, offset, end),
     nextCursor:

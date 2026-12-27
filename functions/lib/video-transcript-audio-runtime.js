@@ -10,6 +10,7 @@ const { cloudClientConfig } = require("./cloud-client-limits");
 const USES = "mediaTranscriptAudioUses";
 const JOBS = "mediaSourceTranscriptJobs";
 const ALIGNMENTS = "mediaSourceTranscriptAlignmentJobs";
+const OWNERS = [JOBS, ALIGNMENTS, "mediaTranscriptNameChecks"];
 const problem = (code) => Object.assign(new Error(code), { code });
 const waiting = () => problem("audio_preparation_waiting");
 const useId = (receipt) => `${receipt.preparationId}-${receipt.invocationId}`;
@@ -179,7 +180,7 @@ function createTranscriptAudioRuntime(
   }
 
   async function ensure(job, owner = { collection: JOBS, id: job.id }) {
-    if (![JOBS, ALIGNMENTS].includes(owner.collection) || !/^[a-f0-9]{64}$/.test(owner.id ?? "")) {
+    if (!OWNERS.includes(owner.collection) || !/^[a-f0-9]{64}$/.test(owner.id ?? "")) {
       throw problem("audio_job_invalid");
     }
     await assertBillingEnabled();
@@ -301,7 +302,7 @@ function createTranscriptAudioRuntime(
           "ready" ||
         !Array.isArray(uses.owners) ||
         !uses.owners.length ||
-        uses.owners.some((owner) => ![JOBS, ALIGNMENTS].includes(owner.collection) || !/^[a-f0-9]{64}$/.test(owner.id))
+        uses.owners.some((owner) => !OWNERS.includes(owner.collection) || !/^[a-f0-9]{64}$/.test(owner.id))
       ) {
         throw problem("audio_cleanup_identity_invalid");
       }

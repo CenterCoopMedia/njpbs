@@ -12,6 +12,7 @@ const { createVideoTranscriptProcessor } = require("./lib/video-transcript-proce
 const worker = require("./lib/video-transcript-worker");
 const alignment = require("./lib/video-transcript-alignment-job");
 const { knownNamesFor } = require("./lib/video-transcript-names");
+const nameCheck = require("./lib/video-transcript-name-check");
 
 /**
  * The worker that owns this token, or null. The record holds the first worker in its own fields and
@@ -58,9 +59,12 @@ function createWorkerHandler(operation, dependencies = {}) {
       }
       validateBoundedJsonRequest(req, operation === "complete" ? 16 * 1024 * 1024 : 8 * 1024);
       const alignmentOperation = operation !== "claim" && req.body?.kind === "alignment";
+      const nameOperation = operation !== "claim" && req.body?.kind === nameCheck.KIND;
       const request = alignmentOperation
         ? alignmentJobs.parseAlignmentWorkerRequest(operation, req.body)
-        : worker.parseWorkerRequest(operation, req.body);
+        : nameOperation
+          ? nameCheck.parseNameCheckRequest(operation, req.body)
+          : worker.parseWorkerRequest(operation, req.body);
       const config = (dependencies.configFn ?? transcriptConfig)();
       if (!config.enabled || !(config.localEnabled || config.alignmentEnabled)) {
         return res.status(503).json({ error: "Local transcription is unavailable" });
@@ -102,6 +106,11 @@ function createWorkerHandler(operation, dependencies = {}) {
         await processor.cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
+      if (nameOperation) {
+        const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
+        const result = await nameCheck.answerNameCheck(operation, { ...args, processor });
+        return res.status(200).json({ success: true, ...result });
+      }
       if (operation === "heartbeat") {
         const result = await worker.heartbeatLocalJob(args);
         return res
@@ -113,9 +122,14 @@ function createWorkerHandler(operation, dependencies = {}) {
         await (dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore })).cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
-      if (operation === "claim" && (await worker.nothingToClaim(args)))
+      const idle = operation === "claim" && (await worker.nothingToClaim(args));
+      if (idle && (request.busy || !request.names || !config.localEnabled))
         return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
       const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
+      if (idle) {
+        const job = await nameCheck.claimNameCheck({ ...args, processor });
+        return res.status(200).json({ success: true, job, retryAfterSeconds: 30 });
+      }
       if (operation === "complete") {
         const result = await worker.completeLocalJob({
           ...args,

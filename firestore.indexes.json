@@ -176,6 +176,14 @@
       ]
     },
     {
+      "collectionGroup": "mediaTranscriptNameChecks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "active", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "mediaSourcePreviewJobs",
       "queryScope": "COLLECTION",
       "fields": [

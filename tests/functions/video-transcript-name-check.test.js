@@ -1,0 +1,208 @@
+import { createHash } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import check from '../../functions/lib/video-transcript-name-check.js';
+import contract from '../../functions/lib/video-transcript-contract.js';
+import handlers from '../../functions/video-transcript-worker.js';
+import worker from '../../functions/lib/video-transcript-worker.js';
+import { checkOlderNames } from '../../scripts/collect-transcript-names.mjs';
+import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
+
+const db = isolatedFirestore('transcript-name-check');
+const now = 1_800_000_000_000;
+const id = 'a'.repeat(64);
+const source = { id: 'video-library', bucket: 'originals', prefix: '' };
+const known = ['Ada Example', 'Ben Sample', 'Cleo McMarsh', 'WXYZ'];
+const passage = (text, confidence = 0.99, start = 0) => ({ startSeconds: start, endSeconds: start + 10, speaker: 'spk_0', text,
+  words: text.split(' ').map((word, index) => ({ startSeconds: start + index / 10, endSeconds: start + index / 10, text: word, confidence })) });
+
+describe('the passages for the second run', () => {
+  const chosen = segments => check.passagesToCheck(segments, known).map(({ index }) => index);
+
+  it('takes a word that is close to a known name, and an unsure name', () => {
+    expect(chosen([
+      passage('We met Ada Exampel here.'),
+      passage('that is cleo mac marsh on a tuesday'),
+      passage('We asked the VBZ about it.', 0.5),
+      // Right names, words without a name, and a sure name that is not close.
+      passage('We met Ada Example and Sample.'),
+      passage('and we did not know about it.', 0.2),
+      passage('We asked Dora Other about it.'),
+    ])).toEqual([0, 1, 2]);
+    expect(check.passagesToCheck([passage('We met Ada Exampel here.')], [])).toEqual([]);
+  });
+
+  it('gives the close names first and 15 names at most', () => {
+    const many = [...Array.from({ length: 30 }, (_, index) => `Person ${String.fromCharCode(65 + index)}qqqq`), 'x'.repeat(81), 'Ada Example'];
+    const [{ names, ...rest }] = check.passagesToCheck([passage('We met Ada Exampel here.')], many);
+    expect(rest).toEqual({ index: 0, startSeconds: 0, endSeconds: 10 });
+    expect([names[0], names.length]).toEqual(['Ada Example', 15]);
+  });
+
+  it('takes 100 passages at most, those with a close name first', () => {
+    const rows = Array.from({ length: 150 }, (_, index) => index < 120 ? passage('We asked the VBZ about it.', 0.5) : passage('We met Ada Exampel here.'));
+    const indexes = chosen(rows);
+    expect(indexes).toHaveLength(100);
+    expect(indexes.filter(index => index >= 120)).toHaveLength(30);
+  });
+});
+
+describe('the names that the second run heard', () => {
+  it.each([
+    ['We met Ada Exampel, here.', 'We met Ada Example, here.', [{ from: 'Exampel', to: 'Example' }]],
+    ['that is cleo mac marsh on a tuesday', 'That is Cleo McMarsh on a Tuesday.', [{ from: 'mac marsh', to: 'McMarsh' }]],
+    ["We asked the VBZ's lawyer.", "We asked the WXYZ's lawyer.", [{ from: 'VBZ', to: 'WXYZ' }]],
+    ["this is um that's that's uh cleo mac marsh on a tuesday", "This is that's Cleo McMarsh on a Tuesday.", [{ from: 'mac marsh', to: 'McMarsh' }]],
+    // The second run lost the word beside the name.
+    ['We met Ada Exampel here.', 'We met Ada Example.', [{ from: 'Exampel', to: 'Example' }]],
+    // Lost words, a new name where nobody was named, other words, and a change of more than four words.
+    ['We met Ben Sample and his brother at the river.', 'We met Ben Sample.', []],
+    ['We met here.', 'We met Ada Example here.', []],
+    ['We met Dora Other here.', 'We met Dora Mother here.', []],
+    ['We saw one two three four five here.', 'We saw Ada Example here.', []],
+    ['We met him here.', 'We met with Ada Example here.', []],
+    ['', 'Ada Example', []],
+  ])('%s', (text, heard, expected) => expect(check.heardNames(text, heard, known)).toEqual(expected));
+});
+
+const asset = { sourceId: source.id, lifecycle: 'active', objectKey: 'original.mp4', objectVersionId: 'v1', sizeBytes: 100,
+  rendition: { state: 'ready', web: { objectKey: 'outputs/asset/web.mp4', objectVersionId: 'web1', sizeBytes: 50 } } };
+const transcript = fields => ({ id, assetId: 'one', sourceId: source.id, sourceBucket: source.bucket, sourceObjectKey: 'original.mp4',
+  sourceObjectVersionId: 'v1', sourceSizeBytes: 100, input: asset.rendition.web, durationSeconds: 60, languageCode: 'en-US',
+  provider: 'local', phase: 'ready', active: false, knownNames: known, ...fields });
+const jobRef = db.doc(`${check.NAME_CHECKS}/${id}`);
+const read = async ref => (await ref.get()).data();
+const me = { id: worker.WORKER_ID, rank: 0 };
+const slot = () => read(db.doc(`${worker.WORKERS}/${me.id}`));
+
+describe('the second run as a job', () => {
+  let processor;
+  const queued = { transcriptId: id, active: true, phase: 'queued', attempt: 0, leaseToken: null, leaseUntil: 0, createdAt: now - 1 };
+  const args = (request, fields = {}) => ({ firestore: db, source, worker: me, processor, now, log: { warn: vi.fn() }, request, ...fields });
+  const claim = fields => check.claimNameCheck(args(undefined, fields));
+  const waiting = () => db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).set({ provider: 'local', active: true });
+
+  beforeEach(async () => {
+    await clearEmulatorFirestore(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
+    { method: 'DELETE' }, db);
+    processor = {
+      readOriginal: vi.fn(async () => [passage('Nothing here.'), passage('We met Ada Exampel here.', 0.9, 10)]),
+      signInput: vi.fn(async () => ({ url: 'signed' })),
+      cleanupAudio: vi.fn(async () => {}),
+      prepareLocalInputs: vi.fn(async () => {}),
+    };
+    await Promise.all([db.doc('mediaSourceAssets/one').set(asset), db.doc(`${worker.JOBS}/${id}`).set(transcript()), jobRef.set(queued)]);
+  });
+
+  it('gives the passages to the worker and keeps the names, not the text', async () => {
+    const job = await claim();
+    expect(job).toMatchObject({ kind: 'names', id, languageCode: 'en-US', durationSeconds: 60, input: { url: 'signed' },
+      passages: [{ index: 1, startSeconds: 10, endSeconds: 20 }] });
+    expect(processor.signInput).toHaveBeenCalledWith(expect.objectContaining({ id }), { collection: check.NAME_CHECKS, id });
+    expect(await slot()).toMatchObject({ kind: 'names', jobId: id });
+    const held = { jobId: id, leaseToken: job.leaseToken };
+    expect(await check.heartbeatNameCheck(args(held, { now: now + 30_000 }))).toEqual({ leaseUntil: now + 150_000 });
+    await check.completeNameCheck(args({ ...held, passages: [{ index: 0, text: 'Ada Example' }, { index: 1, text: 'We met Ada Example.' }] }));
+    const saved = await read(db.doc(`${worker.JOBS}/${id}`));
+    expect(saved.heardNames).toEqual([{ index: 1, from: 'Exampel', to: 'Example' }]);
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'complete', found: 1, passages: 1 });
+    expect(await slot()).toMatchObject({ kind: null, jobId: null });
+    expect(await read(db.doc(`mediaTranscriptNames/month-${new Date(now).toISOString().slice(0, 7)}`))).toEqual({ checked: 1, heard: 1 });
+    await expect(check.completeNameCheck(args({ ...held, passages: [] }))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('goes back when other work opens, without a lost attempt', async () => {
+    const { leaseToken } = await claim();
+    await waiting();
+    await expect(check.heartbeatNameCheck(args({ jobId: id, leaseToken }))).rejects.toMatchObject({ status: 409 });
+    expect(await read(jobRef)).toMatchObject({ active: true, phase: 'queued', attempt: 0, leaseUntil: 0 });
+    expect(await slot()).toMatchObject({ kind: null, jobId: null });
+  });
+
+  it('ends after three attempts, and a busy computer does not count', async () => {
+    const attempt = async errorCode => check.failNameCheck(args({ jobId: id, leaseToken: (await claim()).leaseToken, errorCode }));
+    await attempt('worker_busy');
+    expect(await slot()).toMatchObject({ busy: true });
+    for (let count = 0; count < 3; count++) await attempt('names_processing_failed');
+    expect(await claim()).toBeNull();
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'unavailable', attempt: 3 });
+  });
+
+  it('gives a lost lease to the next claim, and only a main worker gets a job', async () => {
+    const first = await claim();
+    expect(await claim({ worker: { id: 'other', rank: 0 } })).toBeNull();
+    expect(await claim({ worker: { id: 'other', rank: 1 }, now: now + 200_000 })).toBeNull();
+    const second = await claim({ worker: { id: 'other', rank: 0 }, now: now + 200_000 });
+    expect(second.leaseToken).not.toBe(first.leaseToken);
+    await expect(check.heartbeatNameCheck(args({ jobId: id, leaseToken: first.leaseToken }))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it.each([
+    ['is reviewed', { reviewedRevision: 0 }],
+    ['has no known names', { knownNames: [] }],
+    ['is for another original', { sourceObjectVersionId: 'v0' }],
+  ])('ends when the transcript %s', async (_, fields) => {
+    await db.doc(`${worker.JOBS}/${id}`).set(transcript(fields));
+    expect(await claim()).toBeNull();
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'unavailable' });
+    expect(processor.signInput).not.toHaveBeenCalled();
+  });
+
+  it('prepares no audio when no passage can have a wrong name', async () => {
+    processor.readOriginal.mockResolvedValue([passage('Nothing here.')]);
+    expect(await claim()).toBeNull();
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'complete' });
+    expect(processor.signInput).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['audio_preparation_waiting', { active: true, attempt: 0 }],
+    ['audio_preparation_failed', { active: false, phase: 'unavailable' }],
+    ['audio_input_changed', { active: true, attempt: 1 }],
+  ])('answers %s from the audio', async (code, expected) => {
+    processor.signInput.mockRejectedValue(Object.assign(new Error(code), { code }));
+    expect(await claim()).toBeNull();
+    expect(await read(jobRef)).toMatchObject(expected);
+  });
+
+  it('reaches only an idle worker that can check names', async () => {
+    const token = 'A'.repeat(48);
+    const auth = { enabled: true, workerId: me.id, tokenSha256: createHash('sha256').update(token).digest('hex') };
+    const post = async (operation, body) => {
+      const res = { set: vi.fn(), status: vi.fn(() => res), json: vi.fn(() => res) };
+      await handlers.createWorkerHandler(operation, { firestore: db, processor, readAuth: async () => auth, clock: () => now,
+        configFn: () => ({ enabled: true, localEnabled: true, source }), assertBillingEnabledFn: async () => {} })(
+        { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body }, res);
+      return { status: res.status.mock.calls[0][0], body: res.json.mock.calls[0][0] };
+    };
+    for (const body of [{}, { busy: true, names: true }]) expect((await post('claim', body)).body.job).toBeNull();
+    await waiting();
+    expect((await post('claim', { names: true })).body.job).toBeNull();
+    await db.doc(`${worker.JOBS}/${'b'.repeat(64)}`).delete();
+    const { job } = (await post('claim', { names: true })).body;
+    const held = { kind: 'names', jobId: id, leaseToken: job.leaseToken };
+    expect((await post('heartbeat', { ...held, stage: 'transcribing' })).body).toEqual({ success: true, leaseUntil: now + 120_000 });
+    expect((await post('heartbeat', { ...held, stage: 'aligning' })).status).toBe(400);
+    expect((await post('complete', { ...held, passages: [{ index: 1 }] })).status).toBe(400);
+    expect((await post('complete', { ...held, passages: [{ index: 1, text: 'We met Ada Example here.' }] })).body).toEqual({ success: true, completed: true });
+    expect(processor.cleanupAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts for older transcripts by number, and never twice', async () => {
+    const other = { ...transcript(), id: 'c'.repeat(64), createdAt: '2026-12-02' };
+    const older = { ...transcript(), id: 'd'.repeat(64), createdAt: '2026-12-01' };
+    await Promise.all([other, older].map(job => db.doc(`${worker.JOBS}/${job.id}`).set(job)));
+    expect(await checkOlderNames({ firestore: db, count: 1, now })).toEqual({ waiting: 1, left: 1 });
+    expect(await read(db.doc(`${check.NAME_CHECKS}/${other.id}`))).toEqual({ ...queued, transcriptId: other.id });
+    expect(await checkOlderNames({ firestore: db, count: 5, now })).toEqual({ waiting: 1, left: 0 });
+  });
+});
+
+it('shows the heard names until staff change the words or review the transcript', () => {
+  const shown = (text, fields) => contract.transcriptPage({ ...transcript(), createdAt: '2026-12-01', updatedAt: '2026-12-01', totalSegments: 1,
+    heardNames: [{ index: 0, from: 'VBZ', to: 'WXYZ' }, { index: 0, from: 'Exampel', to: 'Example' }, { index: 1, from: 'We', to: 'WXYZ' }], ...fields },
+  [passage(text)]).segments[0].nameSuggestions;
+  expect(shown('We asked Ada Exampel at VBZ.')).toEqual([{ from: 'Ada Exampel', to: 'Ada Example' }, { from: 'VBZ', to: 'WXYZ' }]);
+  expect(shown('We asked her at WXYZ.')).toBeUndefined();
+  expect(shown('We asked Ada Exampel at VBZ.', { reviewedRevision: 0 })).toBeUndefined();
+});
