@@ -149,10 +149,10 @@ export function threadHeaders(ids: string[], parent = ids.at(-1)): Record<string
 export const messageIds = (headers: Header[], name: string) =>
   headerValues(headers, name).flatMap((value) => value.match(/<[^<>\s]+>/g) ?? []);
 
-// The relay adds a message ID of its own as the last one in References of each copy to staff. A mail
-// program repeats that list in the answer and puts the ID of the copy after it. This ID is random, so
-// no other sender can repeat it or know it, which is not true for the ID that a sender chose. Some
-// answers come back without it, so the Message-ID of the copy also leads to the record.
+// The relay adds a message ID of its own, the mark, to References of each copy to staff, and a mail
+// program repeats it in the answer. The mark is random, so no other sender can repeat it or know it,
+// which is not true for the ID that a sender chose. It finds the thread when the Message-ID of the
+// copy has no record.
 const RELAY_ID = /^<reply-relay\.[a-z2-7]{32}@[^<>\s@]+>$/;
 
 export function createRelayId(address: string): string {
@@ -170,34 +170,23 @@ export function returnedId(result: unknown): string | undefined {
   return /^<[^<>\s]+>$/.test(id) ? id : undefined;
 }
 
-/** The IDs of a message and those above it that the outside person knows, oldest first, short enough to send. */
+/** The IDs that the outside person knows, with the newest last, short enough to send. The list can repeat an ID. */
 export const knownThread = (ids: string[]) =>
-  threadHeaders(ids.filter((id) => !RELAY_ID.test(id))).References?.split(" ") ?? [];
+  threadHeaders(ids.filter((id, index) => !RELAY_ID.test(id) && ids.lastIndexOf(id) === index)).References?.split(
+    " ",
+  ) ?? [];
 
-export interface Parent {
-  /** The ID that names the record: the relay's own ID when the copy is answered, otherwise the parent's ID. */
-  key?: string;
-  /** The newest relay ID above the parent. A record that belongs to another one does not count. */
-  mark?: string;
-  /** What the log says about an answer without a thread. */
-  shape: string;
-}
-
-/** The message that an answer names as its parent. No key when it names none or several. */
-export function relayParent(headers: Header[]): Parent {
-  const references = messageIds(headers, "references");
-  const named = [...new Set(messageIds(headers, "in-reply-to"))];
-  const isMark = (id: string | undefined) => RELAY_ID.test(id ?? "");
-  const yes = (value: boolean) => (value ? "yes" : "no");
-  const shape = `references=${references.length} mark=${yes(references.some(isMark))} in-reply-to=${yes(named.length > 0)}`;
-  const id = named[0] ?? references.at(-1);
-  if (!id || named.length > 1) return { shape };
-  if (isMark(id)) return { key: id, mark: id, shape };
-  const position = references.lastIndexOf(id);
-  const above = position < 0 ? references : references.slice(0, position);
-  const mark = above.findLast(isMark);
-  // The copy stands directly below its mark. Without that, the parent's own ID has to be known.
-  return { key: position > 0 && isMark(above.at(-1)) ? mark : id, mark, shape };
+/**
+ * The IDs in the thread headers of an answer, each one once. Mail programs change the order of
+ * References (the Gmail app puts the mark first), so nothing may depend on a position in it.
+ */
+export function answeredIds(headers: Header[]) {
+  const references = [...new Set(messageIds(headers, "references"))];
+  return {
+    parents: [...new Set(messageIds(headers, "in-reply-to"))],
+    references,
+    marks: references.filter((id) => RELAY_ID.test(id)),
+  };
 }
 
 export function outgoingAttachments(

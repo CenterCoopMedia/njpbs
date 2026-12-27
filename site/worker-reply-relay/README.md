@@ -50,25 +50,30 @@ these:
 
 Two message IDs of a copy lead to its record, and staff see neither of them:
 
-- The mark, `<reply-relay.` and 160 random bits. The relay puts it last in `References`,
-  and most mail programs repeat that list in an answer.
 - The Message-ID of the copy. Cloudflare writes it and `send()` returns it. An answer names
-  it in `In-Reply-To`, also when the mail program leaves the mark out.
+  it in `In-Reply-To`.
+- The mark, `<reply-relay.` and 160 random bits. The relay adds it to `References`, and mail
+  programs repeat that list in an answer.
 
 Each record is stored under a hash of the station address, the staff address and one ID. It
 holds the outside person's address, the mark and the message IDs that the outside person knows.
+Both IDs are new for each copy. The ID that a sender chose is not used, because a second
+sender can repeat it.
 
-- Both IDs are new for each copy. The ID that a sender chose is not used, because a second
-  sender can repeat it.
-- `In-Reply-To` names the parent. Without it, the last ID in `References` is the parent. An
-  answer without `References` is accepted when `In-Reply-To` names a known parent.
-- The newest mark above the parent decides. When it stands directly above, the parent is the
-  copy. In every other case the parent's ID must have a record, and that record must belong
-  to the same mark when the answer has one.
-- The parent must be the copy itself or an earlier answer of the staff member that the
-  relay accepted. In every other case nothing is sent and the staff member gets the reason.
-- The outside person gets the thread from the record and not from the answer, so neither
-  the mark nor the ID of the copy reaches them.
+No rule depends on the order of `References`. The Gmail app on a phone can put the mark first,
+before the original message.
+
+1. The record of the ID in `In-Reply-To` decides. The ID names the copy or an earlier answer
+   of the staff member. `References` can be missing.
+2. If that ID has no record, the mark decides. An answer with two marks is refused.
+   Every other ID in `References` must be one that the outside person knows. An unknown one
+   belongs to a later message, for example a notice of a mail server.
+3. Without `In-Reply-To`, any ID in `References` that has a record decides. All records must
+   belong to one thread, and the rules for marks and unknown IDs are the same.
+
+In every other case nothing is sent and the staff member gets the reason. The outside
+person gets the thread from the record and not from the answer, so neither the mark nor
+the ID of the copy reaches them.
 
 The Cloudflare documentation says that `send()` returns
 [the message ID of the sent email](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/)
@@ -161,8 +166,8 @@ path, the result, an error code and these two facts only. Keep invocation logs d
   with its angle brackets. Compare it with a copy that arrived:
   `printf %s '<id>' | sha256sum | cut -c1-8`. `none` means that Cloudflare returned no usable ID.
 - The form of an answer without a thread: the number of IDs in `References`, and yes or no
-  for a mark, an `In-Reply-To` and a stored record. `record=yes` means that the record
-  belongs to another mark.
+  for a mark, an `In-Reply-To` and a stored record. `record=yes` means that a record exists,
+  but the answer has two marks, IDs of two threads or an unknown ID.
 
 To change the key, add a new entry to `keys` and set `current` to it. Remove the
 old entry after 90 days, or at once to stop answers to all older messages.
@@ -177,8 +182,7 @@ old entry after 90 days, or at once to stop answers to all older messages.
 - A digital signature on the original message does not survive.
 - Spam from a sender with a valid domain is sent on from the subdomain, which
   can harm the reputation of the subdomain.
-- An answer that names neither the mark nor a known ID in `In-Reply-To` or at the end of
-  `References` is refused.
+- An answer that brings back neither the mark nor an ID with a record is refused.
 
 ## Settings
 

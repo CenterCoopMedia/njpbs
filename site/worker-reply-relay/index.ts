@@ -12,6 +12,7 @@ import {
   MAX_HTML_LENGTH,
   MAX_MESSAGE_BYTES,
   addTopLine,
+  answeredIds,
   answerCleaner,
   createRelayId,
   dmarcPasses,
@@ -20,7 +21,6 @@ import {
   messageIds,
   oneLine,
   outgoingAttachments,
-  relayParent,
   returnedId,
   senderIsVerified,
   soleAddress,
@@ -177,9 +177,12 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
 
   const parents = messageIds(email.headers, "in-reply-to");
   const own = messageIds(email.headers, "message-id");
-  const ids = [...messageIds(email.headers, "references"), ...parents, ...own];
   const mark = createRelayId(person.answers);
-  const thread = { answerTo, mark, known: knownThread(ids) };
+  const thread = {
+    answerTo,
+    mark,
+    known: knownThread([...messageIds(email.headers, "references"), ...parents, ...own]),
+  };
   await saveThread(env, station, person, mark, thread);
   const shown = oneLine(from.name, 64).replace(/[<>"]/g, "") || from.address;
   const result = await env.EMAIL.send({
@@ -189,7 +192,7 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
     ...addTopLine(topLine(from.address, station, answerTo), email.text, email.html),
     attachments: outgoingAttachments(email.attachments),
     headers: {
-      ...threadHeaders([...ids, mark], parents[0] ?? own[0]),
+      ...threadHeaders([...thread.known, mark], parents[0] ?? own[0]),
       [LOOP_HEADER]: "1",
     },
   });
@@ -197,7 +200,7 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
 }
 
 /**
- * An answer can come back without the mark, so the Message-ID of the copy leads to the same thread.
+ * An answer names the Message-ID of the copy in In-Reply-To, so it leads to the thread too.
  * The copy has left. A failure here is logged and never thrown, because a retry would send it twice.
  */
 async function recordCopy({ id, thread }: Copy, station: string, person: Person, env: Env): Promise<void> {
@@ -262,14 +265,47 @@ async function handleIncoming(message: IncomingMessage, station: string, person:
 
 type Refusal = keyof typeof REFUSALS;
 
+/** The thread of an answer. Without one, the log says which IDs came back. */
+async function findThread({ headers }: Email, station: string, person: Person, env: Env): Promise<Thread | undefined> {
+  const { parents, references, marks } = answeredIds(headers);
+  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+  const open = (id: string) => openThread(env.RELAY_STATE, keys, { station, staff: person.email.toLowerCase(), id });
+  const [parent] = parents;
+  // In-Reply-To names one message exactly: the copy, or an earlier answer of this person.
+  const named = parents.length === 1 ? await open(parent) : undefined;
+  if (named) return named;
+
+  // Otherwise the mark, or without In-Reply-To any ID that has a record. All must belong to one thread.
+  const candidates = parent ? marks : references;
+  const records = await Promise.all(candidates.map(open));
+  const threads = records.filter((record) => record !== undefined);
+  const [thread] = threads;
+  const recorded = candidates.filter((_, index) => records[index]);
+  if (
+    thread &&
+    parents.length < 2 &&
+    marks.length < 2 &&
+    threads.every(({ mark }) => mark === thread.mark) &&
+    // Another ID belongs to a later message, for example a notice of a mail server.
+    references.every((id) => id === parent || recorded.includes(id) || thread.known.includes(id))
+  ) {
+    return thread;
+  }
+  const yes = (value: unknown) => (value ? "yes" : "no");
+  const shape = `references=${references.length} mark=${yes(marks.length)} in-reply-to=${yes(parent)} record=${yes(thread)}`;
+  log("answer", "no-thread", "none", shape);
+  return undefined;
+}
+
 /** Where the answer goes when every check passes, otherwise the refusal. */
 async function authorize(
   message: IncomingMessage,
-  { headers }: Email,
+  email: Email,
   station: string,
   person: Person,
   env: Env,
 ): Promise<Thread | Refusal> {
+  const { headers } = email;
   if (isAutomatic(headers, message.from)) return "automatic";
   const staff = person.email.toLowerCase();
   const from = soleAddress(headers, "from")?.address.toLowerCase();
@@ -279,13 +315,7 @@ async function authorize(
   if (recipients.length !== 1 || recipients[0].address.toLowerCase() !== message.to.trim().toLowerCase()) {
     return "recipients";
   }
-  const { key, mark, shape } = relayParent(headers);
-  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
-  const thread = key && (await openThread(env.RELAY_STATE, keys, { station, staff, id: key }));
-  // The mark decides when it is there: a record found by another ID must belong to it.
-  if (thread && (!mark || key === mark || thread.mark === mark)) return { ...thread, mark: mark ?? thread.mark };
-  log("answer", "no-thread", "none", `${shape} record=${thread ? "yes" : "no"}`);
-  return "no-thread";
+  return (await findThread(email, station, person, env)) ?? "no-thread";
 }
 
 /** The text, HTML and files of an answer, with the station signature in place of a marked one. */

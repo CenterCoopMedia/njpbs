@@ -554,11 +554,9 @@ describe("the message that an answer belongs to", () => {
   });
 
   it("is found without In-Reply-To", async () => {
-    const { relay, answer, send } = setup();
+    const { relay, answer, send, sentIds } = setup();
     const token = await relay();
-    expect(
-      (await answer(withParent(undefined, `${THREAD} <copy@station.example.org>`), token)).refusal,
-    ).toBeUndefined();
+    expect((await answer(withParent(undefined, `${THREAD} ${sentIds[0]}`), token)).refusal).toBeUndefined();
     expect(send.mock.calls[0][0].to).toBe(VIEWER);
   });
 
@@ -655,6 +653,7 @@ describe("the message that an answer belongs to", () => {
 describe("the form in which an answer comes back", () => {
   const ORIGINAL = "<question-1@viewer.example.org> <question-2@viewer.example.org>";
   const MARK = "<reply-relay.TOKEN@mail.station.example.org>";
+  const OTHER_MARK = "<reply-relay.OTHER-MARK@mail.station.example.org>";
   const OWN = "<answer-1@mail.example.org>";
   const written = (references: string, inReplyTo: string, id = "next") =>
     fixture("gmail-answer")
@@ -687,6 +686,20 @@ describe("the form in which an answer comes back", () => {
     };
   }
 
+  it("is accepted in the order that the Gmail app on a phone gives to References", async () => {
+    const { relay, answer, send, sentIds } = setup();
+    const token = await relay();
+    const raw = fixture("gmail-app-answer");
+    // Once with the ID that Cloudflare returned, and once with an ID that has no record.
+    const known = raw.replaceAll("<relayed-copy@station.example.org>", sentIds[0]);
+    expect((await answer(known, token)).refusal).toBeUndefined();
+    expect((await answer(raw.replace("<app-answer@", "<second@"), token)).refusal).toBeUndefined();
+    expect(send.mock.calls.map(([{ to, headers }]) => ({ to, headers }))).toEqual([
+      { to: VIEWER, headers: thread },
+      { to: VIEWER, headers: thread },
+    ]);
+  });
+
   it.each([
     ["the full list", `${ORIGINAL} ${MARK} COPY`, "COPY"],
     ["the mark dropped", `${ORIGINAL} COPY`, "COPY"],
@@ -694,7 +707,10 @@ describe("the form in which an answer comes back", () => {
     ["only the ID of the copy", "COPY", "COPY"],
     ["no References", "", "COPY"],
     ["the ID of the copy only in In-Reply-To", `${ORIGINAL} ${MARK}`, "COPY"],
-    ["the mark as the last ID and no In-Reply-To", `${ORIGINAL} ${MARK}`, ""],
+    ["the mark and no In-Reply-To", `${ORIGINAL} ${MARK}`, ""],
+    ["the list in reverse and no In-Reply-To", `COPY ${MARK} ${ORIGINAL}`, ""],
+    ["an unrecorded parent and the mark first", `${MARK} <x@x.example.org> ${ORIGINAL}`, "<x@x.example.org>"],
+    ["an own answer as the parent, with the list in reverse", `${OWN} COPY ${MARK} ${ORIGINAL}`, OWN],
     ["an own answer as the parent, with the mark", `${ORIGINAL} ${MARK} COPY ${OWN}`, OWN],
     ["an own answer as the parent, without the mark", `${ORIGINAL} COPY ${OWN}`, OWN],
     ["an own answer as the parent and no References", "", OWN],
@@ -713,22 +729,23 @@ describe("the form in which an answer comes back", () => {
       "a refusal notice as the parent",
       `${ORIGINAL} ${MARK} COPY ${OWN} <notice@mx.example.org>`,
       "<notice@mx.example.org>",
-      "references=6 mark=yes in-reply-to=yes record=no",
+      "references=6 mark=yes in-reply-to=yes record=yes",
     ],
     ["an unknown ID", "<x@x.example.org>", "<x@x.example.org>", "references=1 mark=no in-reply-to=yes record=no"],
     ["no IDs", "", "", "references=0 mark=no in-reply-to=no record=no"],
     [
-      "the mark of one thread and the copy of another",
-      `${ORIGINAL} ${MARK}`,
-      "OTHER-COPY",
-      "references=3 mark=yes in-reply-to=yes record=yes",
+      "a refusal notice as the last ID and no In-Reply-To",
+      `${ORIGINAL} ${MARK} COPY <notice@mx.example.org>`,
+      "",
+      "references=5 mark=yes in-reply-to=no record=yes",
     ],
     [
-      "the mark of another thread above an own answer",
-      `<reply-relay.OTHER-MARK@mail.station.example.org> OTHER-COPY ${OWN}`,
-      OWN,
+      "two marks and an unknown parent",
+      `${MARK} ${OTHER_MARK} <x@x.example.org>`,
+      "<x@x.example.org>",
       "references=3 mark=yes in-reply-to=yes record=yes",
     ],
+    ["two copies and no In-Reply-To", "COPY OTHER-COPY", "", "references=2 mark=no in-reply-to=no record=yes"],
   ])("is refused with %s, and the log shows the form", async (_name, references, inReplyTo, shape) => {
     const { reply, send } = await conversation();
     expect((await reply(references, inReplyTo)).refusal).toMatch(/not sent to anyone/);
@@ -737,6 +754,13 @@ describe("the form in which an answer comes back", () => {
       `njpbs-reply-relay: path=answer result=no-thread detail=none ${shape}`,
       "njpbs-reply-relay: path=answer result=refused detail=no-thread",
     ]);
+  });
+
+  it("belongs to the message in In-Reply-To, also when References has the mark of another thread", async () => {
+    const { reply, send } = await conversation();
+    await reply(`${ORIGINAL} ${MARK}`, "OTHER-COPY");
+    await reply(`${OTHER_MARK} OTHER-COPY`, OWN);
+    expect(send.mock.calls.map(([{ to }]) => to)).toEqual(["mallory@viewer.example.org", VIEWER]);
   });
 
   it("is refused with the ID of a copy that another staff member received", async () => {
