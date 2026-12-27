@@ -754,8 +754,8 @@ def without_parts(speech, parts):
 def missed_speech_seconds(words, speech, left_out=()):
     """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound.
 
-    `left_out` has the segments without speech: see decode_words. The model judged the sound around them too."""
-    speech = without_parts(speech, [(start - WINDOW_SECONDS, end + WINDOW_SECONDS) for start, end in left_out])
+    `left_out` has the parts where the model heard no speech: see decode_words."""
+    speech = without_parts(speech, left_out)
     # The model can stretch a word over the part that it skipped.
     times = [(0, 0), *((word['start'], min(word['end'], word['start'] + MAX_WORD_SECONDS)) for word in words),
              (math.inf, math.inf)]
@@ -795,7 +795,7 @@ def looped_passages(words):
 def repair_loops(words, decode, duration, left_out):
     """Decode each looped passage again on its own. Return the words, and how many of them still loop.
 
-    The list `left_out` also gets the segments without speech of each second try that is used: see decode_words."""
+    The list `left_out` also gets the parts without speech of each second try that is used: see decode_words."""
     repaired, done, looped, end = [], 0, 0, 0.0
     for first, last in looped_passages(words):
         # Speech can be lost around the loop, so take everything between the words beside it.
@@ -1129,7 +1129,8 @@ def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotword
     """The words that the model hears from `start` to `end`.
 
     With `hotwords` it can lose whole sentences, so the words of a transcript are made without them: see check_names and
-    restore_signs. The list `left_out` gets the times of the segments where the model hears no speech."""
+    restore_signs. The list `left_out` gets the parts where the model hears no speech. It judges the sound around such a
+    segment too, but nothing outside `start` and `end`."""
     # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
     end = end if end < len(audio) / 16000 else math.inf
     sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
@@ -1141,7 +1142,7 @@ def decode_words(model, audio, language, lease, start=0.0, end=math.inf, hotword
         lease.check()
         if is_without_speech(segment):
             if left_out is not None:
-                left_out.append((start + segment.start, start + segment.end))
+                left_out.append((start + max(0, segment.start - WINDOW_SECONDS), min(end, start + segment.end + WINDOW_SECONDS)))
             continue
         # A piece without a space in front continues the word before it: see join_pieces. A segment starts a new word, also
         # when the model leaves out the space, as in a line of dialogue that opens with a dash.
