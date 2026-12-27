@@ -187,7 +187,7 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
   else email = await parseMail(message).catch(() => undefined);
 
   // Each delivery adds its own trace fields, so only the sender's fields and the content count.
-  const fields = ["message-id", "date", "from", "subject"].map((name) => message.headers.get(name) ?? "");
+  const fields = ["message-id", "date", "from", "reply-to", "subject"].map((name) => message.headers.get(name) ?? "");
   const key = await contentDigest(email, station, ...fields);
   const record = sendRecord(env.RELAY_STATE, "incoming", key);
   // Without the store the message still goes to the staff member. A second copy is better than none.

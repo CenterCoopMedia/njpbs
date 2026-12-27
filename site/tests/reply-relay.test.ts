@@ -191,7 +191,8 @@ describe("mail to a station address", () => {
 
     // A sender's program can use one message ID for different messages.
     await deliver(raw.replace("JVBERi0xLjQK", "JVBERi0xLjcK"));
-    expect(send).toHaveBeenCalledTimes(2);
+    await deliver(raw.replace("Subject:", "Reply-To: writer@form.example.org\nSubject:"));
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -532,6 +533,14 @@ ${logo ? file("ii_logo1") + file("ii_photo") : ""}--mix--
     expect(await files(`${TYPED}<img src="cid:ii_photo">${WEB}</div>`)).toEqual(["ii_photo"]);
     // The same picture also stands in the answer.
     expect(await files(`${TYPED}${LOGO}${WEB}</div>`)).toEqual(["ii_logo1", "ii_photo"]);
+    expect(await files(`<table background="cid:ii_logo1"></table>${WEB}`)).toContain("ii_logo1");
+    expect(await files(`<p style="background:url(cid:ii_logo1)">At 8.</p>${WEB}`)).toContain("ii_logo1");
+  });
+
+  it("is replaced in deeply nested HTML", async () => {
+    const depth = 2_500;
+    const sent = await sendHtml(`${"<div>".repeat(depth)}At 8.${WEB}${"</div>".repeat(depth)}`);
+    expect(sent.text).toBe("At 8.\nStaff Name\nNJ PBS");
   });
 
   it.each([
@@ -540,6 +549,14 @@ ${logo ? file("ii_logo1") + file("ii_photo") : ""}--mix--
     [
       "a signature in a forwarded message",
       `${TYPED}</div><div class="gmail_quote">---------- Forwarded message ---------<br>${WEB}</div>`,
+    ],
+    [
+      "a signature in a forwarded message with a quote",
+      `${TYPED}</div><div class="gmail_quote">---------- Forwarded message ---------<br>${WEB}<blockquote>Old</blockquote></div>`,
+    ],
+    [
+      "a signature below a quote in a forwarded message",
+      `<div class="gmail_quote"><div class="gmail_attr">Forwarded message<br>From: <strong class="gmail_sendername">Viewer</strong></div><blockquote>Old</blockquote>${WEB}</div>`,
     ],
     ["a marked block that holds quoted mail", `<div class="gmail_signature">At 8.${QUOTE}</div>`],
   ])("leaves %s and the text part as they are", async (_name, html) => {

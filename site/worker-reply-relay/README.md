@@ -48,7 +48,7 @@ A mail server can deliver a message again when it missed the first confirmation.
 Worker records each incoming message and each answer, and accepts the repeat without
 a second copy. While the first delivery is still being sent, the repeat gets a
 temporary error. An incoming message counts as the same when the station address,
-Message-ID, Date, From, Subject, text and files are equal. A message over 20 MB or
+Message-ID, Date, From, Reply-To, Subject, text and files are equal. A message over 20 MB or
 one that cannot be read is compared without its text and files.
 
 A second copy is still possible in these cases:
