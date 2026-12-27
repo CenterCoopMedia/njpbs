@@ -838,7 +838,9 @@ class NoSpeechTests(unittest.TestCase):
 
     def test_sound_without_speech_is_not_missed_speech(self):
         words, left_out = self.decode(heard_segment(' Thank', ' you.', no_speech=0.9))
-        self.assertEqual(worker.missed_speech_seconds(words, [(0, 90)], left_out), 0)
+        self.assertEqual(worker.missed_speech_seconds(words, [(0, 28)], left_out), 0)
+        # The segment says nothing about speech that the model skipped much later.
+        self.assertEqual(worker.missed_speech_seconds(words, [(0, 28), (40, 90)], left_out), 50)
         # Music from 0 to 25, then talk. The model skips the talk from 60 to 80, far from the music.
         words = spoken('we talk here', 25.0) + spoken('and here', 58.0) + spoken('and there', 80.0)
         speech = [(0, 28), (58, 82)]
@@ -874,6 +876,11 @@ class SignsTests(unittest.TestCase):
     def test_only_signs_and_capitals_come_from_the_second_try(self):
         text, _ = self.restored(segments_of(*self.PLAIN), 'Well, the mayor went to the meeting. Then I said, we need more time.')
         self.assertEqual(text, 'the mayor came to the meeting. and Then I said, we need more time.')
+
+    def test_an_amount_keeps_its_own_signs(self):
+        text, _ = self.restored(segments_of('it costs 100 dollars for each of the', '4000 people that live in the town'),
+                                'It costs $100 for each of the 4,000 people that live in the town.')
+        self.assertEqual(text, 'It costs 100 dollars for each of the 4000 people that live in the town.')
 
     def test_takes_the_first_good_try_or_none(self):
         few_words, no_sentence = 'The mayor came.', 'the mayor came to the meeting, and then I said we need more time'

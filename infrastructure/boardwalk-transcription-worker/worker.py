@@ -701,8 +701,6 @@ def missed_speech_seconds(words, speech, left_out=()):
     """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound.
 
     `left_out` has the segments without speech: see decode_words. The model judged the sound around them too."""
-    if left_out and not words:
-        return 0.0
     speech = without_parts(speech, [(start - WINDOW_SECONDS, end + WINDOW_SECONDS) for start, end in left_out])
     # The model can stretch a word over the part that it skipped.
     times = [(0, 0), *((word['start'], min(word['end'], word['start'] + MAX_WORD_SECONDS)) for word in words),
@@ -784,9 +782,14 @@ def plain_stretches(words):
     return [(first, last) for first, last in stretches if last - first >= MIN_PLAIN_WORDS]
 
 
+def bare_words(words):
+    """The words without capitals and the signs of a sentence. "$100" and "50%" are other words than "100" and "50"."""
+    return [word['text'].strip().strip('.!?…,;:¿¡"“”()').lower() for word in words]
+
+
 def signs_from(words, fresh):
     """The words with the signs and capitals of a second try, or None when that try is not good enough."""
-    matcher = SequenceMatcher(None, word_keys(words), word_keys(fresh), autojunk=False)
+    matcher = SequenceMatcher(None, bare_words(words), bare_words(fresh), autojunk=False)
     pairs = [(block.a + step, block.b + step) for block in matcher.get_matching_blocks() for step in range(block.size)]
     sentences = sum(bool(SENTENCE_END.search(fresh[index]['text'])) for _, index in pairs)
     if len(pairs) < MATCHED_WORD_SHARE * len(words) or sentences * MAX_WORDS_PER_SENTENCE < len(words):

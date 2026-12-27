@@ -66,7 +66,7 @@ The model splits a word at most signs inside it: "full-time" comes as " full" an
 
 ## Sound without speech
 
-The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 12 of 12 invented passages, and at most 0.44 in 494 real ones. `decode_words` leaves out a segment with 0.7 or more. A recording that has only such segments gets an empty transcript, like one without speech.
+The model writes "Thank you." or "Thanks for watching!" for music and noise. It gives each segment a `no_speech_prob`: 0.75 to 0.91 in 12 of 12 invented passages, and at most 0.44 in 494 real ones. `decode_words` leaves out a segment with 0.7 or more. A recording that has only such segments gets an empty transcript.
 
 The model judges at most 30 seconds of sound at once. So the speech that the silence filter found up to 30 seconds before and after such a segment does not count in `missedSpeechSeconds`.
 
@@ -74,7 +74,7 @@ The model judges at most 30 seconds of sound at once. So the speech that the sil
 
 The model can stop writing signs and capitals, and it stays in that style for 5 to 100 seconds. In 43 drafts, 12,184 words were in such stretches. `restore_signs` looks for stretches of 12 words or more. It decodes each one again, with an example sentence as `hotwords`. It takes a try when at least 80% of the words match and there is at least 1 sentence sign for each 40 words. If not, it tries the next sentence, and after the third one the stretch stays as it is. In this order, the three English sentences fixed 98% of 1,666 words in 31 stretches. The Spanish ones were not measured.
 
-Only signs and capitals come from the second try, for the words that match. The words, their times and their confidence always come from the first run, because an example sentence can make the model lose words. This step comes after the search for loops and before the speakers, because `settle_borders` reads signs and capitals.
+Only signs and capitals come from the second try, for the words that match. An amount keeps its own signs, so "100 dollars" never becomes "$100 dollars". The words, their times and their confidence always come from the first run, because an example sentence can make the model lose words. This step comes after the search for loops and before the speakers, because `settle_borders` reads signs and capitals.
 
 ## Where the speaker changes
 
