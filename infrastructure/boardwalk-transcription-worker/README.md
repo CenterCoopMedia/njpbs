@@ -90,7 +90,7 @@ The model writes "NJPBS" as one word. `assign_speakers` makes "NJ PBS" of it, as
 
 ## Overlapping speech
 
-A passage has the mark `overlappingSpeech` when more than 2 of its words, or all of them, are where two voices speak together. The mark does not cut a passage. A cut at each change made 776 passages out of 616 in 9 drafts.
+A passage has the mark `overlappingSpeech` when at least half of its words are where two voices speak together. Boardwalk aligns no words in such a passage, so a few words in a clean passage do not set the mark. The mark does not cut a passage. A cut at each change made 776 passages out of 616 in 9 drafts.
 
 ## Language and missing words
 

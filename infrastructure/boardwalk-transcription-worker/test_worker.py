@@ -290,10 +290,10 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             words = [{'start': i, 'end': i + 1, 'text': 'word'} for i in range(count)]
             result = worker.assign_speakers(words, [(0, 9, 'A')], 2, [(0, 9, 'A'), *((*times, 'B') for times in overlaps)])
             return [(segment['speaker'], len(segment['words']), segment['overlappingSpeech']) for segment in result]
-        self.assertEqual(marks(6, (1, 2), (4, 5)), [('spk_0', 6, False)])
-        self.assertEqual(marks(6, (1, 2), (3, 5)), [('spk_0', 6, True)])
-        self.assertEqual(marks(2, (0, 2)), [('spk_0', 2, True)])
-        self.assertEqual(marks(2, (1, 2)), [('spk_0', 2, False)])
+        self.assertEqual(marks(8, (1, 2), (4, 6)), [('spk_0', 8, False)])
+        self.assertEqual(marks(8, (1, 2), (4, 7)), [('spk_0', 8, True)])
+        self.assertEqual(marks(1, (0, 1)), [('spk_0', 1, True)])
+        self.assertEqual(marks(3, (1, 2)), [('spk_0', 3, False)])
         self.assertEqual(worker.overlapping_windows([(0, 2, 'A'), (1, 3, 'A')]), [])
 
     def test_the_station_is_two_words(self):

@@ -81,8 +81,9 @@ SIGN_EXAMPLES = {
 }
 # The model writes the name of the station as one word. An address such as njpbs.org stays.
 STATION = re.compile(r'(?<![\w.@#/])njpbs(?!\w|\S*(?:@|\.\w))', re.IGNORECASE)
-# A passage has the mark for overlapping speech when more of its words than this overlap, or all of them.
-MAX_UNMARKED_OVERLAPS = 2
+# A passage has the mark for overlapping speech when at least this share of its words overlap. Boardwalk aligns no words in
+# a passage with the mark, so a few such words in a clean passage do not set it.
+OVERLAPPING_WORD_SHARE = 0.5
 # The place where one speaker stops and the next one starts: see settle_borders. The words of one sentence follow each other
 # with almost no time between them.
 PAUSE_SECONDS = 0.3
@@ -705,7 +706,7 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
                              'speakerUncertain': speaker == 'unknown'})
             overlapping.append(int(overlap))
     for segment, count in zip(segments, overlapping):
-        segment['overlappingSpeech'] = count > MAX_UNMARKED_OVERLAPS or count == len(segment['words'])
+        segment['overlappingSpeech'] = count >= OVERLAPPING_WORD_SHARE * len(segment['words'])
         # After the speakers, so a change of speaker never comes inside the name.
         starts = [*(word['startSeconds'] for word in segment['words'][1:]), duration_seconds]
         segment['words'] = [part for word, latest in zip(segment['words'], starts) for part in station_words(word, latest)]
