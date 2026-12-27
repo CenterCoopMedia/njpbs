@@ -14,6 +14,8 @@ const {
   PRIMARY_WORKER,
   slotRef,
   setSlot,
+  isItsTurn,
+  readSlots,
 } = require("./video-transcript-worker");
 const { transcriptSegmentsVersion } = require("./video-transcript-processor");
 
@@ -351,7 +353,8 @@ async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_W
     .limit(5)
     .get();
   return firestore.runTransaction(async (tx) => {
-    const slot = (await tx.get(slotRef(firestore, worker.id))).data();
+    const slots = await readSlots(tx, firestore);
+    const slot = slots.find(({ id }) => id === worker.id);
     if (slot?.jobId && slot.leaseUntil > now && slot.kind !== "alignment") return null;
     const refs =
       slot?.jobId && slot.leaseUntil > now
@@ -403,6 +406,8 @@ async function claimAlignmentJob({ firestore, source, config, worker = PRIMARY_W
         if (slot?.kind === "alignment" && slot.jobId === alignment.id && slot.leaseUntil > now)
           return { alignment, transcript: readable };
       }
+      // A worker that lost its lease counts as failed.
+      if (!isItsTurn(worker, slots, [alignment.workerId], now)) continue;
       if ((alignment.attempt ?? 0) >= MAX_ATTEMPTS) {
         const at = new Date(now).toISOString();
         tx.update(ref, {

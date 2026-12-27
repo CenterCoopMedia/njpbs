@@ -1047,7 +1047,7 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     idle_delay = 30
     while not stop.is_set():
         try:
-            # A busy machine says that it is alive and leaves the job to another worker.
+            # A busy machine says that it is alive and takes no job.
             response = broker.call('Claim', {} if gpu_is_free() and job_fits() else {'busy': True})
             if response.get('job'):
                 idle_delay = 30

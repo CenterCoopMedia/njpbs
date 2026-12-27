@@ -48,13 +48,18 @@ async function upload(id, changes) {
 const request = (assetId, changes) => ({ sourceId: source.id, assetId, languageCode: 'en-US', maxSpeakers: 10, ...changes });
 const ask = (id, changes = {}, more = {}) => jobs.requestTranscript({ firestore, source, actor, audit: value => value,
   request: request(id, changes), now, localEnabled: true, paidFallbackEnabled: true, ...more });
+/** A new video with a staff request. */
+async function staffJob(id, at = now) {
+  await collection('mediaSourceAssets').doc(id).set(asset(id));
+  return (await ask(id, {}, { now: at })).job;
+}
 const claim = (by = halo, at = now + 1000) => worker.claimLocalJob({ firestore, source, worker: by, now: at });
 const read = id => jobs.getTranscriptJob({ firestore, source, request: request(id) });
 const segment = { startSeconds: 0, endSeconds: 2, speaker: 'spk_0', text: 'Hola.',
   words: [{ startSeconds: 0, endSeconds: 1, text: 'Hola.', confidence: 0.9 }] };
 /** Finishes a claimed job and runs the trigger of the job. */
-async function finish(job, result = {}, by = halo) {
-  await worker.completeLocalJob({ firestore, source, worker: by, now: now + 2000, clock: () => now + 2000,
+async function finish(job, result = {}, by = halo, at = now + 2000) {
+  await worker.completeLocalJob({ firestore, source, worker: by, now: at, clock: () => at,
     request: { jobId: job.id, leaseToken: job.localLeaseToken, engineRevision: worker.LOCAL_ENGINE, segments: [segment],
       spokenLanguage: 'en-US', missedSpeechSeconds: 0, ...result },
     assertBillingEnabled: async () => {}, writeExports: async () => ({ 'segments.json': 'v1' }) });
@@ -133,22 +138,28 @@ describe('automatic draft transcripts', () => {
     expect((await claim()).id).toBe(job.id);
   });
 
-  it('gives staff the worker of a running draft only when no other worker is free', async () => {
+  it('gives staff the worker of a running draft at once, also when another computer is free', async () => {
     await upload('draft');
     const draft = await claim(halo);
     await claim(legion);
-    await collection('mediaSourceAssets').doc('one').set(asset('one'));
-    await collection('mediaSourceAssets').doc('two').set(asset('two'));
-    const one = (await ask('one')).job;
+    const one = await staffJob('one');
     await drafts.draftOnJobWrite({ ...context, after: one, now: now + 1500 });
-    expect((await jobRef(draft.id).get()).data().localLeaseToken).toBe(draft.localLeaseToken);
-    const two = (await ask('two', {}, { now: now + 1 })).job;
-    await drafts.draftOnJobWrite({ ...context, after: two, now: now + 1500 });
     expect((await jobRef(draft.id).get()).data()).toMatchObject({ active: true, phase: 'pending', localLeaseToken: null });
     await expect(worker.heartbeatLocalJob({ firestore, source, worker: halo, now: now + 1600,
       request: { jobId: draft.id, leaseToken: draft.localLeaseToken, stage: 'transcribing' } })).rejects.toMatchObject({ status: 409 });
-    expect((await claim(halo, now + 1700)).id).toBe(one.id);
-    expect((await claim(legion, now + 1700)).id).toBe(two.id);
+    expect(await claim(legion, now + 1700)).toBeNull();
+    const first = await claim(halo, now + 1700);
+    expect(first.id).toBe(one.id);
+    // The next staff request waits behind the first, and the draft waits behind both.
+    const two = await staffJob('two', now + 1);
+    await drafts.draftOnJobWrite({ ...context, after: two, now: now + 1800 });
+    expect(await claim(legion, now + 1900)).toBeNull();
+    expect((await jobRef(one.id).get()).data().localLeaseToken).toBe(first.localLeaseToken);
+    await finish(first);
+    const second = await claim(halo, now + 2100);
+    expect(second.id).toBe(two.id);
+    await finish(second);
+    expect((await claim(halo, now + 2200)).id).toBe(draft.id);
   });
 
   it('fills the open places, and starts one draft for each end, also when two end together', async () => {
@@ -177,17 +188,41 @@ describe('automatic draft transcripts', () => {
     expect(await drafts.startDrafts(context)).toHaveLength(1);
   });
 
-  it('leaves the computers of other ranks to staff while drafts wait', async () => {
-    await turn(true, 3);
-    for (const id of ['a', 'b', 'c']) await upload(id);
+  it('lets another computer help only when no rank 0 worker has been here for five minutes', async () => {
     await claim(halo);
-    await claim(halo2);
-    expect(await claim(legion)).toBeNull();
-    await collection('mediaSourceAssets').doc('staff').set(asset('staff'));
-    const { job } = await ask('staff');
-    await drafts.draftOnJobWrite({ ...context, after: job, now: now + 1500 });
-    expect((await openDrafts()).filter(draft => draft.localLeaseToken)).toHaveLength(2);
-    expect((await claim(legion, now + 1700)).id).toBe(job.id);
+    await upload('draft');
+    const job = await staffJob('staff');
+    const last = now + 1000 + worker.WORKER_AWAY_MS;
+    expect(await claim(legion, last - 1)).toBeNull();
+    expect((await claim(legion, last)).id).toBe(job.id);
+    // It never makes a draft.
+    await finish(await claim(legion, last), {}, legion, last);
+    expect(await claim(legion, last)).toBeNull();
+  });
+
+  it('lets another computer take a job that failed on every rank 0 worker, also behind a long line', async () => {
+    for (const by of [halo, halo2, legion]) await claim(by, now);
+    const job = await staffJob('fails');
+    for (const by of [halo, halo2]) {
+      expect(await claim(legion)).toBeNull();
+      await worker.failLocalJob({ firestore, source, worker: by, now: now + 1500, fallbackEnabled: true,
+        request: { jobId: job.id, leaseToken: (await claim(by)).localLeaseToken, errorCode: 'local_processing_failed' } });
+    }
+    for (let index = 0; index < 11; index++) await staffJob(`before-${index}`, now - 60_000 + index);
+    expect((await claim(legion)).id).toBe(job.id);
+  });
+
+  it('keeps a draft running when only another computer can still try the staff request', async () => {
+    await claim(legion);
+    const job = await staffJob('fails');
+    const failed = await claim(halo);
+    await worker.failLocalJob({ firestore, source, worker: halo, now: now + 1500, fallbackEnabled: true,
+      request: { jobId: job.id, leaseToken: failed.localLeaseToken, errorCode: 'local_processing_failed' } });
+    await upload('draft');
+    const draft = await claim(halo, now + 1600);
+    const after = (await jobRef(job.id).get()).data();
+    await drafts.draftOnJobWrite({ ...context, before: failed, after, now: now + 1700 });
+    expect((await jobRef(draft.id).get()).data().localLeaseToken).toBe(draft.localLeaseToken);
   });
 
   it('stops one draft for one staff request, also when its trigger runs twice', async () => {
