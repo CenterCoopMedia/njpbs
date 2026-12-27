@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Marks the library videos that have no transcript request as waiting for an automatic draft, and turns the
-// draft queue on or off. functions/lib/video-transcript-drafts.js explains the queue.
+// draft queue on or off, or sets how many drafts are open at the same time.
+// functions/lib/video-transcript-drafts.js explains the queue.
 //
 //   node scripts/queue-transcript-drafts.mjs --project <id> < service-account.json             counts only
 //   node scripts/queue-transcript-drafts.mjs --project <id> --apply < service-account.json     marks the videos
 //   node scripts/queue-transcript-drafts.mjs --project <id> --switch on|off < service-account.json
+//   node scripts/queue-transcript-drafts.mjs --project <id> --at-once 1..5 < service-account.json
 //
 // A second --apply changes nothing for a video that already waits.
-// While the queue is on, --apply also starts the first draft.
+// While the queue is on, --apply also starts the first drafts.
+// At most 5 at once: the server prepares the audio of 5 open requests at a time.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -33,9 +36,11 @@ export function argumentsFor(args) {
     !rest.length &&
     (action === undefined ||
       (action === "--apply" && value === undefined) ||
-      (action === "--switch" && ["on", "off"].includes(value)));
-  if (!valid) throw refusal("Use --project <id> with nothing else, --apply, or --switch on|off");
-  return { project, apply: action === "--apply", ...(action === "--switch" ? { enabled: value === "on" } : {}) };
+      (action === "--switch" && ["on", "off"].includes(value)) ||
+      (action === "--at-once" && /^[1-5]$/.test(value)));
+  if (!valid) throw refusal("Use --project <id> with nothing else, --apply, --switch on|off, or --at-once 1..5");
+  const settings = { "--switch": { enabled: value === "on" }, "--at-once": { atOnce: Number(value) } }[action];
+  return { project, apply: action === "--apply", ...(settings ? { settings } : {}) };
 }
 
 export async function markWaiting({ firestore, source, apply = false }) {
@@ -74,7 +79,7 @@ export async function markWaiting({ firestore, source, apply = false }) {
   }
   await writer?.close();
   if (counts.toMark && apply) {
-    // A write of the switch starts the next draft. Without it the queue waits for the next upload or transcript.
+    // A write of the switch starts the next drafts. Without it the queue waits for the next upload or transcript.
     const found = await firestore.doc(DRAFT_SWITCH).get();
     if (found.exists) await found.ref.update({ markedAt: new Date().toISOString() });
   }
@@ -83,15 +88,15 @@ export async function markWaiting({ firestore, source, apply = false }) {
 }
 
 async function main() {
-  const { project, apply, enabled } = argumentsFor(process.argv.slice(2));
+  const { project, apply, settings } = argumentsFor(process.argv.slice(2));
   const credential = JSON.parse(readFileSync(0, "utf8"));
   if (credential.project_id !== project) throw refusal("The credential is for another project");
   // The Functions modules above already hold the default app.
   const app = initializeApp({ credential: cert(credential), projectId: project }, "transcript-drafts");
   try {
     const firestore = getFirestore(app);
-    if (enabled !== undefined) {
-      await firestore.doc(DRAFT_SWITCH).set({ enabled });
+    if (settings) {
+      await firestore.doc(DRAFT_SWITCH).set(settings, { merge: true });
       console.log(JSON.stringify({ switch: (await firestore.doc(DRAFT_SWITCH).get()).data() }));
       return;
     }

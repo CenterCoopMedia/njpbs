@@ -46,11 +46,18 @@ async function readSlots(tx, firestore) {
   return (await tx.get(firestore.collection(WORKERS).limit(20))).docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 }
 const triedOut = (job) => (job.localFailureCount ?? 0) >= MAX_LOCAL_FAILURES;
-const canTry = (job, workerId) => !triedOut(job) && !(job.localFailedWorkers ?? []).includes(workerId);
+// Every worker on the computer that makes the automatic drafts has this rank. The other computers stay free for staff.
+const DRAFT_RANK = 0;
+const canTry = (job, worker) =>
+  !triedOut(job) &&
+  !(job.localFailedWorkers ?? []).includes(worker.id) &&
+  (!job.automatic || worker.rank === DRAFT_RANK);
+/** Sorts an automatic draft behind every staff request. */
+const staffFirst = (a, b) => Number(Boolean(a.data().automatic)) - Number(Boolean(b.data().automatic));
 const failedWorkersWith = (job, workerId) => [...new Set([...(job.localFailedWorkers ?? []), workerId])];
 const seenSince = (slot, time) => slot.lastSeenAt > time;
 const someWorkerCanTry = (slots, job, now) =>
-  slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot.id));
+  slots.some((slot) => seenSince(slot, now - WORKER_AWAY_MS) && canTry(job, slot));
 
 function originalMatches(asset, job, source) {
   return (
@@ -271,10 +278,9 @@ async function claimLocalJob({
     .limit(100)
     .get();
   // Jobs that wait for the paid service must not hide the jobs behind them.
-  // An automatic draft goes behind every staff request.
   const claimable = candidates.docs
-    .filter((doc) => canTry(doc.data(), worker.id))
-    .sort((a, b) => Number(Boolean(a.data().automatic)) - Number(Boolean(b.data().automatic)))
+    .filter((doc) => canTry(doc.data(), worker))
+    .sort(staffFirst)
     .slice(0, 10);
   return firestore.runTransaction(async (tx) => {
     const slots = await readSlots(tx, firestore);
@@ -293,7 +299,7 @@ async function claimLocalJob({
           seenSince(other, now - LEASE_MS) &&
           !other.busy &&
           !(other.jobId && other.leaseUntil > now) &&
-          canTry(job, other.id),
+          canTry(job, other),
       );
     const refs = leased ? [firestore.collection(JOBS).doc(slot.jobId)] : claimable.map((doc) => doc.ref);
     const records = [];
@@ -319,7 +325,7 @@ async function claimLocalJob({
         }
         continue;
       }
-      if (!canTry(job, worker.id) || betterWorkerIsFree(job)) continue;
+      if (!canTry(job, worker) || betterWorkerIsFree(job)) continue;
       const leaseToken = randomUUID();
       const changes = processingChanges(
         job,
@@ -583,6 +589,7 @@ async function routeLocalFallback({
 module.exports = {
   JOBS,
   WORKERS,
+  staffFirst,
   WORKER_ID,
   PRIMARY_WORKER,
   LOCAL_ENGINE,

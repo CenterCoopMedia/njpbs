@@ -3,11 +3,13 @@
 // Automatic draft transcripts for library videos.
 //
 // - A video waits in DRAFT_QUEUE from the moment its viewing copy is ready. The newest video goes first.
-// - The next draft starts when a transcript job ends, a video starts to wait or the switch turns on. No timer
-//   looks for work, and no request handler reaches this module, so no browser or account can start a draft.
-// - A draft starts only while no other job for our own workers is open, so there is one at a time and staff go
-//   first. A job at a paid service uses no worker of ours, so it does not hold the queue, also when it is stuck.
-//   A staff request that finds no free worker gets the worker of the draft: see yieldDraft.
+// - Drafts start when a draft ends, a video starts to wait or the switch record changes. Each start fills the
+//   open places. No timer looks for work, and no request handler reaches this module, so no browser or account
+//   can start a draft.
+// - `atOnce` on the switch record says how many drafts are open together, running or in line. The default is 1.
+// - Staff go first: a worker takes a waiting staff request before a draft. Only the computer with rank 0 takes
+//   drafts (canTry), so the other computers stay free for staff. A staff request that finds no free worker gets
+//   the worker of one draft: see yieldDraft.
 // - A draft is a "local" request. That provider never reaches a paid service, also when the draft fails.
 // - Boardwalk shows a draft only when it is ready. Before that, and after a failure, staff see a video without a
 //   transcript and can request one.
@@ -20,7 +22,10 @@ const { readLocalQueue, reserveLocalQueue } = require("./video-transcript-local-
 const { LEASE_MS, WORKERS, localRetryChanges } = require("./video-transcript-worker");
 
 const DRAFT_QUEUE = "mediaTranscriptDraftQueue";
-/** `enabled: true` lets new drafts start. A missing record or any other value stops them. */
+/**
+ * `enabled: true` lets new drafts start. A missing record or any other value stops them.
+ * `atOnce` is the number of open drafts. A missing or unusable number counts as 1.
+ */
 const DRAFT_SWITCH = "system/transcriptDrafts";
 // The worker replaces the language with the one it hears.
 const SETTINGS = Object.freeze({ languageCode: "en-US", maxSpeakers: 10, requestedProvider: "local" });
@@ -68,15 +73,20 @@ const waitingRecord = (snapshot) => ({
   videoCreatedAt: snapshot.data().createdAt ?? new Date(0).toISOString(),
 });
 
-/** Starts the next waiting draft. Returns its job ID, or null when nothing can start now. */
-async function startNextDraft({ firestore, source, localEnabled, now = Date.now() }) {
-  if (!localEnabled || !source) return null;
+const openPlaces = ({ atOnce }) => (Number.isSafeInteger(atOnce) && atOnce > 0 ? atOnce : 1);
+
+/** Starts waiting drafts until every place is taken. Returns their job IDs. */
+async function startDrafts({ firestore, source, localEnabled, now = Date.now() }) {
+  const started = [];
+  if (!localEnabled || !source) return started;
   for (;;) {
     const { jobId, more } = await firestore.runTransaction(async (tx) => {
       const jobs = firestore.collection(TRANSCRIPT_JOBS);
-      if ((await tx.get(firestore.doc(DRAFT_SWITCH))).data()?.enabled !== true) return {};
-      const open = jobs.where("active", "==", true).where("provider", "==", "local").limit(1);
-      if (!(await tx.get(open)).empty) return {};
+      const settings = (await tx.get(firestore.doc(DRAFT_SWITCH))).data();
+      if (settings?.enabled !== true) return {};
+      const places = openPlaces(settings);
+      const open = jobs.where("active", "==", true).where("provider", "==", "local").where("automatic", "==", true);
+      if ((await tx.get(open.limit(places))).size === places) return {};
       const waiting = await tx.get(firestore.collection(DRAFT_QUEUE).orderBy("videoCreatedAt", "desc").limit(BATCH));
       if (waiting.empty) return {};
       const localIds = await readLocalQueue(tx, firestore);
@@ -106,35 +116,38 @@ async function startNextDraft({ firestore, source, localEnabled, now = Date.now(
         tx.create(jobs.doc(job.id), job);
         reserveLocalQueue(tx, firestore, localIds, job.id);
       }
-      return { jobId: job?.id, more: !job && waiting.size === BATCH };
+      return { jobId: job?.id, more: Boolean(job) || waiting.size === BATCH };
     });
-    if (!more) return jobId ?? null;
+    if (jobId) started.push(jobId);
+    if (!more) return started;
   }
 }
 
 /** Runs for each write of a video. A viewing copy that just became ready puts its video in the queue. */
 async function draftOnVideoWrite({ firestore, source, localEnabled, before, after, now = Date.now() }) {
   const copy = (snapshot) => snapshot?.data()?.rendition?.web?.objectVersionId;
-  if (!after?.exists || !copy(after) || copy(after) === copy(before)) return null;
+  if (!after?.exists || !copy(after) || copy(after) === copy(before)) return [];
   const found = draftInput(after, source);
-  if (!found || (await readRequests(firestore, found)).requested) return null;
+  if (!found || (await readRequests(firestore, found)).requested) return [];
   await firestore.collection(DRAFT_QUEUE).doc(after.id).set(waitingRecord(after));
-  return startNextDraft({ firestore, source, localEnabled, now });
+  return startDrafts({ firestore, source, localEnabled, now });
 }
 
-const holdsQueue = (job) => Boolean(job?.active && job.provider === "local");
-const staffWaits = (job) => Boolean(holdsQueue(job) && !job.automatic && !job.localLeaseToken);
+const isOpen = (job) => Boolean(job?.active && job.provider === "local");
+const holdsPlace = (job) => isOpen(job) && job.automatic === true;
+const staffWaits = (job) => isOpen(job) && !job.automatic && !job.localLeaseToken;
 
-/** Runs for each write of a transcript job. */
+/** Runs for each write of a transcript job. A draft leaves its place when it ends or when staff take it over. */
 async function draftOnJobWrite({ firestore, source, localEnabled, before, after, now = Date.now() }) {
-  if (holdsQueue(before) && !holdsQueue(after)) return startNextDraft({ firestore, source, localEnabled, now });
   if (staffWaits(after) && !staffWaits(before)) await yieldDraft({ firestore, now });
-  return null;
+  if (holdsPlace(before) && !holdsPlace(after)) return startDrafts({ firestore, source, localEnabled, now });
+  return [];
 }
 
 /**
- * Gives the worker of the running draft to staff when more staff requests wait than workers are free. The draft
- * waits again. Its worker learns at its next contact that the lease ended, stops, and takes the staff request.
+ * Gives the worker of one running draft to staff when more staff requests wait than workers are free. The draft
+ * waits again and keeps its place, and the other drafts run on. Its worker learns at its next contact that the
+ * lease ended, stops, and takes the staff request.
  */
 async function yieldDraft({ firestore, now }) {
   await firestore.runTransaction(async (tx) => {
@@ -160,7 +173,7 @@ module.exports = {
   draftInput,
   countsAsRequest,
   waitingRecord,
-  startNextDraft,
+  startDrafts,
   draftOnVideoWrite,
   draftOnJobWrite,
 };
