@@ -227,6 +227,25 @@ function isShortForm(one, other) {
   return (stem.length > 1 && full.startsWith(stem)) || (stem.length > 2 && full.includes(stem));
 }
 
+/** Whether the only difference between two full names is a short form of a first name: "Mike Lobb" and "Michael Lobb". */
+function isShortFullName(from, wanted) {
+  const said = nameWords(from);
+  if (wanted.length < 2 || said.length !== wanted.length) return false;
+  const other = wanted.flatMap((key, index) => (key === said[index] ? [] : [index]));
+  return (
+    other.length > 0 && other.every((index) => index < wanted.length - 1 && isShortForm(said[index], wanted[index]))
+  );
+}
+
+// First names that are a last name with one "s" more. No other rule tells "Williams" from "Democrats" when the list has
+// only that one word, for example from a tag.
+const FIRST_NAMES_OF_LAST_NAMES = new Set(
+  (
+    "abram adam andrew daniel edward jacob matthew michael peter phillip richard robert robin roger steven stephen " +
+    "william"
+  ).split(" "),
+);
+
 // The share of letters that can differ between a name and ordinary words that sound like it.
 const SAME_SOUND = 0.7;
 
@@ -245,14 +264,16 @@ function correctsName({ from, to }, known, written = new Set()) {
   const hasCapital = said.some((word) => /\p{Lu}/u.test(word));
   const isLess = !hasCapital || said.length < to.split(" ").length;
   if (isLess && difference(said.join(""), to) > SAME_SOUND) return false;
+  if (hasCapital && isShortFullName(from, wanted)) return false;
   if (said.length !== 1 || wanted.length !== 1) return true;
   const [word] = said;
   const [key] = wanted;
   // "funding" and "Fund": the transcript has both as ordinary words.
   if (!hasCapital && written.has(key)) return false;
   // "Democrat" is no wrong "Democrats", but "William" can be a wrong "Williams" when somebody has that last name,
-  // also when the list has only "Gov. Williams".
-  const isWord = !hasCapital || TITLE_WORDS.has(nameKey(word)) || sources.every((name) => !/\s/u.test(name));
+  // also when the list has only "Gov. Williams" or "Williams".
+  const isOneWord = sources.every((name) => !/\s/u.test(name)) && !FIRST_NAMES_OF_LAST_NAMES.has(nameKey(word));
+  const isWord = !hasCapital || TITLE_WORDS.has(nameKey(word)) || isOneWord;
   if (isWord && isFormOf(word, key)) return false;
   const isFirstName = sources.every((name) => nameWords(name).length > 1 && nameWords(name).at(-1) !== key);
   return !(hasCapital && isFirstName && isShortForm(word, key));
