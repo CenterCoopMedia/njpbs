@@ -30,7 +30,6 @@ interface Sealed {
 }
 interface Attempt {
   at: number;
-  tries: number;
   sent: boolean;
 }
 
@@ -115,11 +114,12 @@ export async function openToken(
 
 /** One object per person. `message` identifies one answer, so a retry by the mail server is not sent twice. */
 export function sendCounter(namespace: StateNamespace, person: string) {
-  const run = async (operation: "reserve" | "sent", message: string) =>
+  const run = async (operation: "reserve" | "sent" | "failed", message: string) =>
     call(namespace, `person:${await digest(person)}`, { operation, message });
   return {
-    reserve: (message: string) => run("reserve", message) as Promise<"send" | "duplicate" | "cap">,
+    reserve: (message: string) => run("reserve", message) as Promise<"send" | "duplicate" | "busy" | "cap">,
     sent: (message: string) => run("sent", message),
+    failed: (message: string) => run("failed", message),
   };
 }
 
@@ -151,11 +151,17 @@ export class ReplyRelayState {
       if (known) await storage.put("attempts", { ...attempts, [message]: { ...known, sent: true } });
       return Response.json("sent");
     }
-    if (known?.sent) return Response.json("duplicate");
-    // Every try counts, so many copies of one message sent at once cannot pass the cap.
-    const used = Object.values(attempts).reduce((sum, attempt) => sum + attempt.tries, 0);
-    if (used >= DAILY_CAP) return Response.json("cap");
-    attempts[message] = { at: now, tries: (known?.tries ?? 0) + 1, sent: false };
+    if (input.operation === "failed") {
+      delete attempts[message];
+      await storage.put("attempts", attempts);
+      return Response.json("failed");
+    }
+    // "busy": another delivery of this answer is being sent, or stopped before it
+    // reported a result. The mail server tries again until the result is known or
+    // the entry is a day old.
+    if (known) return Response.json(known.sent ? "duplicate" : "busy");
+    if (Object.keys(attempts).length >= DAILY_CAP) return Response.json("cap");
+    attempts[message] = { at: now, sent: false };
     await storage.put("attempts", attempts);
     await storage.setAlarm(now + DAY_MS);
     return Response.json("send");

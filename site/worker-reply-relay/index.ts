@@ -85,11 +85,13 @@ const REFUSALS = {
   dmarc: "Your answer was not sent because your mail service did not prove that it came from you.",
   empty: "Your answer was not sent because it is empty.",
   cap: `Your answer was not sent. The limit is ${DAILY_CAP} answers in 24 hours for each person.`,
-  "send-refused": "Your answer was not sent because the mail service refused the recipient address or a file.",
+  "send-refused":
+    "Your answer was not sent because the mail service refused it. Check the recipient address and any attached file.",
 } as const;
 
 // Another try of the same message can succeed after these.
-const TEMPORARY = /^E_(RATE_LIMIT_EXCEEDED|DAILY_LIMIT_EXCEEDED|INTERNAL_SERVER_ERROR|DELIVERY_FAILED)$/;
+const TEMPORARY =
+  /^E_(RATE_LIMIT_EXCEEDED|DAILY_LIMIT_EXCEEDED|INTERNAL_SERVER_ERROR|DELIVERY_FAILED|EMAIL_SENDING_NOT_READY)$/;
 
 // Provider error text can hold an address. Only a code of this form is logged.
 function errorCode(error: unknown): string {
@@ -252,11 +254,13 @@ async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;
+  if (permission === "busy") throw new Error("njpbs-reply-relay: the same answer is being sent");
   try {
     await env.EMAIL.send(answer);
   } catch (error) {
     const code = errorCode(error);
     log("answer", "send-error", code);
+    await counter.failed(key).catch(() => log("answer", "failure-not-recorded"));
     // A malformed argument is a TypeError without a code; a retry cannot repair it.
     if (TEMPORARY.test(code) || (code === "none" && !(error instanceof TypeError))) {
       throw new Error("njpbs-reply-relay: sending failed");

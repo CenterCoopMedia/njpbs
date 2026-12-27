@@ -330,12 +330,26 @@ describe("an answer from staff", () => {
     expect(stored).not.toMatch(/@|example\.org|Empieza|Programaci/);
   });
 
-  it("stops at the daily cap, also for many copies at the same time", async () => {
+  it("sends one answer once when it is delivered twice at the same time", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    let finish = () => {};
+    send.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
+    const first = answer(fixture("gmail-answer"), to);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    await expect(answer(fixture("gmail-answer"), to)).rejects.toThrow("the same answer is being sent");
+    finish();
+    await first;
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("stops at the daily cap", async () => {
     const { relayAddress, answer, send } = setup();
     const to = await relayAddress();
     const results = await Promise.all(
       Array.from({ length: DAILY_CAP + 5 }, (_, index) =>
-        answer(fixture("gmail-answer").replace("answer-1@", `answer-${index % 3}-${index}@`), to),
+        answer(fixture("gmail-answer").replace("answer-1@", `answer-${index}@`), to),
       ),
     );
     expect(send).toHaveBeenCalledTimes(DAILY_CAP);
