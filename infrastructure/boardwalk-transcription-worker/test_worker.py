@@ -687,6 +687,9 @@ class LoopedPhraseTests(unittest.TestCase):
         # From the end of the word before the loop to the start of the word after it, or to the end of the recording.
         self.assertEqual(heard, [(1.5, 14.0), (15.5, 30.0)])
         self.assertEqual(looped, 0)
+        heard.clear()
+        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0)
+        self.assertEqual(heard, [(0.0, 12.0), (12.0, 30.0)])
 
     def test_keeps_and_marks_a_passage_that_still_loops(self):
         words = spoken('good evening ' + 'we are here ' * 4 + 'and now')

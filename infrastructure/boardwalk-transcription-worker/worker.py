@@ -510,10 +510,11 @@ def looped_passages(words):
 
 def repair_loops(words, decode, duration):
     """Decode each looped passage again on its own. Return the words, and how many of them still loop."""
-    repaired, done, looped = [], 0, 0
+    repaired, done, looped, end = [], 0, 0, 0.0
     for first, last in looped_passages(words):
         # Speech can be lost around the loop, so take everything between the words beside it.
-        start = float(words[first - 1]['end']) if first else 0.0
+        # Two loops can touch, and no sound is decoded for both: that would put the words out of order.
+        start = max(end, float(words[first - 1]['end'])) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
         # Less than a second cannot hold the phrase that many times.
         fresh = decode(start, end) if end - start >= 1 else None
