@@ -84,6 +84,14 @@ It moves a change only when the sentence clearly goes on there: no sign and no p
 
 The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
 
+## The name of the station
+
+The model writes "NJPBS" as one word. `assign_speakers` makes "NJ PBS" of it, as two words with half of the time each. An address such as njpbs.org stays. This comes after the speakers, so a change of speaker never comes inside the name.
+
+## Overlapping speech
+
+A passage has the mark `overlappingSpeech` when more than 2 of its words, or all of them, are where two voices speak together. The mark does not cut a passage. A cut at each change made 776 passages out of 616 in 9 drafts.
+
 ## Language and missing words
 
 A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.

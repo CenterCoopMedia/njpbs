@@ -285,12 +285,29 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         result = worker.assign_speakers([{'start': 10, 'end': 11, 'text': 'unclear'}], [(0, 2, 'A')], 2)
         self.assertEqual(result[0]['speaker'], 'unknown')
 
-    def test_overlap_preserved_separately_from_exclusive_voice(self):
-        words = [{'start': 0, 'end': 1, 'text': 'First'}, {'start': 1, 'end': 2, 'text': 'Together'}]
-        result = worker.assign_speakers(words, [(0, 2, 'A')], 2, [(0, 2, 'A'), (1, 2, 'B')])
-        self.assertEqual([segment['overlappingSpeech'] for segment in result], [False, True])
-        self.assertEqual([segment['speaker'] for segment in result], ['spk_0', 'spk_0'])
+    def test_overlap_marks_a_passage_and_does_not_cut_it(self):
+        def marks(count, *overlaps):
+            words = [{'start': i, 'end': i + 1, 'text': 'word'} for i in range(count)]
+            result = worker.assign_speakers(words, [(0, 9, 'A')], 2, [(0, 9, 'A'), *((*times, 'B') for times in overlaps)])
+            return [(segment['speaker'], len(segment['words']), segment['overlappingSpeech']) for segment in result]
+        self.assertEqual(marks(6, (1, 2), (4, 5)), [('spk_0', 6, False)])
+        self.assertEqual(marks(6, (1, 2), (3, 5)), [('spk_0', 6, True)])
+        self.assertEqual(marks(2, (0, 2)), [('spk_0', 2, True)])
+        self.assertEqual(marks(2, (1, 2)), [('spk_0', 2, False)])
         self.assertEqual(worker.overlapping_windows([(0, 2, 'A'), (1, 3, 'A')]), [])
+
+    def test_the_station_is_two_words(self):
+        for text, expected in (
+                ('NJPBS', 'NJ PBS'), ('NJPBS.', 'NJ PBS.'), ("NJPBS's", "NJ PBS's"), ('njpbs', 'NJ PBS'), ('("NJPBS")', '("NJ PBS")'),
+                ('NJPBS-produced', 'NJ PBS-produced'), ('NJPBS/WNET', 'NJ PBS/WNET'), ('PBS', 'PBS'), ('NJPBSX', 'NJPBSX'),
+                *((address, address) for address in ('njpbs.org', 'njpbs.org.', 'www.njpbs.org', 'NJPBS.org/news',
+                                                     'desk@njpbs.example', 'njpbs@example.org', '@njpbs', '#NJPBS', 'example.org/njpbs'))):
+            with self.subTest(text):
+                segment, = worker.assign_speakers([{'start': 1, 'end': 2, 'text': ' ' + text, 'confidence': 0.5}], [(0, 3, 'A')], 2)
+                self.assertEqual((segment['text'], [word['text'] for word in segment['words']]), (expected, expected.split()))
+        self.assertEqual(worker.station_words({'startSeconds': 1, 'endSeconds': 2, 'text': 'NJPBS,', 'confidence': 0.5}),
+                         [{'startSeconds': 1, 'endSeconds': 1.5, 'text': 'NJ', 'confidence': 0.5},
+                          {'startSeconds': 1.5, 'endSeconds': 2, 'text': 'PBS,', 'confidence': 0.5}])
 
     def test_lost_lease_stops_before_checkpoint_request(self):
         class Broker:

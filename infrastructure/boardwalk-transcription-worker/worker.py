@@ -79,6 +79,10 @@ SIGN_EXAMPLES = {
            'Bueno, creo que es cierto. Trabajamos en eso durante años y, la verdad, la gente de Nueva Jersey merece algo mejor.',
            'Buenas noches. Estoy en Trenton.'),
 }
+# The model writes the name of the station as one word. An address such as njpbs.org stays.
+STATION = re.compile(r'(?<![\w.@#/])njpbs(?!\w|\S*(?:@|\.\w))', re.IGNORECASE)
+# A passage has the mark for overlapping speech when more of its words than this overlap, or all of them.
+MAX_UNMARKED_OVERLAPS = 2
 # The place where one speaker stops and the next one starts: see settle_borders. The words of one sentence follow each other
 # with almost no time between them.
 PAUSE_SECONDS = 0.3
@@ -648,6 +652,15 @@ def settle_borders(words, speakers):
     return speakers
 
 
+def station_words(word):
+    """The word, or two words with half of its time each when it has the name of the station: "NJPBS's" is "NJ PBS's"."""
+    texts = STATION.sub('NJ PBS', word['text']).split(' ')
+    if len(texts) != 2:
+        return [word]
+    middle = (word['startSeconds'] + word['endSeconds']) / 2
+    return [{**word, 'text': texts[0], 'endSeconds': middle}, {**word, 'text': texts[1], 'startSeconds': middle}]
+
+
 def assign_speakers(words, turns, max_speakers, regular_turns=None,
                     duration_seconds=float('inf')):
     """Keep word timing and short passages; never infer a voice across silence."""
@@ -663,6 +676,7 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
             timed_word['confidence'] = float(word['confidence'])
         timed_words.append(timed_word)
     segments = []
+    overlapping = []  # How many words of each segment overlap.
     overlap_index = 0
     overlaps = overlapping_windows(regular_turns or [])
     speakers = settle_borders(timed_words, heard_speakers(timed_words, turns, max_speakers))
@@ -674,7 +688,6 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
         previous = segments[-1] if segments else None
         sentence_break = previous and previous['text'].endswith(('.', '!', '?')) and start - previous['startSeconds'] >= 15
         merge = (previous and previous['speaker'] == speaker
-                 and previous['overlappingSpeech'] == overlap
                  and start - previous['endSeconds'] < 2
                  and end - previous['startSeconds'] <= 30 and not sentence_break
                  and len(previous['text']) + len(text) < 4000)
@@ -682,10 +695,17 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
             previous['text'] += ' ' + text
             previous['endSeconds'] = max(previous['endSeconds'], end)
             previous['words'].append(timed_word)
+            overlapping[-1] += overlap
         else:
             segments.append({'startSeconds': start, 'endSeconds': end, 'speaker': speaker,
                              'text': text, 'words': [timed_word],
-                             'speakerUncertain': speaker == 'unknown', 'overlappingSpeech': overlap})
+                             'speakerUncertain': speaker == 'unknown'})
+            overlapping.append(int(overlap))
+    for segment, count in zip(segments, overlapping):
+        segment['overlappingSpeech'] = count > MAX_UNMARKED_OVERLAPS or count == len(segment['words'])
+        # After the speakers, so a change of speaker never comes inside the name.
+        segment['words'] = [part for word in segment['words'] for part in station_words(word)]
+        segment['text'] = ' '.join(word['text'] for word in segment['words'])
     return segments
 
 
