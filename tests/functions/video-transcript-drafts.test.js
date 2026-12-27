@@ -212,6 +212,32 @@ describe('automatic draft transcripts', () => {
     expect((await claim(legion)).id).toBe(job.id);
   });
 
+  it('gives a word alignment the worker of a running draft when its audio is ready', async () => {
+    await upload('draft');
+    const draft = await claim(halo);
+    await claim(legion);
+    const ref = collection('mediaSourceTranscriptAlignmentJobs').doc('words');
+    const write = async (after, before) => { await ref.set(after); await drafts.draftOnAlignmentWrite({ ...context, audioRequired: true, before, after, now: now + 1500 }); };
+    const token = async () => (await jobRef(draft.id).get()).data().localLeaseToken;
+    const queued = { active: true, phase: 'queued' };
+    await write(queued);
+    expect(await token()).toBe(draft.localLeaseToken);
+    await write({ ...queued, audioInput: { state: 'ready' } }, queued);
+    expect(await token()).toBeNull();
+  });
+
+  it('stops a draft when the free rank 0 worker already failed the staff request', async () => {
+    const job = await staffJob('fails');
+    const failed = await claim(halo);
+    await upload('draft');
+    const draft = await claim(halo2);
+    await worker.failLocalJob({ firestore, source, worker: halo, now: now + 1500, fallbackEnabled: true,
+      request: { jobId: job.id, leaseToken: failed.localLeaseToken, errorCode: 'local_processing_failed' } });
+    await drafts.draftOnJobWrite({ ...context, before: failed, after: (await jobRef(job.id).get()).data(), now: now + 1600 });
+    expect((await jobRef(draft.id).get()).data().localLeaseToken).toBeNull();
+    expect((await claim(halo2, now + 1700)).id).toBe(job.id);
+  });
+
   it('keeps a draft running when only another computer can still try the staff request', async () => {
     await claim(legion);
     const job = await staffJob('fails');

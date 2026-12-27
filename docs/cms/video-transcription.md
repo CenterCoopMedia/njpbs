@@ -63,7 +63,7 @@ request. `functions/lib/video-transcript-drafts.js` explains the queue. In short
 - The computer with rank 0 makes the drafts and takes the staff requests. The other
   computers belong to the work of their users. They take a staff request only when no
   rank 0 worker has been here for 5 minutes, or when the request failed on each one that
-  is. They never make a draft: when the rank 0 computer is away, the drafts wait for it.
+  is. A word alignment follows the same rule. They never make a draft: when the rank 0 computer is away, the drafts wait for it.
 - When staff replace the viewing copy, an unfinished draft of the old copy ends and
   the new copy gets a draft of its own.
 - A draft uses the local worker only. A failed draft never goes to a paid provider.
