@@ -17,13 +17,14 @@ const firestore = isolatedFirestore('transcript-drafts');
 const source = { id: 'video-library', bucket: 'originals', prefix: '', writable: true, access: 'active_staff' };
 const now = Date.parse('2026-12-26T12:00:00Z');
 const actor = { uid: 'staff', authTime: 100 };
-const halo = { id: 'halo', rank: 0 }, legion = { id: 'legion', rank: 1 };
+const halo = { id: 'halo', rank: 0 }, halo2 = { id: 'halo-2', rank: 0 }, legion = { id: 'legion', rank: 1 };
 const context = { firestore, source, localEnabled: true, now };
 const collection = name => firestore.collection(name);
 const jobRef = id => collection(jobs.TRANSCRIPT_JOBS).doc(id);
 const jobOf = async id => (await collection(jobs.TRANSCRIPT_JOBS).where('assetId', '==', id).get()).docs.map(row => row.data());
 const waiting = async () => (await collection(drafts.DRAFT_QUEUE).get()).docs.map(row => row.id).sort();
-const turn = enabled => firestore.doc(drafts.DRAFT_SWITCH).set({ enabled });
+const turn = (enabled, atOnce) => firestore.doc(drafts.DRAFT_SWITCH).set({ enabled, ...(atOnce === undefined ? {} : { atOnce }) });
+const openDrafts = async () => (await collection(jobs.TRANSCRIPT_JOBS).where('active', '==', true).get()).docs.map(row => row.data()).filter(job => job.automatic);
 
 function asset(id, changes = {}) {
   const video = { id, sourceId: source.id, objectKey: `objects/${id}.mxf`, objectVersionId: 'original-v1', sizeBytes: 100,
@@ -70,19 +71,19 @@ beforeAll(reset, 60_000);
 beforeEach(reset);
 
 describe('automatic draft transcripts', () => {
-  it('drafts a new upload with the local provider only, then the next video, one at a time', async () => {
-    const first = await upload('first');
-    expect(await upload('older', { createdAt: '2026-01-01T00:00:00.000Z' })).toBeNull();
-    expect(await upload('newer')).toBeNull();
+  it('drafts a new upload with the local provider only, then the next video, one at a time by default', async () => {
+    const [first] = await upload('first');
+    expect(await upload('older', { createdAt: '2026-01-01T00:00:00.000Z' })).toEqual([]);
+    expect(await upload('newer')).toEqual([]);
     expect(await waiting()).toEqual(['newer', 'older']);
     const [job] = await jobOf('first');
     expect(job).toMatchObject({ id: first, automatic: true, provider: 'local', requestedProvider: 'local', processingPolicy: 'local-first-v1' });
     expect(job).not.toHaveProperty('requestedBy');
     // A repeated trigger starts nothing.
-    expect(await drafts.startNextDraft(context)).toBeNull();
+    expect(await drafts.startDrafts(context)).toEqual([]);
     const { after, next } = await finish(await claim());
     expect(after).toMatchObject({ phase: 'ready', languageCode: 'en-US', doubtful: false });
-    expect((await jobOf('newer'))[0].id).toBe(next);
+    expect(next).toEqual([(await jobOf('newer'))[0].id]);
     expect(await waiting()).toEqual(['older']);
     expect((await collection('adminLogs').get()).size).toBe(0);
   });
@@ -91,19 +92,19 @@ describe('automatic draft transcripts', () => {
     await turn(false);
     await Promise.all(['a', 'b', 'c'].map(id => upload(id)));
     await turn(true);
-    await Promise.all([1, 2, 3].map(() => drafts.startNextDraft(context)));
+    await Promise.all([1, 2, 3].map(() => drafts.startDrafts(context)));
     expect((await collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(1);
     expect(await waiting()).toHaveLength(2);
   });
 
   it('starts nothing while the switch is off or missing, and staff requests still work', async () => {
     await turn(false);
-    expect(await upload('video')).toBeNull();
+    expect(await upload('video')).toEqual([]);
     await firestore.doc(drafts.DRAFT_SWITCH).delete();
-    expect(await drafts.startNextDraft(context)).toBeNull();
+    expect(await drafts.startDrafts(context)).toEqual([]);
     expect((await ask('video')).job.automatic).toBeUndefined();
     await turn(true);
-    expect(await drafts.startNextDraft({ ...context, localEnabled: false })).toBeNull();
+    expect(await drafts.startDrafts({ ...context, localEnabled: false })).toEqual([]);
   });
 
   it('never drafts a video that has a request, a deleted video or one without a usable viewing copy', async () => {
@@ -114,14 +115,14 @@ describe('automatic draft transcripts', () => {
     await collection('mediaSourceAssets').doc('deleted').update({ lifecycle: 'deleted' });
     await collection('mediaSourceAssets').doc('long').update({ 'rendition.web.durationSeconds': 7201 });
     await turn(true);
-    const id = await drafts.startNextDraft(context);
+    const [id] = await drafts.startDrafts(context);
     expect((await jobOf('good'))[0].id).toBe(id);
     expect(await jobOf('failed')).toEqual([{ ...job, active: false, phase: 'failed', outputs: { txt: 'kept' } }]);
     expect(await waiting()).toEqual([]);
     // A later write of a video with a transcript changes nothing.
     await collection('mediaSourceAssets').doc('failed').update({ 'rendition.web.objectVersionId': 'web-v2' });
     const after = await collection('mediaSourceAssets').doc('failed').get();
-    expect(await drafts.draftOnVideoWrite({ ...context, before: undefined, after })).toBeNull();
+    expect(await drafts.draftOnVideoWrite({ ...context, before: undefined, after })).toEqual([]);
     expect(await waiting()).toEqual([]);
   });
 
@@ -150,8 +151,77 @@ describe('automatic draft transcripts', () => {
     expect((await claim(legion, now + 1700)).id).toBe(two.id);
   });
 
+  it('fills the open places, and starts one draft for each end, also when two end together', async () => {
+    await turn(false);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await upload(id);
+    await turn(true, 3);
+    // Triggers that run together never pass the number.
+    await Promise.all([1, 2, 3].map(() => drafts.startDrafts(context)));
+    expect(await openDrafts()).toHaveLength(3);
+    const one = await claim(halo), two = await claim(halo2);
+    expect(one.id).not.toBe(two.id);
+    const ends = await Promise.all([finish(one, {}, halo), finish(two, {}, halo2)]);
+    expect(ends.flatMap(end => end.next)).toHaveLength(2);
+    expect(await openDrafts()).toHaveLength(3);
+    expect(await waiting()).toHaveLength(1);
+    // A lower number ends nothing. The next end starts no draft.
+    await turn(true, 1);
+    expect((await finish(await claim())).next).toEqual([]);
+    expect(await openDrafts()).toHaveLength(2);
+    // An unusable number counts as 1.
+    for (const value of [0, -1, 1.5, '3', null]) {
+      await turn(true, value);
+      expect(await drafts.startDrafts(context)).toEqual([]);
+    }
+    await turn(true, 3);
+    expect(await drafts.startDrafts(context)).toHaveLength(1);
+  });
+
+  it('leaves the computers of other ranks to staff while drafts wait', async () => {
+    await turn(true, 3);
+    for (const id of ['a', 'b', 'c']) await upload(id);
+    await claim(halo);
+    await claim(halo2);
+    expect(await claim(legion)).toBeNull();
+    await collection('mediaSourceAssets').doc('staff').set(asset('staff'));
+    const { job } = await ask('staff');
+    await drafts.draftOnJobWrite({ ...context, after: job, now: now + 1500 });
+    expect((await openDrafts()).filter(draft => draft.localLeaseToken)).toHaveLength(2);
+    expect((await claim(legion, now + 1700)).id).toBe(job.id);
+  });
+
+  it('stops one draft for one staff request, also when its trigger runs twice', async () => {
+    await turn(true, 3);
+    for (const id of ['a', 'b', 'c']) await upload(id);
+    await claim(halo);
+    await claim(halo2);
+    const running = async () => (await openDrafts()).filter(draft => draft.localLeaseToken);
+    const staff = async id => {
+      await collection('mediaSourceAssets').doc(id).set(asset(id));
+      const { job } = await ask(id);
+      for (let run = 0; run < 2; run++) await drafts.draftOnJobWrite({ ...context, after: job, now: now + 1500 });
+      return job;
+    };
+    const first = await staff('first');
+    expect(await running()).toHaveLength(1);
+    const second = await staff('second');
+    expect(await running()).toHaveLength(0);
+    expect([(await claim(halo, now + 1700)).id, (await claim(halo2, now + 1700)).id].sort()).toEqual([first.id, second.id].sort());
+    // The stopped drafts keep their places.
+    expect(await openDrafts()).toHaveLength(3);
+  });
+
+  it('starts another draft when staff take one over', async () => {
+    const [id] = await upload('video');
+    await upload('next');
+    const before = (await jobRef(id).get()).data();
+    await ask('video');
+    const after = (await jobRef(id).get()).data();
+    expect(await drafts.draftOnJobWrite({ ...context, before, after })).toEqual([(await jobOf('next'))[0].id]);
+  });
+
   it('hides an unfinished draft, and a staff request takes it over', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     expect(await read('video')).toBeNull();
     const { job, cached } = await ask('video');
     expect({ id: job.id, cached }).toEqual({ id, cached: true });
@@ -159,7 +229,7 @@ describe('automatic draft transcripts', () => {
   });
 
   it('ends an unfinished draft when staff choose a paid service', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     const { job } = await ask('video', {}, { localEnabled: false });
     expect(job).toMatchObject({ provider: 'amazon-transcribe', active: true });
     expect((await jobRef(id).get()).data()).toMatchObject({ active: false, phase: 'cancelled' });
@@ -167,7 +237,7 @@ describe('automatic draft transcripts', () => {
   });
 
   it('ends an unfinished draft when staff send the video to ElevenLabs, and lists only the paid request', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     const key = credentials.credentialIdentity(actor, { scope: 'organization', provider: 'elevenlabs' });
     await collection(credentials.CREDENTIAL_COLLECTION).doc(key.id).set({ ...key, enabled: true, revision: 1 });
     const settings = { enabled: true, bucket: 'renditions', accountId: '123456789012' };
@@ -180,7 +250,7 @@ describe('automatic draft transcripts', () => {
   });
 
   it('saves a Spanish draft as Spanish and finds it from the default read', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     const { after } = await finish(await claim(), { spokenLanguage: 'es-US' });
     expect(after).toMatchObject({ languageCode: 'es-US', requestedLanguageCode: 'en-US' });
     expect((await read('video')).id).toBe(id);
@@ -194,7 +264,7 @@ describe('automatic draft transcripts', () => {
   });
 
   it('ends a draft in another language without another try or a paid service', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     await upload('next');
     const job = await claim();
     await claim(legion);
@@ -203,15 +273,15 @@ describe('automatic draft transcripts', () => {
     const after = (await jobRef(id).get()).data();
     expect(after).toMatchObject({ provider: 'local', active: false, phase: 'failed' });
     expect(await read('video')).toBeNull();
-    expect(await drafts.draftOnJobWrite({ ...context, before: job, after })).toBe((await jobOf('next'))[0].id);
+    expect(await drafts.draftOnJobWrite({ ...context, before: job, after })).toEqual([(await jobOf('next'))[0].id]);
   });
 
-  it('keeps a draft that fails on every worker away from paid services', async () => {
+  it('keeps a draft that fails on every draft worker away from paid services, and away from Legion', async () => {
     // Both workers are alive before the draft starts.
-    await claim(halo, now);
-    await claim(legion, now);
-    const id = await upload('video');
-    for (const by of [halo, legion]) {
+    for (const by of [halo, halo2, legion]) await claim(by, now);
+    const [id] = await upload('video');
+    for (const by of [halo, halo2]) {
+      expect(await claim(legion)).toBeNull();
       const job = await claim(by);
       expect(job.id).toBe(id);
       await worker.failLocalJob({ firestore, source, worker: by, now: now + 1500, fallbackEnabled: true,
@@ -222,7 +292,7 @@ describe('automatic draft transcripts', () => {
   });
 
   it('drafts a new viewing copy after the draft of the old one ended, and staff take over the new draft', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     await claim();
     const ref = collection('mediaSourceAssets').doc('video');
     const before = await ref.get();
@@ -234,7 +304,7 @@ describe('automatic draft transcripts', () => {
       tx.update(ref, { rendition: copy });
       localQueue.cancelDraft(tx, firestore, open, now);
     });
-    const next = await drafts.draftOnVideoWrite({ ...context, before, after: await ref.get() });
+    const [next] = await drafts.draftOnVideoWrite({ ...context, before, after: await ref.get() });
     expect((await jobRef(next).get()).data()).toMatchObject({ automatic: true, active: true, attemptGeneration: 1,
       previousTranscriptId: id, input: { objectVersionId: 'web-v2' } });
     expect((await ask('video', { provider: 'local' })).job).toMatchObject({ id: next, automatic: false, requestedBy: actor.uid });
@@ -247,13 +317,11 @@ describe('automatic draft transcripts', () => {
     const { job } = await ask('paid', {}, { localEnabled: false });
     expect(job).toMatchObject({ provider: 'amazon-transcribe', active: true });
     await turn(true);
-    // A local job that goes to the paid service gives the queue free too.
-    expect(await drafts.draftOnJobWrite({ ...context, before: { ...job, provider: 'local' }, after: job }))
-      .toBe((await jobOf('waits'))[0].id);
+    expect(await drafts.startDrafts(context)).toEqual([(await jobOf('waits'))[0].id]);
   });
 
   it('gives staff a new request after a draft that ended without a transcript', async () => {
-    const id = await upload('video');
+    const [id] = await upload('video');
     const claimed = await claim();
     await claim(legion);
     await worker.failLocalJob({ firestore, source, worker: halo, now: now + 1500, fallbackEnabled: true,
@@ -299,8 +367,10 @@ describe('queue-transcript-drafts command', () => {
 
   it('refuses unknown projects and options', () => {
     expect(argumentsFor(['--project', 'njpbs-site'])).toEqual({ project: 'njpbs-site', apply: false });
-    expect(argumentsFor(['--project', 'njpbs-site-dev', '--switch', 'off'])).toEqual({ project: 'njpbs-site-dev', apply: false, enabled: false });
-    for (const args of [[], ['--apply'], ['--project', 'other'], ['--project', 'njpbs-site', '--switch', 'maybe'], ['--project', 'njpbs-site', '--apply', 'x']])
+    expect(argumentsFor(['--project', 'njpbs-site-dev', '--switch', 'off'])).toEqual({ project: 'njpbs-site-dev', apply: false, settings: { enabled: false } });
+    expect(argumentsFor(['--project', 'njpbs-site', '--at-once', '3'])).toEqual({ project: 'njpbs-site', apply: false, settings: { atOnce: 3 } });
+    for (const args of [[], ['--apply'], ['--project', 'other'], ['--project', 'njpbs-site', '--switch', 'maybe'],
+      ['--project', 'njpbs-site', '--at-once', '0'], ['--project', 'njpbs-site', '--at-once', '6'], ['--project', 'njpbs-site', '--at-once'], ['--project', 'njpbs-site', '--apply', 'x']])
       expect(() => argumentsFor(args)).toThrow('Use --project');
   });
 });

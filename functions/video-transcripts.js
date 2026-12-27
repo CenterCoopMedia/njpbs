@@ -40,7 +40,7 @@ const {
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
-const { DRAFT_SWITCH, draftOnJobWrite, draftOnVideoWrite, startNextDraft } = require("./lib/video-transcript-drafts");
+const { DRAFT_SWITCH, draftOnJobWrite, draftOnVideoWrite, startDrafts } = require("./lib/video-transcript-drafts");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { routePaidFallback } = require("./lib/video-transcript-paid-fallback");
 
@@ -548,7 +548,7 @@ const onTranscriptDraftVideoWrite = onDocumentWritten(
   (event) => draftOnVideoWrite({ ...draftContext(), before: event.data?.before, after: event.data?.after }),
 );
 const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, document: DRAFT_SWITCH }, () =>
-  startNextDraft(draftContext()),
+  startDrafts(draftContext()),
 );
 const onAlignmentAudioOwnerWrite = onDocumentWritten(
   { document: "mediaSourceTranscriptAlignmentJobs/{jobId}", region: "us-central1", retry: true },

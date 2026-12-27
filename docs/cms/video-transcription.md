@@ -53,9 +53,14 @@ request. `functions/lib/video-transcript-drafts.js` explains the queue. In short
 
 - A video waits in `mediaTranscriptDraftQueue` when its viewing copy becomes ready.
   The newest video goes first.
-- One draft runs at a time, and only while no other job for our own workers is open.
-  A job at a paid service does not hold the queue. When staff requests need the
-  worker of a running draft, the draft goes back to the queue.
+- `atOnce` in `system/transcriptDrafts` is the number of drafts that are open
+  together, running or in line. The default is 1. When a draft ends or staff take it
+  over, the next one starts. A change of the record applies at once and needs no release.
+- Staff go first. A worker takes a waiting staff request before a draft, and the
+  server prepares the audio of staff requests first. When a staff request finds no
+  free worker, one draft gives its worker back and waits again.
+- Only the computer with rank 0 makes drafts, so the other computers stay free for
+  staff. When that computer is away, the drafts wait for it.
 - When staff replace the viewing copy, an unfinished draft of the old copy ends and
   the new copy gets a draft of its own.
 - A draft uses the local worker only. A failed draft never goes to a paid provider.
@@ -78,9 +83,13 @@ Use a service account of the project on standard input:
 node scripts/queue-transcript-drafts.mjs --project <project>               # counts only
 node scripts/queue-transcript-drafts.mjs --project <project> --apply       # marks the older videos
 node scripts/queue-transcript-drafts.mjs --project <project> --switch on   # or off
+node scripts/queue-transcript-drafts.mjs --project <project> --at-once 2   # 1 to 5
 ```
 
-The switch stops new drafts. A draft that already runs finishes.
+The switch and a lower number stop new drafts. The open drafts finish. Set the number
+to the workers on the rank 0 computer plus 1: the extra draft waits with its audio
+ready, so no worker is idle between two drafts. The server prepares the audio of 5
+open requests at a time, so a higher number than 5 has no use.
 
 First release: deploy the Firestore index of `mediaSourceTranscriptJobs`
 (`requestedBy`, `createdAt`) and wait until it is ready, then deploy Functions and

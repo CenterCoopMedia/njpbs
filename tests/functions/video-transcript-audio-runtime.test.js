@@ -326,6 +326,17 @@ describe("shared audio inputs and deletion fencing", () => {
       .toEqual([true, true, true, true, true, false, false, false, false, false]);
   });
 
+  it("prepares a staff request before the open automatic drafts", async () => {
+    const s = setup();
+    for (let index = 0; index < 5; index++) s.add({ ...job((index + 1).toString(16).padStart(64, "0")), automatic: true,
+      createdAt: new Date(now - 10000 + index * 1000).toISOString() });
+    const staff = s.add({ ...job("e".repeat(64)), createdAt: new Date(now).toISOString() });
+    const processor = localProcessor(s);
+    await processor.prepareLocalInputs(); s.finishPreparation();
+    await processor.prepareLocalInputs();
+    expect(s.rows.get(`${JOBS}/${staff.id}`).audioInput).toBeTruthy();
+  });
+
   it("prepares a fresh job behind jobs that only wait for the paid service", async () => {
     const s = setup();
     for (let index = 0; index < 5; index++) s.add({ ...job((index + 1).toString(16).padStart(64, "0")), localFailureCount: 3,
