@@ -918,9 +918,16 @@ class InventedWordsTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.left(worker.without_echoes, text), expected)
 
+    def test_a_short_doubtful_ending_goes_when_it_starts_a_segment(self):
+        for ending, stays in (('new:0.04:0.03', False), ('new:0.2:0.03', True), ('new:0.04:0.3', True)):
+            words = timed(f'everybody they knew {ending} it')
+            words[3]['startsSegment'] = True
+            with self.subTest(ending):
+                self.assertEqual(len(worker.without_echoes(words)), 5 if stays else 4)
+
     def test_keeps_a_real_repeat(self):
         for text in ('the:0.52:1.0 the:0.3:0.99 plan', 'they they:0.4:1.0 go', 'with with:0.38:0.96 us', 'Absolutely. ~ Absolutely.:0.5:0.4',
-                     'this is:0.1:0.2 it', 'so:0.5:0.9 many:0.1:0.2',
+                     'this is:0.1:0.2 it', 'her husband and:0.12:0.4 son', 'they knew new:0.04:0.03 it', 'we stand and:0.05:0.9 wait', 'so:0.5:0.9 many:0.1:0.2',
                      # The words of a loop that stays.
                      'no:0.5:0 no:0.5:0 no:0.02:0'):
             with self.subTest(text):
