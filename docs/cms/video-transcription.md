@@ -124,9 +124,22 @@ When the transcript opens, a passage with a name that is close to a known one sh
 Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. Nothing changes without a
 person. The buttons go away when staff mark the transcript as reviewed.
 
-Two kinds of words are no wrong spelling, here and in the second run, however close their letters are: the people of a
-place ("New Yorkers", "cubanos"), and a word without the capitals of an acronym when the known name is one. One word of
-4 letters or less gets a button only when it is an acronym or the second run heard the name.
+Some words are no wrong spelling, here and in the second run, however close their letters are: the people of a place
+("New Yorkers", "cubanos"), another form of an ordinary word ("funding" and "Fund"), and a word without the capitals of
+an acronym when the known name is one. One word of 4 letters or less gets a button only when it is an acronym or the
+second run heard the name.
+
+`correctsName` in the same file decides about each button. There is no button when:
+
+- the new words are only a title or a date, or come from two different names. "Governor Marche" to "Gov. Marsh" stays.
+- the old words cross the end of a sentence.
+- the old words have no capital letter, or are fewer than the new ones, and sound different. "asia" to "Aja" stays.
+- the old word is an ordinary word, and the transcript also has the new one without a capital letter, or both are forms of
+  one word ("new" and "News"). "William" to "Williams" stays when a person has that last name.
+- both are forms of the same first name, such as "Mike" and "Michael". Irregular forms such as "Bill" still get a button.
+
+The rule works when a transcript opens, so a change of the rule also counts for the names that a second run stored
+before. It needs no new run and no extra read or write of the database.
 
 Only text that a person typed gives a name. `mediaTranscriptNames/list` holds the third group: one row for each video,
 with the speaker names, the names that staff wrote into a passage, and the spellings that they replaced. Each save in
@@ -149,7 +162,7 @@ close to a known name, or with a name that the model was not sure of. When there
 2. The worker uses the sound that it kept from the transcript. The server prepares the audio again only when the worker
    does not have that file: another computer made the transcript, the file is gone, or the transcript is older.
 3. The worker hears only these passages, each with 15 names at most, and sends the text back.
-4. Boardwalk compares both texts. Where the second one has a known name in place of at most 4 words, it keeps the pair in
+4. Boardwalk compares both texts. Where the second one has a known name in place of at most 4 words, and the rule above allows it, it keeps the pair in
    `heardNames` of the transcript, and the editor shows the same button as for a close spelling. The rest of the second
    text is not kept.
 

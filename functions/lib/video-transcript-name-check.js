@@ -13,7 +13,15 @@
 
 const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
-const { NAME_CHECKS, addToMonth, difference, isOtherWord, isPeopleOf, nameKey } = require("./video-transcript-names");
+const {
+  NAME_CHECKS,
+  addToMonth,
+  difference,
+  fittingNames,
+  isOtherWord,
+  isPeopleOf,
+  nameKey,
+} = require("./video-transcript-names");
 const { MAX_PASSAGES, NEAR_NAME, passagesToCheck, textWords, wordKey } = require("./video-transcript-name-passages");
 const { preparationPaused } = require("./video-transcript-processor");
 const { MARKER, USES } = require("./video-transcript-audio-runtime");
@@ -313,11 +321,12 @@ async function completeNameCheck(args) {
   }
   const segments = await processor.readOriginal(transcript);
   const passages = new Map(passagesToCheck(segments, transcript.knownNames).map((entry) => [entry.index, entry]));
-  const suggestions = request.passages.flatMap(({ index, text }) => {
+  const heard = request.passages.flatMap(({ index, text }) => {
     const passage = passages.get(index);
     // The names can change between the two requests. Then the passage has no result.
     return passage ? heardNames(segments[index].text, text, passage.names).map((name) => ({ index, ...name })) : [];
   });
+  const suggestions = fittingNames(heard, transcript.knownNames, segments);
   // The worker can lose the job while the storage is read.
   const at = clock();
   const save = (tx) => {

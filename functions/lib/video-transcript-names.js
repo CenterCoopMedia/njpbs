@@ -39,6 +39,18 @@ const COMMON = words(
 );
 const CONNECTORS = words("of the de del la las los da van von der bin al");
 const TITLES = words("gov sen rep dr mr mrs ms st rev sgt lt jr sr no mt ft prof");
+// A name needs a word beside these. In a text they can still be a part of one: "Gov. Ada Example", "April Example".
+const TITLE_WORDS = new Set([
+  ...TITLES,
+  ...words(
+    "governor senator representative congressman congresswoman assemblyman assemblywoman councilman councilwoman " +
+      "commissioner mayor president secretary doctor professor reverend sergeant lieutenant captain",
+  ),
+]);
+const DATES = words(
+  "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september " +
+    "october november december mon tue tues wed thu thur thurs fri sat sun jan feb mar apr jun jul aug sep sept oct nov dec",
+);
 // Words that staff type for a voice without a name.
 const VOICE_WORDS = words(
   "speaker voice unknown narrator narration host cohost anchor reporter interviewer interviewee guest man woman male " +
@@ -162,6 +174,97 @@ function isOtherWord(from, to) {
   return to.split(" ").some(isAcronym) && !from.split(" ").some(isAcronym);
 }
 
+/** The words of a name as keys, without the titles before it. */
+function nameWords(name) {
+  const keys = name.split(/\s+/u).map(nameKey).filter(Boolean);
+  const first = keys.findIndex((key) => !TITLE_WORDS.has(key));
+  return first < 0 ? [] : keys.slice(first);
+}
+
+/** Whether a known name has a word that is no title, no part of a date and no number. */
+const isName = (name) => nameWords(name).some((key) => !DATES.has(key) && !TITLE_WORDS.has(key) && !/^\d+$/u.test(key));
+
+/** Whether the words cross the end of a sentence. The full stop of "Gov." and of "J." ends none. */
+const crossesSentence = (text) =>
+  text
+    .split(/\s+/u)
+    .slice(0, -1)
+    .some((word) => /[.!?]["'”’)]*$/u.test(word) && !TITLES.has(nameKey(word)) && !/^(?:\p{Lu}\.)+$/u.test(word));
+
+/** Whether both are forms of one ordinary word, such as "funding" and "Fund", or "new" and "News". */
+function isFormOf(from, to) {
+  if (isAcronym(from)) return false;
+  const [said, name] = [nameKey(from), nameKey(to)];
+  const isLonger = said.startsWith(name) && /^(?:e?s|ing|ed|(?:wo)?m[ae]n)$/u.test(said.slice(name.length));
+  return isLonger || (name.startsWith(said) && /^e?s$/u.test(name.slice(said.length)));
+}
+
+/** The words without "the" and the like. A word such as "Will" before another capital letter is a part of a name. */
+function contentWords(text) {
+  const all = text.split(/\s+/u).filter(nameKey);
+  const isUpper = (word) => /^\P{L}*\p{Lu}/u.test(word ?? "");
+  const content = all.filter(
+    (word, index) => !OPENERS.has(bareWord(word).toLowerCase()) || (isUpper(word) && isUpper(all[index + 1])),
+  );
+  // "when" can be a wrong "Nguyen".
+  return content.length ? content : all;
+}
+
+/** Whether one first name is a short form of the other, such as "Mike" and "Michael". Both can be right. */
+function isShortForm(one, other) {
+  const sound = (name) =>
+    nameKey(name)
+      .replace(/c?k|ch?/gu, "k")
+      .replace(/th/gu, "t")
+      .replace(/(.)\1/gu, "$1");
+  const [short, full] = [sound(one), sound(other)].sort((a, b) => a.length - b.length);
+  // "Corey" and "Cory" are two spellings of one name.
+  const [bareShort, bareFull] = [short, full].map((name) => name.replace(/(?:ey|ie|[eiy])$/u, ""));
+  if (bareShort === bareFull) return false;
+  const stem = short.replace(/(?:ie|[ey])$/u, "");
+  // One letter more can be a wrong spelling: "Dan" and "Dana", and so can another last vowel: "Marie" and "Maria".
+  if (short.length === full.length || full.length - stem.length < 2) return false;
+  return (stem.length > 1 && full.startsWith(stem)) || (stem.length > 2 && full.includes(stem));
+}
+
+// The share of letters that can differ between a name and ordinary words that sound like it.
+const SAME_SOUND = 0.7;
+
+/**
+ * Whether the change can correct a name. Each suggestion passes here when the transcript opens, also one that was stored
+ * before. `written` holds the words that the transcript has without a capital letter.
+ */
+function correctsName({ from, to }, known, written = new Set()) {
+  const wanted = nameWords(to);
+  // Only the title differs, and the name after it is right.
+  if (!wanted.length || crossesSentence(from) || isOtherWord(from, to)) return false;
+  const inOneName = (name) => ` ${nameWords(name).join(" ")} `.includes(` ${wanted.join(" ")} `);
+  const sources = known.filter((name) => isName(name) && inOneName(name));
+  if (!sources.length) return false;
+  const said = contentWords(from);
+  const hasCapital = said.some((word) => /\p{Lu}/u.test(word));
+  const isLess = !hasCapital || said.length < to.split(" ").length;
+  if (isLess && difference(said.join(""), to) > SAME_SOUND) return false;
+  if (said.length !== 1 || wanted.length !== 1) return true;
+  const [word] = said;
+  const [key] = wanted;
+  // "funding" and "Fund": the transcript has both as ordinary words.
+  if (!hasCapital && written.has(key)) return false;
+  // "Democrat" is no wrong "Democrats", but "William" can be a wrong "Williams" when somebody has that last name.
+  const isWord = !hasCapital || TITLE_WORDS.has(nameKey(word)) || sources.every((name) => nameWords(name).length === 1);
+  if (isWord && isFormOf(word, key)) return false;
+  const isFirstName = sources.every((name) => nameWords(name).length > 1 && nameWords(name).at(-1) !== key);
+  return !(hasCapital && isFirstName && isShortForm(word, key));
+}
+
+/** The heard names that can correct a name of the transcript. */
+function fittingNames(heard, known, segments) {
+  if (!heard.length) return [];
+  const all = segments.flatMap((segment) => segment.text.split(/\s+/u).map(bareWord));
+  const written = new Set(all.filter((word) => word && !/\p{Lu}/u.test(word)).map(nameKey));
+  return heard.filter((change) => correctsName(change, known, written));
+}
+
 /**
  * Names in the text that are close to a known name and not equal to it. The text stays as it is: staff decide. One word
  * counts only beside the last word of a name, because first names are often close to each other.
@@ -177,10 +280,11 @@ function nameSuggestions(text, known) {
       .flatMap((name) => {
         const whole = name.split(" ");
         const to = parts.length === whole.length ? name : parts.length === 1 ? whole.at(-1) : null;
-        if (!to || nameKey(to)[0] !== nameKey(from)[0] || isOtherWord(from, to)) return [];
+        if (!to || nameKey(to)[0] !== nameKey(from)[0]) return [];
         const pairs = to.split(" ").map((word, index) => difference(word, parts[index]));
         const total = difference(from, to);
-        return total <= 0.34 && Math.max(...pairs) <= 0.5 ? [{ from, to, total }] : [];
+        const isNear = total <= 0.34 && Math.max(...pairs) <= 0.5;
+        return isNear && correctsName({ from, to }, known) ? [{ from, to, total }] : [];
       })
       .sort((a, b) => a.total - b.total);
     return best ? [{ from: best.from, to: best.to }] : [];
@@ -359,7 +463,9 @@ async function knownNamesFor({ firestore, job, log = logger }) {
       .then((list) => list.data()?.videos ?? {})
       .catch(without("list", {})),
   ]);
-  return unique([...ownNames(asset), ...stories, ...listedNames(videos, asset)]).slice(0, MAX_KNOWN);
+  return unique([...ownNames(asset), ...stories, ...listedNames(videos, asset)])
+    .filter(isName)
+    .slice(0, MAX_KNOWN);
 }
 
 module.exports = {
@@ -379,6 +485,7 @@ module.exports = {
   ownNames,
   knownNamesFor,
   nameSuggestions,
+  fittingNames,
   spelledNames,
   countMonth,
   addToMonth,
