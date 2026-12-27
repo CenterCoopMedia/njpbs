@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import names from '../../functions/lib/video-transcript-names.js';
 import renditions from '../../functions/lib/source-media-rendition.js';
-import { collectNames, nameOlderTranscripts } from '../../scripts/collect-transcript-names.mjs';
 import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
 
 const db = isolatedFirestore('transcript-names');
@@ -179,26 +178,6 @@ describe('with the database', () => {
     expect(warnings).toEqual([['Known names of one source were not read', { source: 'stories', code: null }]]);
   });
 
-  it('gives older transcripts their known names once, and leaves reviewed and other ones', async () => {
-    const job = (fields = {}) => ({ assetId: 'one', provider: 'local', phase: 'ready', ...fields });
-    const jobs = { draft: job(), edited: job({ editRevision: 2, reviewedRevision: 1 }), reviewed: job({ editRevision: 1, reviewedRevision: 1 }),
-      named: job({ knownNames: [] }), paid: job({ provider: 'elevenlabs' }), running: job({ phase: 'running' }) };
-    await db.doc('mediaSourceAssets/one').set(asset('one'));
-    await Promise.all(Object.entries(jobs).map(([id, value]) => db.doc(`mediaSourceTranscriptJobs/${id}`).set(value)));
-    expect(await nameOlderTranscripts({ firestore: db })).toEqual({ finished: 4, older: 2, apply: false });
-    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toEqual({ finished: 4, older: 2, withNames: 2, skipped: 0, apply: true });
-    const stored = Object.fromEntries((await db.collection('mediaSourceTranscriptJobs').get()).docs.map(row => [row.id, row.data().knownNames]));
-    expect(stored).toEqual({ draft: ['Ada Example'], edited: ['Ada Example'], reviewed: undefined, named: [], paid: undefined, running: undefined });
-    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toMatchObject({ older: 0 });
-  });
-
-  it('leaves an older transcript for the next run when a source fails', async () => {
-    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
-    await db.doc('mediaSourceTranscriptJobs/a').set({ assetId: 'one', provider: 'local', phase: 'ready' });
-    expect(await nameOlderTranscripts({ firestore: withoutStories, apply: true })).toMatchObject({ older: 1, withNames: 0, skipped: 1 });
-    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toMatchObject({ older: 1, withNames: 1, skipped: 0 });
-  });
-
   it('knows at most 200 names, and none for a video that is gone', async () => {
     const speakers = Array.from({ length: 26 * 9 }, (_, index) =>
       `Person ${String.fromCharCode(65 + index % 26)}${String.fromCharCode(97 + Math.floor(index / 26))}lm`);
@@ -222,24 +201,5 @@ describe('with the database', () => {
     expect(kept[0]).toBe('v199');
     expect(kept.length).toBeLessThan(200);
     await db.doc(names.NAMES).set({ videos: names.newestRows(videos) });
-  });
-
-  it('collects the earlier speaker names once and keeps newer rows', async () => {
-    const job = (assetId, speakerNames, editedAt) => ({ assetId, speakerNames, editedAt, editRevision: 1 });
-    await Promise.all([
-      db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] })), db.doc('mediaSourceAssets/two').set(asset('two')),
-      db.doc('mediaSourceTranscriptJobs/a').set(job('one', { spk_0: 'Old Name' }, '2026-12-01T00:00:00.000Z')),
-      db.doc('mediaSourceTranscriptJobs/b').set(job('one', { spk_0: 'Ada Example' }, '2026-12-02T00:00:00.000Z')),
-      // Staff cleared the names of this video in their last save.
-      db.doc('mediaSourceAssets/three').set(asset('three')),
-      db.doc('mediaSourceTranscriptJobs/d').set(job('three', { spk_0: 'Wrong Name' }, '2026-12-01T00:00:00.000Z')),
-      db.doc('mediaSourceTranscriptJobs/e').set(job('three', {}, '2026-12-02T00:00:00.000Z')),
-      db.doc('mediaSourceTranscriptJobs/c').set(job('two', { spk_0: 'Ben Sample' }, '2026-12-02T00:00:00.000Z')),
-      db.doc(names.NAMES).set({ videos: { two: row({ speakers: ['Newer Name'] }) } }),
-    ]);
-    expect(await collectNames({ firestore: db })).toEqual({ transcripts: 5, videos: 2, added: 1, apply: false });
-    expect(Object.keys(await list())).toEqual(['two']);
-    await collectNames({ firestore: db, apply: true });
-    expect(await list()).toMatchObject({ one: { speakers: ['Ada Example'], tags: ['Rivers'] }, two: { speakers: ['Newer Name'] } });
   });
 });

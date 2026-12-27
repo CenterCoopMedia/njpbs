@@ -162,13 +162,6 @@ the workers. An older worker works with the new Functions and never gets this jo
 asks for a job, and older Functions refuse that word, so never update a worker first, and put the older worker back before
 older Functions. The same order holds for the kept sounds: the worker README says how a worker keeps and deletes them.
 
-For transcripts that were ready before this release, run
-`node scripts/collect-transcript-names.mjs --project <project> --check-names <number>`. It asks for the second run of that
-many transcripts, the newest first, and prints how many hours of video they have and how many are left. The number 0
-only counts. It leaves out transcripts without words. The script does not read the texts, so some of these jobs end
-without a run. New transcripts go before them. Start with 3, and read the billed
-seconds of these runs in the log of the audio function before you start more.
-
 ### Does it get better
 
 Each finished transcript of the free worker keeps `nameSpelling`: how many names of the title and the description it
@@ -181,8 +174,4 @@ Staff correct the words of few transcripts, so a saved transcript is not a measu
 person checked.
 
 First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tags`, `publiclyVisible`,
-`published.metadata.date`) and wait until it is ready, then deploy Functions, then run
-`node scripts/collect-transcript-names.mjs --project <project> --apply` with a service account on standard input. It
-adds the speaker names that staff typed before the list existed, and gives the known names to each finished free
-transcript that nobody reviewed. It counts a transcript as `skipped` when a source could not be read. Run it again until
-`older` is 0.
+`published.metadata.date`) and wait until it is ready, then deploy Functions.

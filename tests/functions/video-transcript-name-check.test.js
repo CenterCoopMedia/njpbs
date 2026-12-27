@@ -5,7 +5,6 @@ import passages from '../../functions/lib/video-transcript-name-passages.js';
 import contract from '../../functions/lib/video-transcript-contract.js';
 import handlers from '../../functions/video-transcript-worker.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
-import { checkOlderNames } from '../../scripts/collect-transcript-names.mjs';
 import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
 
 const db = isolatedFirestore('transcript-name-check');
@@ -303,18 +302,6 @@ describe('the second run as a job', () => {
     // After the lease ends, it is a new attempt.
     expect((await claim({ now: now + 200_000 })).leaseToken).not.toBe(first.leaseToken);
     expect(await read(jobRef)).toMatchObject({ attempt: 2 });
-  });
-
-  it('starts for older transcripts by number, behind the new ones, and never twice', async () => {
-    const older = (letter, fields) => ({ ...transcript(), id: letter.repeat(64), totalSegments: 2, durationSeconds: 3600, ...fields });
-    const [one, two] = [older('c', { createdAt: '2026-12-02T00:00:00Z' }), older('d', { createdAt: '2026-12-01T00:00:00Z' })];
-    const without = older('e', { createdAt: '2026-12-03T00:00:00Z', totalSegments: 0 });
-    await Promise.all([one, two, without].map(job => db.doc(`${worker.JOBS}/${job.id}`).set(job)));
-    const none = { transcripts: 0, hours: 0 }, single = { transcripts: 1, hours: 1 };
-    expect(await checkOlderNames({ firestore: db, count: 0 })).toEqual({ added: none, left: { transcripts: 2, hours: 2 } });
-    expect(await checkOlderNames({ firestore: db, count: 1 })).toEqual({ added: single, left: single });
-    expect(await read(db.doc(`${check.NAME_CHECKS}/${one.id}`))).toEqual({ ...queued, transcriptId: one.id, createdAt: Date.parse(one.createdAt) });
-    expect(await checkOlderNames({ firestore: db, count: 5 })).toEqual({ added: single, left: none });
   });
 });
 
