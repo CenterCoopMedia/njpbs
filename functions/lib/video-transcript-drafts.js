@@ -11,6 +11,7 @@
 //   drafts (canTry). It takes the staff requests too, so a staff request that finds no free worker there gets the
 //   worker of one draft: see yieldDraft.
 // - A draft is a "local" request. That provider never reaches a paid service, also when the draft fails.
+// - An older draft that nobody touched can wait for a new run: see video-transcript-rerun.js.
 // - Boardwalk shows a draft only when it is ready. Before that, and after a failure, staff see a video without a
 //   transcript and can request one.
 
@@ -20,6 +21,7 @@ const { TRANSCRIPT_JOBS, newTranscriptJob } = require("./video-transcript-job");
 const { transcriptId, transcriptInput } = require("./video-transcript-contract");
 const { readLocalQueue, reserveLocalQueue } = require("./video-transcript-local-queue");
 const { ALIGNMENT_JOBS } = require("./video-transcript-alignment-job");
+const { readReplaceable } = require("./video-transcript-rerun");
 const { LEASE_MS, MAIN_RANK, canTry, localRetryChanges, readSlots, slotRef } = require("./video-transcript-worker");
 
 const DRAFT_QUEUE = "mediaTranscriptDraftQueue";
@@ -53,7 +55,7 @@ const countsAsRequest = (job, input) =>
   !job.automatic || job.phase === "ready" || job.input?.objectVersionId === input.objectVersionId;
 
 const REQUEST_LIMIT = 20;
-/** The requests for this file: `requested` when one counts, and the last draft that does not count. */
+/** The requests for this file: `requested` when one counts, `open` when one runs or cannot be known, and the last one. */
 async function readRequests(firestore, { asset, input }, tx) {
   const query = firestore
     .collection(TRANSCRIPT_JOBS)
@@ -65,6 +67,7 @@ async function readRequests(firestore, { asset, input }, tx) {
   const generation = (job) => job.attemptGeneration ?? 0;
   return {
     requested: jobs.length === REQUEST_LIMIT || jobs.some((job) => countsAsRequest(job, input)),
+    open: jobs.length === REQUEST_LIMIT || jobs.some((job) => job.active),
     earlier: jobs.sort((a, b) => generation(b) - generation(a))[0],
   };
 }
@@ -72,6 +75,13 @@ async function readRequests(firestore, { asset, input }, tx) {
 const waitingRecord = (snapshot) => ({
   assetId: snapshot.id,
   videoCreatedAt: snapshot.data().createdAt ?? new Date(0).toISOString(),
+});
+
+/** A draft that waits for a new run. Its date is before every video, so each video without a draft goes first. */
+const againRecord = (job) => ({
+  assetId: job.assetId,
+  videoCreatedAt: new Date(0).toISOString(),
+  replaces: job.id,
 });
 
 const openPlaces = ({ atOnce }) => (Number.isSafeInteger(atOnce) && atOnce > 0 ? atOnce : 1);
@@ -97,8 +107,12 @@ async function startDrafts({ firestore, source, localEnabled, now = Date.now() }
         passed.push(row.ref);
         const found = draftInput(await tx.get(firestore.collection("mediaSourceAssets").doc(row.id)), source);
         if (!found) continue;
-        const { requested, earlier } = await readRequests(firestore, found, tx);
-        if (requested) continue;
+        const { requested, open, earlier } = await readRequests(firestore, found, tx);
+        const { replaces } = row.data();
+        const isWanted = replaces
+          ? !open && (await readReplaceable((ref) => tx.get(ref), { firestore, id: replaces, asset: found.asset, now }))
+          : !requested;
+        if (!isWanted) continue;
         const attempt = earlier
           ? { attemptGeneration: (earlier.attemptGeneration ?? 0) + 1, previousTranscriptId: earlier.id }
           : { attemptGeneration: 0 };
@@ -108,7 +122,12 @@ async function startDrafts({ firestore, source, localEnabled, now = Date.now() }
           source,
           settings: SETTINGS,
           now,
-          fields: { automatic: true, ...attempt, processingPolicy: "local-first-v1" },
+          fields: {
+            automatic: true,
+            ...attempt,
+            ...(replaces ? { replacesTranscriptId: replaces } : {}),
+            processingPolicy: "local-first-v1",
+          },
         });
         break;
       }
@@ -196,6 +215,7 @@ module.exports = {
   draftInput,
   countsAsRequest,
   waitingRecord,
+  againRecord,
   startDrafts,
   draftOnVideoWrite,
   draftOnJobWrite,

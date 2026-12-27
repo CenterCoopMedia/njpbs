@@ -9,7 +9,8 @@ const { objectKeyWithinSource } = require("./media-sources");
 const { processingChanges } = require("./video-processing-status");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
-const { releaseLocalQueue } = require("./video-transcript-local-queue");
+const { cancelDraft, releaseLocalQueue } = require("./video-transcript-local-queue");
+const { readReplaceable } = require("./video-transcript-rerun");
 const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
 const { NAME_CHECKS, countMonth, queueNameCheck, spelledNames } = require("./video-transcript-names");
 const { passagesToCheck } = require("./video-transcript-name-passages");
@@ -577,7 +578,23 @@ async function completeLocalJob(args) {
   await withLocalLease({
     ...args,
     now: args.clock?.() ?? Date.now(),
-    mutate: ({ tx, ref, job, asset, now }) => {
+    mutate: async ({ tx, ref, job, asset, now }) => {
+      // Staff can take the new run over. Then both transcripts are theirs.
+      const id = job.automatic ? job.replacesTranscriptId : null;
+      const old = id
+        ? await readReplaceable((query) => tx.get(query), { firestore: args.firestore, id, asset, now })
+        : null;
+      if (id && !old) {
+        // A person worked on the old draft during the run, so it stays the only one.
+        cancelDraft(tx, args.firestore, job, now);
+        setSlot(tx, args.firestore, worker, { lastSeenAt: now });
+        return { completed: true };
+      }
+      if (old)
+        tx.update(
+          args.firestore.collection(JOBS).doc(id),
+          processingChanges(old, { phase: "stale", replacedByTranscriptId: job.id }, now),
+        );
       const nameSpelling = spelledNames(asset, segments);
       countMonth(tx, args.firestore, nameSpelling, now);
       if (hasPassages) queueNameCheck(tx, args.firestore, job, now);

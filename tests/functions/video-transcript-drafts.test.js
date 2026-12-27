@@ -11,7 +11,8 @@ import localQueue from '../../functions/lib/video-transcript-local-queue.js';
 import byok from '../../functions/video-transcript-byok.js';
 import credentials from '../../functions/lib/video-transcription-credentials.js';
 import renditions from '../../functions/lib/source-media-rendition.js';
-import { argumentsFor, markWaiting } from '../../scripts/queue-transcript-drafts.mjs';
+import feedback from '../../functions/lib/media-feedback.js';
+import { argumentsFor, markAgain, markWaiting } from '../../scripts/queue-transcript-drafts.mjs';
 
 const firestore = isolatedFirestore('transcript-drafts');
 const source = { id: 'video-library', bucket: 'originals', prefix: '', writable: true, access: 'active_staff' };
@@ -458,6 +459,121 @@ describe('automatic draft transcripts', () => {
   });
 });
 
+describe('a new run of an older draft', () => {
+  const later = now + 3_600_000;
+  const again = (more = {}) => markAgain({ firestore, source, before: now + 60_000, apply: true, now, ...more });
+  const start = () => drafts.startDrafts({ ...context, now: later });
+  const shown = async id => (await jobOf(id)).filter(job => job.phase === 'ready').map(job => job.id);
+  /** A video with a finished draft of the old worker. */
+  async function oldDraft(id) {
+    await upload(id);
+    return (await finish(await claim())).after;
+  }
+  const rerun = (result, at = later + 1000) => claim(halo, at).then(job => finish(job, result, halo, at + 1000));
+
+  it('shows the old draft until the new one takes its place, and a second run marks nothing', async () => {
+    const old = await oldDraft('video');
+    expect(await again({ apply: false })).toEqual({ drafts: 1, newer: 0, touched: 0, waitingOrRunning: 0, videoChanged: 0, toMark: 1, hours: 0, apply: false });
+    expect(await waiting()).toEqual([]);
+    expect(await again()).toMatchObject({ toMark: 1 });
+    expect(await again()).toMatchObject({ toMark: 0, waitingOrRunning: 1 });
+    const [id] = await start();
+    expect(await waiting()).toEqual([]);
+    expect((await jobRef(id).get()).data()).toMatchObject({ automatic: true, requestedProvider: 'local', attemptGeneration: 1, replacesTranscriptId: old.id });
+    expect(await again()).toMatchObject({ toMark: 0, waitingOrRunning: 1 });
+    expect((await read('video')).id).toBe(old.id);
+    expect((await rerun()).after).toMatchObject({ id, phase: 'ready' });
+    expect(await shown('video')).toEqual([id]);
+    expect((await read('video')).id).toBe(id);
+    expect((await jobRef(old.id).get()).data()).toMatchObject({ phase: 'stale', active: false, replacedByTranscriptId: id });
+    // A staff request finds the new draft, and the new draft is not from before the update.
+    expect((await ask('video', { provider: 'local' })).job.id).toBe(id);
+    expect(await again()).toMatchObject({ drafts: 1, newer: 1, toMark: 0 });
+  });
+
+  it('takes the old text away when the new run hears no speech', async () => {
+    await oldDraft('video');
+    await again();
+    const [id] = await start();
+    await rerun({ segments: [] });
+    expect(await read('video')).toMatchObject({ id, totalSegments: 0 });
+    expect(await shown('video')).toEqual([id]);
+  });
+
+  it('goes behind a new video and a staff request', async () => {
+    await oldDraft('video');
+    await again();
+    await turn(false);
+    await upload('newer', { createdAt: '2020-01-01T00:00:00.000Z' });
+    await turn(true);
+    expect(await start()).toEqual([(await jobOf('newer'))[0].id]);
+    expect(await waiting()).toEqual(['video']);
+    const { next } = await rerun();
+    expect((await jobRef(next[0]).get()).data()).toMatchObject({ assetId: 'video' });
+    const staff = await staffJob('asked', later + 5000);
+    expect((await claim(halo, later + 6000)).id).toBe(staff.id);
+  });
+
+  const comment = old => feedback.mediaComments(firestore, { backend: 's3', sourceId: source.id, id: 'video' }).doc('one')
+    .set({ passage: { transcriptId: old.id, revision: 0, index: 0, quote: 'Hola.' } });
+  const touches = [
+    ['edited', old => jobRef(old.id).update({ editRevision: 1 })],
+    ['reviewed', old => jobRef(old.id).update({ reviewedRevision: 0 })],
+    ['approved', old => jobRef(old.id).update({ captionApproval: { contentHash: 'x' } })],
+    ['saved now', old => jobRef(old.id).update({ exportWriteLeases: { save: later + 60_000 } })],
+    ['commented', comment],
+  ];
+  it.each(touches)('keeps a draft that is %s, before the mark, in the queue and during the run', async (_name, touch) => {
+    const old = await oldDraft('video');
+    await touch(old);
+    expect(await again()).toMatchObject({ touched: 1, toMark: 0 });
+    await jobRef(old.id).set(old);
+    await clearComments();
+    await again();
+    await touch(old);
+    expect(await start()).toEqual([]);
+    expect(await waiting()).toEqual([]);
+    await jobRef(old.id).set(old);
+    await clearComments();
+    await again();
+    const [id] = await start();
+    await touch(old);
+    const kept = (await jobRef(old.id).get()).data();
+    expect((await rerun()).after).toMatchObject({ id, phase: 'cancelled', active: false });
+    expect((await jobRef(old.id).get()).data()).toEqual(kept);
+    expect(await shown('video')).toEqual([old.id]);
+    expect((await firestore.doc('mediaSourceTranscriptLimits/local-outstanding').get()).data().activeIds).toEqual([]);
+    expect((await worker.slotRef(firestore, halo.id).get()).data()).toMatchObject({ jobId: null });
+  });
+  const clearComments = () => feedback.mediaComments(firestore, { backend: 's3', sourceId: source.id, id: 'video' }).doc('one').delete();
+
+  it('keeps the old draft when the new run fails, and a later run tries it again', async () => {
+    const old = await oldDraft('video');
+    await again();
+    const [id] = await start();
+    await jobRef(id).update({ active: false, phase: 'failed' });
+    expect((await read('video')).id).toBe(old.id);
+    expect(await again()).toMatchObject({ toMark: 1 });
+    const [next] = await start();
+    expect((await jobRef(next).get()).data()).toMatchObject({ attemptGeneration: 2, previousTranscriptId: id, replacesTranscriptId: old.id });
+  });
+
+  it('keeps both transcripts when staff take the new run over', async () => {
+    const old = await oldDraft('video');
+    await again();
+    const [id] = await start();
+    expect((await ask('video', { provider: 'local', newAttemptOf: old.id })).job).toMatchObject({ id, automatic: false });
+    await rerun();
+    expect((await shown('video')).sort()).toEqual([old.id, id].sort());
+  });
+
+  it('leaves out a video whose file changed or that is gone', async () => {
+    await oldDraft('video');
+    await collection('mediaSourceAssets').doc('video').update({ lifecycle: 'deleted' });
+    expect(await again()).toMatchObject({ videoChanged: 1, toMark: 0 });
+  });
+});
+
 describe('queue-transcript-drafts command', () => {
   it('counts without a write, marks each video once and leaves transcripts alone', async () => {
     await turn(false);
@@ -478,6 +594,12 @@ describe('queue-transcript-drafts command', () => {
     expect(argumentsFor(['--project', 'njpbs-site'])).toEqual({ project: 'njpbs-site', apply: false });
     expect(argumentsFor(['--project', 'njpbs-site-dev', '--switch', 'off'])).toEqual({ project: 'njpbs-site-dev', apply: false, settings: { enabled: false } });
     expect(argumentsFor(['--project', 'njpbs-site', '--at-once', '3'])).toEqual({ project: 'njpbs-site', apply: false, settings: { atOnce: 3 } });
+    const again = ['--project', 'njpbs-site', '--again-before', '2026-12-26T11:00:00Z'];
+    const before = Date.parse('2026-12-26T11:00:00Z');
+    expect(argumentsFor(again, now)).toEqual({ project: 'njpbs-site', before, apply: false });
+    expect(argumentsFor([...again, '--apply'], now)).toEqual({ project: 'njpbs-site', before, apply: true });
+    for (const args of [again.slice(0, 3), [...again.slice(0, 3), '2026-12-26T13:00:00Z'], [...again.slice(0, 3), '2026-12-26T11:00:00'], [...again, 'x'], ['--project', 'njpbs-site', '--switch', 'on', '--apply']])
+      expect(() => argumentsFor(args, now)).toThrow('Use --project');
     for (const args of [[], ['--apply'], ['--project', 'other'], ['--project', 'njpbs-site', '--switch', 'maybe'],
       ['--project', 'njpbs-site', '--at-once', '0'], ['--project', 'njpbs-site', '--at-once', '6'], ['--project', 'njpbs-site', '--at-once'], ['--project', 'njpbs-site', '--apply', 'x']])
       expect(() => argumentsFor(args)).toThrow('Use --project');
