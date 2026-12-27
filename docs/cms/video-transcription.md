@@ -127,8 +127,11 @@ person. The buttons go away when staff mark the transcript as reviewed.
 Only text that a person typed gives a name. `mediaTranscriptNames/list` holds the third group: one row for each video,
 with the speaker names, the names that staff wrote into a passage, and the spellings that they replaced. Each save in
 the editor replaces the row of its video. A spelling that staff replaced leaves the list for all videos, until a later
-save writes it again. Browsers cannot read the list. When the names cannot be read, the job runs without them, and
-Functions log `Known names were not read`.
+save writes it again. Browsers cannot read the list.
+
+When the stories or the list cannot be read, the job keeps the names of the other sources, and Functions log `Known
+names of one source were not read` with the `source`. When the video cannot be read, the job runs without names, and the
+log line is `Known names were not read`.
 
 ### Does it get better
 
@@ -145,4 +148,5 @@ First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tag
 `published.metadata.date`) and wait until it is ready, then deploy Functions, then run
 `node scripts/collect-transcript-names.mjs --project <project> --apply` with a service account on standard input. It
 adds the speaker names that staff typed before the list existed, and gives the known names to each finished free
-transcript that nobody reviewed. A second run changes only transcripts that finished without names after the first one.
+transcript that nobody reviewed. It counts a transcript as `skipped` when a source could not be read. Run it again until
+`older` is 0.

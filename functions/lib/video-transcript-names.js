@@ -255,10 +255,13 @@ function spelledNames(asset, segments) {
   const near = new Set(nameSuggestions(text, names).map(({ to }) => nameKey(to)));
   const counts = { right: 0, close: 0, absent: 0 };
   for (const name of names) {
-    // People often say only the last name.
-    const spellings = [name, name.split(" ").at(-1)].filter((spelling, index) => !index || spelling.length > 3);
-    if (spellings.some((spelling) => saysWords(text, spelling))) counts.right++;
-    else if (spellings.some((spelling) => near.has(nameKey(spelling)))) counts.close++;
+    const last = name.split(" ").at(-1);
+    const isNear = (spelling) => near.has(nameKey(spelling));
+    // People often say only the last name. The whole name decides first, or "Sampel Falls" would count for its "Falls".
+    if (saysWords(text, name)) counts.right++;
+    else if (isNear(name)) counts.close++;
+    else if (last.length > 3 && saysWords(text, last)) counts.right++;
+    else if (isNear(last)) counts.close++;
     else counts.absent++;
   }
   return counts;

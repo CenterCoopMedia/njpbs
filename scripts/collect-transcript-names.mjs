@@ -46,7 +46,7 @@ export async function collectNames({ firestore, apply = false }) {
   return { transcripts: jobs.size, videos: Object.keys(rows).length, added, apply };
 }
 
-export async function nameOlderTranscripts({ firestore, apply = false, log }) {
+export async function nameOlderTranscripts({ firestore, apply = false }) {
   const jobs = await firestore
     .collection("mediaSourceTranscriptJobs")
     .where("provider", "==", "local")
@@ -58,16 +58,20 @@ export async function nameOlderTranscripts({ firestore, apply = false, log }) {
     return !knownNames && reviewedRevision !== (editRevision ?? 0);
   });
   let withNames = 0;
+  let skipped = 0;
   for (let index = 0; apply && index < older.length; index += 10) {
     await Promise.all(
       older.slice(index, index + 10).map(async (row) => {
-        const knownNames = await knownNamesFor({ firestore, job: row.data(), log });
+        let failed = false;
+        const knownNames = await knownNamesFor({ firestore, job: row.data(), log: { warn: () => (failed = true) } });
+        // A part of the names would look complete. The next run takes this transcript again.
+        if (failed) return void skipped++;
         await row.ref.update({ knownNames });
         if (knownNames.length) withNames++;
       }),
     );
   }
-  return { finished: jobs.size, older: older.length, ...(apply ? { withNames } : {}), apply };
+  return { finished: jobs.size, older: older.length, ...(apply ? { withNames, skipped } : {}), apply };
 }
 
 async function main() {

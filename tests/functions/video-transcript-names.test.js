@@ -61,6 +61,7 @@ it('counts how the transcript spells the names of the title and the description'
   const video = { name: 'A walk with Ada Example', description: 'With Ben Sample, Cleo Marsh and Dan Story.' };
   const spelled = value => names.spelledNames(video, [text(value)]);
   expect(spelled('We met Ada Example, and later Sample. Then Cleo Marsch spoke.')).toEqual({ right: 2, close: 1, absent: 1 });
+  expect(names.spelledNames({ name: 'The river at Sample Falls' }, [text('We went to Sampel Falls.')])).toEqual({ right: 0, close: 1, absent: 0 });
   expect(names.spelledNames({ name: 'video.mp4' }, [])).toEqual({ right: 0, close: 0, absent: 0 });
 });
 
@@ -130,17 +131,21 @@ describe('with the database', () => {
     expect(await forJob()).toEqual(['Ada Example', 'Sample Falls', 'Rivers', 'Dan Author', 'Cleo Story', 'Eve Speaker']);
   });
 
+  // The stories cannot be read, for example while their index is not ready.
+  const withoutStories = { doc: path => db.doc(path), collection: name => {
+    if (name !== 'cmsPosts') return db.collection(name);
+    const query = { get: async () => { throw new Error('private'); } };
+    for (const step of ['where', 'orderBy', 'limit', 'select']) query[step] = () => query;
+    return query;
+  } };
+
   it('keeps the other names when the stories cannot be read, and reads stories for many tags', async () => {
     const tags = Array.from({ length: 30 }, (_, index) => `tag ${index}`);
     await db.doc('mediaSourceAssets/one').set(asset('one', { tags }));
     await db.doc('cmsPosts/last').set(story('A day with Cleo Story', '2026-12-02', { tags: ['tag 29'] }));
     expect(await forJob()).toEqual(['Ada Example', 'Cleo Story']);
     const warnings = [];
-    const broken = { doc: path => db.doc(path), collection: name => {
-      if (name === 'cmsPosts') return { where() { return this; }, orderBy() { return this; }, limit() { return this; }, select() { return this; }, get: async () => { throw new Error('private'); } };
-      return db.collection(name);
-    } };
-    expect(await names.knownNamesFor({ firestore: broken, job: { assetId: 'one' }, log: { warn: (...line) => warnings.push(line) } }))
+    expect(await names.knownNamesFor({ firestore: withoutStories, job: { assetId: 'one' }, log: { warn: (...line) => warnings.push(line) } }))
       .toEqual(['Ada Example']);
     expect(warnings).toEqual([['Known names of one source were not read', { source: 'stories', code: null }]]);
   });
@@ -152,10 +157,17 @@ describe('with the database', () => {
     await db.doc('mediaSourceAssets/one').set(asset('one'));
     await Promise.all(Object.entries(jobs).map(([id, value]) => db.doc(`mediaSourceTranscriptJobs/${id}`).set(value)));
     expect(await nameOlderTranscripts({ firestore: db })).toEqual({ finished: 4, older: 2, apply: false });
-    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toEqual({ finished: 4, older: 2, withNames: 2, apply: true });
+    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toEqual({ finished: 4, older: 2, withNames: 2, skipped: 0, apply: true });
     const stored = Object.fromEntries((await db.collection('mediaSourceTranscriptJobs').get()).docs.map(row => [row.id, row.data().knownNames]));
     expect(stored).toEqual({ draft: ['Ada Example'], edited: ['Ada Example'], reviewed: undefined, named: [], paid: undefined, running: undefined });
     expect(await nameOlderTranscripts({ firestore: db, apply: true })).toMatchObject({ older: 0 });
+  });
+
+  it('leaves an older transcript for the next run when a source fails', async () => {
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
+    await db.doc('mediaSourceTranscriptJobs/a').set({ assetId: 'one', provider: 'local', phase: 'ready' });
+    expect(await nameOlderTranscripts({ firestore: withoutStories, apply: true })).toMatchObject({ older: 1, withNames: 0, skipped: 1 });
+    expect(await nameOlderTranscripts({ firestore: db, apply: true })).toMatchObject({ older: 1, withNames: 1, skipped: 0 });
   });
 
   it('knows at most 200 names, and none for a video that is gone', async () => {
