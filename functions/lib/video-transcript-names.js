@@ -9,6 +9,8 @@
 // - NAMES holds what staff typed in the transcript editor: one row for each video, replaced at each save.
 // - A suggestion never changes the text. Staff choose it and save it.
 
+const logger = require("firebase-functions/logger");
+const { FieldValue } = require("firebase-admin/firestore");
 const { firestoreDocumentBytes } = require("./document-size");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 
@@ -79,13 +81,14 @@ function namesIn(text) {
       continue;
     }
     if (/^[^\p{L}\p{N}]/u.test(raw)) close();
+    const shortened = /\.$/u.test(raw) && (TITLES.has(word.toLowerCase()) || /^\p{Lu}(\.\p{Lu})*$/u.test(word));
     const capital = isCapital(word);
     // "Route 9" is a name and "9" is not.
     if (capital || (run.length && (CONNECTORS.has(word) || /^\d+$/u.test(word)))) {
       if (!run.length) atStart = opens;
-      run.push(word);
+      // The full stop of "Gov." stays, or the name would not be found in the text.
+      run.push(shortened ? `${word}.` : word);
     } else close();
-    const shortened = /\.$/u.test(raw) && (TITLES.has(word.toLowerCase()) || /^\p{Lu}(\.\p{Lu})*$/u.test(word));
     opens = !shortened && /[.!?:]["'”’)]*$/u.test(raw);
     if (!shortened && !raw.endsWith(word)) close();
   }
@@ -233,18 +236,54 @@ function listedNames(videos, { id, tags }) {
     .map(({ name }) => name);
 }
 
+/** The names in the title and the description of the video. */
+const describedNames = (asset) =>
+  unique([...(isHeadline(asset.name) ? [] : namesIn(asset.name)), ...namesIn(asset.description)]);
+
 /** The names in the title, the description and the tags of the video itself. */
 function ownNames(asset) {
-  const title = isHeadline(asset.name) ? [] : namesIn(asset.name);
-  return [...title, ...namesIn(asset.description), ...asset.tags.filter((tag) => /\p{Lu}/u.test(tag))];
+  return [...describedNames(asset), ...asset.tags.filter((tag) => /\p{Lu}/u.test(tag))];
+}
+
+/**
+ * How the transcript spells the names of the title and the description. `absent` says nothing about the transcript,
+ * because nobody may have said the name. The words are not checked by a person, so this is a sign and not an error rate.
+ */
+function spelledNames(asset, segments) {
+  const text = segments.map((segment) => segment.text).join("\n");
+  const names = describedNames({ ...asset, name: asset.name ?? "" });
+  const near = new Set(nameSuggestions(text, names).map(({ to }) => nameKey(to)));
+  const counts = { right: 0, close: 0, absent: 0 };
+  for (const name of names) {
+    const last = name.split(" ").at(-1);
+    const isNear = (spelling) => near.has(nameKey(spelling));
+    // People often say only the last name. The whole name decides first, or "Sampel Falls" would count for its "Falls".
+    if (saysWords(text, name)) counts.right++;
+    else if (isNear(name)) counts.close++;
+    else if (last.length > 3 && saysWords(text, last)) counts.right++;
+    else if (isNear(last)) counts.close++;
+    else counts.absent++;
+  }
+  return counts;
+}
+
+/** Adds one finished transcript to the numbers of its month, so months can be compared without a scan. */
+function countMonth(tx, firestore, counts, now) {
+  const fields = { transcripts: 1, withNames: Number(counts.right + counts.close + counts.absent > 0), ...counts };
+  tx.set(
+    firestore.collection("mediaTranscriptNames").doc(`month-${new Date(now).toISOString().slice(0, 7)}`),
+    Object.fromEntries(Object.entries(fields).map(([field, count]) => [field, FieldValue.increment(count)])),
+    { merge: true },
+  );
 }
 
 /** The newest published stories that share a tag with the video. */
 async function storyNames(firestore, tags) {
+  // The database takes at most 30 values here.
   if (!tags.length) return [];
   const stories = await firestore
     .collection("cmsPosts")
-    .where("published.metadata.tags", "array-contains-any", tags)
+    .where("published.metadata.tags", "array-contains-any", tags.slice(0, 30))
     .where("publiclyVisible", "==", true)
     .orderBy("published.metadata.date", "desc")
     .limit(STORIES)
@@ -258,12 +297,24 @@ async function storyNames(firestore, tags) {
 }
 
 /** The names that people already typed for the video of this job, the most related ones first. */
-async function knownNamesFor({ firestore, job }) {
+async function knownNamesFor({ firestore, job, log = logger }) {
   const snapshot = await firestore.collection("mediaSourceAssets").doc(job.assetId).get();
   const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
   if (!asset) return [];
-  const [stories, list] = await Promise.all([storyNames(firestore, asset.tags), firestore.doc(NAMES).get()]);
-  return unique([...ownNames(asset), ...stories, ...listedNames(list.data()?.videos ?? {}, asset)]).slice(0, MAX_KNOWN);
+  // One source that fails does not take the names of the others.
+  const without = (source, fallback) => (error) => {
+    log.warn("Known names of one source were not read", { source, code: error?.code ?? null });
+    return fallback;
+  };
+  const [stories, videos] = await Promise.all([
+    storyNames(firestore, asset.tags).catch(without("stories", [])),
+    firestore
+      .doc(NAMES)
+      .get()
+      .then((list) => list.data()?.videos ?? {})
+      .catch(without("list", {})),
+  ]);
+  return unique([...ownNames(asset), ...stories, ...listedNames(videos, asset)]).slice(0, MAX_KNOWN);
 }
 
 module.exports = {
@@ -277,4 +328,6 @@ module.exports = {
   ownNames,
   knownNamesFor,
   nameSuggestions,
+  spelledNames,
+  countMonth,
 };

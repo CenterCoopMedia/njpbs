@@ -127,10 +127,26 @@ person. The buttons go away when staff mark the transcript as reviewed.
 Only text that a person typed gives a name. `mediaTranscriptNames/list` holds the third group: one row for each video,
 with the speaker names, the names that staff wrote into a passage, and the spellings that they replaced. Each save in
 the editor replaces the row of its video. A spelling that staff replaced leaves the list for all videos, until a later
-save writes it again. Browsers cannot read the list. When the names cannot be read, the job runs without them, and
-Functions log `Known names were not read`.
+save writes it again. Browsers cannot read the list.
+
+When the stories or the list cannot be read, the job keeps the names of the other sources, and Functions log `Known
+names of one source were not read` with the `source`. When the video cannot be read, the job runs without names, and the
+log line is `Known names were not read`.
+
+### Does it get better
+
+Each finished transcript of the free worker keeps `nameSpelling`: how many names of the title and the description it
+has with the right spelling (`right`), with a close spelling (`close`), and not at all (`absent`).
+`mediaTranscriptNames/month-<year>-<month>` adds them up. Compare `close / (right + close)` between months. Do not use
+`absent`: nobody may have said the name. The numbers need no person, so they are a sign and not an error rate, and they
+say nothing about names that the description does not have.
+
+Staff correct the words of few transcripts, so a saved transcript is not a measure of errors. That needs clips that a
+person checked.
 
 First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tags`, `publiclyVisible`,
 `published.metadata.date`) and wait until it is ready, then deploy Functions, then run
 `node scripts/collect-transcript-names.mjs --project <project> --apply` with a service account on standard input. It
-adds the speaker names that staff typed before the list existed.
+adds the speaker names that staff typed before the list existed, and gives the known names to each finished free
+transcript that nobody reviewed. It counts a transcript as `skipped` when a source could not be read. Run it again until
+`older` is 0.

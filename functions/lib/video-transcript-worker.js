@@ -11,6 +11,7 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
 const { releaseLocalQueue } = require("./video-transcript-local-queue");
 const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
+const { countMonth, spelledNames } = require("./video-transcript-names");
 const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
@@ -412,7 +413,7 @@ async function withLocalLease({ firestore, source, worker = PRIMARY_WORKER, requ
       (slot.kind !== undefined && slot.kind !== "transcription")
     )
       throw invalid("Worker lease expired", 409);
-    return mutate({ tx, ref, job, now });
+    return mutate({ tx, ref, job, asset, now });
   });
 }
 async function heartbeatLocalJob(args) {
@@ -560,7 +561,9 @@ async function completeLocalJob(args) {
   return withLocalLease({
     ...args,
     now: args.clock?.() ?? Date.now(),
-    mutate: ({ tx, ref, job, now }) => {
+    mutate: ({ tx, ref, job, asset, now }) => {
+      const nameSpelling = spelledNames(asset, segments);
+      countMonth(tx, args.firestore, nameSpelling, now);
       releaseLocalQueue(tx, args.firestore, job);
       tx.update(
         ref,
@@ -571,6 +574,7 @@ async function completeLocalJob(args) {
             active: false,
             outputs,
             totalSegments: segments.length,
+            nameSpelling,
             ...transcriptQuality(segments, missedSpeechSeconds, loopedWords),
             ...(spokenLanguage && spokenLanguage !== job.languageCode
               ? { languageCode: spokenLanguage, requestedLanguageCode: job.languageCode }
