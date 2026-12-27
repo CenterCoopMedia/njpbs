@@ -938,7 +938,10 @@ class InventedWordsTests(unittest.TestCase):
         decode.assert_called_once_with(2.0, 4.0)
         # A second try that has the same fault, a loop or no words is not used.
         inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
-        for bad in (segments(invented), timed('we are here ' * 4), inside_a_word, []):
+        # Each of the 7 words has two pieces, so only the whole words show this loop.
+        split_words = [{**piece, 'text': '-in'} if index % 2 else piece
+                       for index, piece in enumerate(timed('a in b in c in d in e in f in g in ' * 4))]
+        for bad in (segments(invented), timed('we are here ' * 4), inside_a_word, split_words, []):
             self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0), words)
         # The segment goes to the end of the recording. Two groups in it are heard one time.
         words = segments(invented + ' and' + ' then:0' * 3)

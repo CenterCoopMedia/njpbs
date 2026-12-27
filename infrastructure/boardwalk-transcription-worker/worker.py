@@ -861,7 +861,7 @@ def repair_timeless(words, decode, duration):
         looped = any(word['confidence'] == 0 for word in words[first:last])
         pieces = decode(start, end) if end - start >= 1 and not looped else []
         fresh = join_pieces(pieces)
-        if fresh and not looped_passages(pieces) and not any(map(is_invented, timeless_groups(fresh))):
+        if fresh and not looped_passages(pieces) and not looped_passages(fresh) and not any(map(is_invented, timeless_groups(fresh))):
             repaired += words[done:first] + fresh
             done = last
     return repaired + words[done:]
