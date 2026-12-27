@@ -446,7 +446,8 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
 
   const read = (job) => readSelected(job);
   const readAlignment = (job) => readSelected(job, { alignmentWork: true });
-  const readBase = (job) => readSelected(job, { base: true });
+  /** The words of the machine, before any correction. */
+  const readOriginal = (job) => readSelected({ ...job, editedOutputs: null }, { base: true });
 
   async function download(job, format) {
     // Rebuild captions from the selected revision so old paragraph caches are never released.
@@ -731,7 +732,7 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
     process,
     read,
     readAlignment,
-    readBase,
+    readOriginal,
     download,
     downloadLog,
     downloadSrt,

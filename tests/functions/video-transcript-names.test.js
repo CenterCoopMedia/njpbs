@@ -131,6 +131,15 @@ describe('with the database', () => {
     expect(await forJob('missing')).toEqual([]);
   });
 
+  it('drops the oldest rows before the list is too large for the database', async () => {
+    const speakers = Array.from({ length: 60 }, (_, index) => `${'Ä'.repeat(70)} ${index}`);
+    const videos = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`v${index}`, row({ speakers }, index)]));
+    const kept = Object.keys(names.newestRows(videos));
+    expect(kept[0]).toBe('v199');
+    expect(kept.length).toBeLessThan(200);
+    await db.doc(names.NAMES).set({ videos: names.newestRows(videos) });
+  });
+
   it('collects the earlier speaker names once and keeps newer rows', async () => {
     const job = (assetId, speakerNames, editedAt) => ({ assetId, speakerNames, editedAt, editRevision: 1 });
     await Promise.all([

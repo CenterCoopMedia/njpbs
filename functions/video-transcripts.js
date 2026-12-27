@@ -229,7 +229,7 @@ async function editCachedTranscript({
   if (job.editedOutputs) await processor.retireEdit(job, job.editedOutputs);
   if (!request.captions) {
     try {
-      const before = await processor.readBase(job);
+      const before = await processor.readOriginal(job);
       await learnNames({ firestore, job: updated, before, after: content.segments });
     } catch (error) {
       // The save is done. The next save of this transcript teaches the same names.

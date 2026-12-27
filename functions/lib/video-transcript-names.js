@@ -9,10 +9,12 @@
 // - NAMES holds what staff typed in the transcript editor: one row for each video, replaced at each save.
 // - A suggestion never changes the text. Staff choose it and save it.
 
+const { firestoreDocumentBytes } = require("./document-size");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 
 const NAMES = "mediaTranscriptNames/list";
-const MAX_VIDEOS = 2000;
+// Firestore refuses a document over 1 MiB. The oldest rows make room.
+const MAX_LIST_BYTES = 900_000;
 const MAX_KNOWN = 200;
 const MAX_NAME_CHARACTERS = 80;
 const MAX_NAMES_PER_VIDEO = 60;
@@ -182,6 +184,14 @@ const sameRow = (one, other) =>
     (field) => JSON.stringify(one?.[field] ?? []) === JSON.stringify(other[field]),
   );
 
+/** The newest rows that fit in the list. */
+function newestRows(videos) {
+  let bytes = firestoreDocumentBytes({ videos: {} }, NAMES);
+  const rows = Object.entries(videos).sort(([, a], [, b]) => b.at - a.at);
+  const end = rows.findIndex(([id, row]) => (bytes += firestoreDocumentBytes({ [id]: row })) > MAX_LIST_BYTES);
+  return Object.fromEntries(end < 0 ? rows : rows.slice(0, end));
+}
+
 /** Replaces the row of the video after a save in the transcript editor. */
 async function learnNames({ firestore, job, before, after, now = Date.now() }) {
   const taught = taughtNames({ before, after, speakerNames: job.speakerNames });
@@ -192,10 +202,9 @@ async function learnNames({ firestore, job, before, after, now = Date.now() }) {
     const row = { ...taught, tags: asset?.tags ?? [] };
     const empty = !row.speakers.length && !row.names.length && !row.removed.length;
     if (empty ? !videos[job.assetId] : sameRow(videos[job.assetId], row)) return false;
-    const rows = Object.entries(videos).filter(([video]) => video !== job.assetId);
-    if (!empty) rows.push([job.assetId, { ...row, at: now }]);
-    rows.sort(([, a], [, b]) => b.at - a.at);
-    tx.set(ref, { videos: Object.fromEntries(rows.slice(0, MAX_VIDEOS)) });
+    if (empty) delete videos[job.assetId];
+    else videos[job.assetId] = { ...row, at: now };
+    tx.set(ref, { videos: newestRows(videos) });
     return true;
   });
 }
@@ -265,6 +274,7 @@ module.exports = {
   speakerName,
   taughtNames,
   learnNames,
+  newestRows,
   listedNames,
   ownNames,
   knownNamesFor,

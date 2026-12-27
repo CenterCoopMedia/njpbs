@@ -132,6 +132,12 @@ function alignmentStatus(
   }
 }
 
+/** Changes the whole name only, so "Sampel" stays in "Sampelton". */
+function replaceName(text: string, from: string, to: string) {
+  const name = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "gu"), () => to);
+}
+
 export function TranscriptEditor({
   pane = false,
   playbackSeconds,
@@ -503,7 +509,7 @@ export function TranscriptEditor({
     begin("text", undefined, passage);
     setSegments((previous) =>
       previous.map((entry, index) =>
-        index === position ? { ...entry, text: entry.text.replaceAll(from, () => to) } : entry,
+        index === position ? { ...entry, text: replaceName(entry.text, from, to) } : entry,
       ),
     );
   }
@@ -902,7 +908,7 @@ export function TranscriptEditor({
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
                 {canEdit && !selecting && (editMode === null || editMode === "text")
                   ? segment.nameSuggestions
-                      ?.filter(({ from }) => segment.text.includes(from))
+                      ?.filter(({ from, to }) => replaceName(segment.text, from, to) !== segment.text)
                       .map((suggestion) => (
                         <Button
                           key={suggestion.from}

@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
 const { initializeApp, cert, deleteApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
-const { NAMES, taughtNames } = require("./lib/video-transcript-names");
+const { NAMES, newestRows, taughtNames } = require("./lib/video-transcript-names");
 
 const PROJECTS = ["njpbs-site", "njpbs-site-dev"];
 
@@ -36,7 +36,7 @@ export async function collectNames({ firestore, apply = false }) {
   const added = await firestore.runTransaction(async (tx) => {
     const ref = firestore.doc(NAMES);
     const videos = (await tx.get(ref)).data()?.videos ?? {};
-    if (apply) tx.set(ref, { videos: { ...rows, ...videos } });
+    if (apply) tx.set(ref, { videos: newestRows({ ...rows, ...videos }) });
     return Object.keys(rows).filter((id) => !videos[id]).length;
   });
   return { transcripts: jobs.size, videos: Object.keys(rows).length, added, apply };

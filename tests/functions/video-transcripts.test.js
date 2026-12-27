@@ -693,13 +693,21 @@ describe('saved transcript corrections',()=>{
     expect(page({reviewedRevision:1}).segments[0]).not.toHaveProperty('nameSuggestions');
     expect(page({knownNames:undefined}).segments[0]).not.toHaveProperty('nameSuggestions');
   });
+  it('compares a later save with the words of the machine, not with the save before it',async()=>{
+    const keys=[];const s3={send:async({input})=>{keys.push(input.Key);return {Body:Readable.from([JSON.stringify([segment()])])};}};
+    const store=await ready();
+    Object.assign(store.job,{editRevision:1,totalSegments:1,outputs:{'segments.json':'machine'},editedOutputs:{'segments.json':'edited'}});
+    const processor=processorModule.createVideoTranscriptProcessor(config,{s3,transcribe:{},firestore:store.firestore,privateAudio:{}});
+    await processor.readOriginal(store.job);
+    expect(keys).toEqual([processorModule.resultKey(store.job,'segments.json')]);
+  });
   it('learns the names of a save, and keeps the save when that fails',async()=>{
     const store=await ready();const warnings=[];
-    const processor={read:async()=>[segment()],readBase:async()=>[segment()],edit:async()=>({'segments.json':'s',txt:'t',vtt:'v'}),retireEdit:async()=>{}};
+    const processor={read:async()=>[segment()],readOriginal:async()=>[segment()],edit:async()=>({'segments.json':'s',txt:'t',vtt:'v'}),retireEdit:async()=>{}};
     const result=await call(editor(store,processor),editRequest({speakerNames:{spk_1:'Ada Example'}}));
     expect(result.statusCode).toBe(200);
     expect(store.rows.get('mediaTranscriptNames/list').videos.asset).toMatchObject({speakers:['Ada Example'],tags:[]});
-    const failed=await call(editor(store,{...processor,readBase:async()=>{throw Error('private');}},{log:{warn:(...line)=>warnings.push(line)}}),
+    const failed=await call(editor(store,{...processor,readOriginal:async()=>{throw Error('private');}},{log:{warn:(...line)=>warnings.push(line)}}),
       editRequest({revision:1,segments:[{index:0,text:'Again'}],speakerNames:{}}));
     expect(failed.statusCode).toBe(200);expect(warnings).toHaveLength(1);
     expect(JSON.stringify(warnings)).not.toContain('private');
