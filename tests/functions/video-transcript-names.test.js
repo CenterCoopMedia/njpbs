@@ -73,7 +73,7 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
 describe('a change that can correct a name', () => {
   const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
     'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
-    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins'];
+    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Will Lu'];
   const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
   const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
 
@@ -81,6 +81,7 @@ describe('a change that can correct a name', () => {
     ['Governor Marche', 'Gov. Marsh'], ['Marche', 'Marsh'], ['asia', 'Aja'], ['Asia', 'Aja'], ['the caucus', 'Secaurus'], ['Lin Ton', 'Lington'],
     ['Dora Other', 'Cleo Marsh'], ['Samlington', 'Sam Lington'], ['Gov. J. Marche', 'Gov. Cleo Marsh'], ['VBZ', 'WXYZ'], ['WXYZS', 'WXYZ'],
     ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'],
+    ['Will Li', 'Will Lu'], ['Mirroing', 'Mirro'],
   ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
 
   it.each([
@@ -88,7 +89,9 @@ describe('a change that can correct a name', () => {
     ['a date', 'DEP', 'Dec'], ['words of two names', 'Jerseyans', 'Jersey, Nov'], ['words of two names', 'Dora Other', 'Marsh Example'],
     ['a longer name that sounds different', 'Atlantic', 'Mayor Interview'], ['a longer name that sounds different', 'people', 'Cleo Marsh'],
     ['an ordinary word that sounds different', 'building', 'Government'], ['an ordinary word of the transcript', 'found', 'Fund'],
-    ['another form of the word', 'new', 'News'], ['another form of the word', 'Democrat', 'Democrats'],
+    ['another form of the word', 'new', 'News'], ['another form of the word', 'funding', 'Fund'],
+    ['another form of the word', 'Congressman', 'Congress'], ['the people of a place', 'Jerseyans', 'Jersey'], ['a word that sounds different', 'The building', 'Government'],
+    ['another form of the word', 'Democrat', 'Democrats'],
     ['the end of a sentence', 'Marche. Thank you, Aja', 'Marsh'],
     ['a short first name', 'Ben', 'Benjamin'], ['a short first name', 'Mike', 'Michael'],
   ])('drops %s: "%s" to "%s"', (_, from, to) => expect(fits(from, to)).toBe(false));
@@ -96,6 +99,7 @@ describe('a change that can correct a name', () => {
   it('takes no title, date, person of a body or other form as the spelling of a name', () => {
     const suggested = value => names.nameSuggestions(value, known);
     expect(suggested('We asked the DEP, a Congressman, a Democrat and Senater there.')).toEqual([]);
+    expect(suggested('We met Will Li and Maria Mirroing there.')).toEqual([{ from: 'Will Li', to: 'Will Lu' }, { from: 'Maria Mirroing', to: 'Maria Mirro' }]);
     expect(suggested('We asked Gov. Marsch there.')).toEqual([{ from: 'Gov. Marsch', to: 'Gov. Marsh' }]);
   });
 });

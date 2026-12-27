@@ -134,7 +134,8 @@ second run heard the name.
 - the new words are only a title or a date, or come from two different names. "Governor Marche" to "Gov. Marsh" stays.
 - the old words cross the end of a sentence.
 - the old words have no capital letter, or are fewer than the new ones, and sound different. "asia" to "Aja" stays.
-- the old word is an ordinary word, and the transcript also has the new one without a capital letter.
+- the old word is an ordinary word, and the transcript also has the new one without a capital letter, or both are forms of
+  one word ("new" and "News"). "William" to "Williams" stays when a person has that last name.
 - both are forms of the same first name, such as "Mike" and "Michael". Irregular forms such as "Bill" still get a button.
 
 The rule works when a transcript opens, so a change of the rule also counts for the names that a second run stored

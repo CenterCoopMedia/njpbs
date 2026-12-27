@@ -147,14 +147,14 @@ function isClose(one, other) {
 /** The share of letters that differ between two words or names. */
 const difference = (a, b) => distance(nameKey(a), nameKey(b)) / Math.max(nameKey(a).length, nameKey(b).length, 1);
 
-// "New Yorkers" and "cubanos" are people of a place, "congressman" is a person of a body, and "funding" is no wrong "Fund".
-const PEOPLE = /^(?:s|ers?|i?ans?|enses?|an[oa]s?|(?:wo)?m[ae]n|ing|ed)$/u;
+// "New Yorkers" and "cubanos" are people of a place.
+const PEOPLE = /^(?:s|ers?|i?ans?|enses?|an[oa]s?)$/u;
 // These endings also take the place of a last vowel.
 const PEOPLE_WITHOUT_VOWEL = /^(?:i?ans?|enses?|an[oa]s?)$/u;
 const bareWord = (word) => strip(word).replace(/['’]s$/u, "");
 const isAcronym = (word) => /^\p{Lu}[\p{Lu}\p{N}&-]+$/u.test(bareWord(word));
 
-/** Whether the words are the name with the ending for its people, or with another ending of an ordinary word. */
+/** Whether the words are the name with the ending for its people. */
 function isPeopleOf(from, to) {
   // "WXYZS" is a wrong "WXYZ".
   if (isAcronym(from.split(" ").at(-1)) && isAcronym(to.split(" ").at(-1))) return false;
@@ -191,6 +191,25 @@ const crossesSentence = (text) =>
     .slice(0, -1)
     .some((word) => /[.!?]["'”’)]*$/u.test(word) && !TITLES.has(nameKey(word)) && !/^(?:\p{Lu}\.)+$/u.test(word));
 
+/** Whether both are forms of one ordinary word, such as "funding" and "Fund", or "new" and "News". */
+function isFormOf(from, to) {
+  if (isAcronym(from)) return false;
+  const [said, name] = [nameKey(from), nameKey(to)];
+  const isLonger = said.startsWith(name) && /^(?:e?s|ing|ed|(?:wo)?m[ae]n)$/u.test(said.slice(name.length));
+  return isLonger || (name.startsWith(said) && /^e?s$/u.test(name.slice(said.length)));
+}
+
+/** The words without "the" and the like. A word such as "Will" before another capital letter is a part of a name. */
+function contentWords(text) {
+  const all = text.split(/\s+/u).filter(nameKey);
+  const isUpper = (word) => /^\P{L}*\p{Lu}/u.test(word ?? "");
+  const content = all.filter(
+    (word, index) => !OPENERS.has(bareWord(word).toLowerCase()) || (isUpper(word) && isUpper(all[index + 1])),
+  );
+  // "when" can be a wrong "Nguyen".
+  return content.length ? content : all;
+}
+
 /** Whether one first name is a short form of the other, such as "Mike" and "Michael". Both can be right. */
 function isShortForm(one, other) {
   const sound = (name) =>
@@ -215,14 +234,11 @@ const SAME_SOUND = 0.7;
 function correctsName({ from, to }, known, written = new Set()) {
   const wanted = nameWords(to);
   // Only the title differs, and the name after it is right.
-  if (!wanted.length || crossesSentence(from)) return false;
+  if (!wanted.length || crossesSentence(from) || isOtherWord(from, to)) return false;
   const inOneName = (name) => ` ${nameWords(name).join(" ")} `.includes(` ${wanted.join(" ")} `);
   const sources = known.filter((name) => isName(name) && inOneName(name));
   if (!sources.length) return false;
-  const all = from.split(/\s+/u).filter(nameKey);
-  const content = all.filter((word) => !OPENERS.has(bareWord(word).toLowerCase()));
-  // "when" can be a wrong "Nguyen".
-  const said = content.length ? content : all;
+  const said = contentWords(from);
   const hasCapital = said.some((word) => /\p{Lu}/u.test(word));
   const isLess = !hasCapital || said.length < to.split(" ").length;
   if (isLess && difference(said.join(""), to) > SAME_SOUND) return false;
@@ -232,8 +248,8 @@ function correctsName({ from, to }, known, written = new Set()) {
   // "funding" and "Fund": the transcript has both as ordinary words.
   if (!hasCapital && written.has(key)) return false;
   // "Democrat" is no wrong "Democrats", but "William" can be a wrong "Williams" when somebody has that last name.
-  const isWord = !hasCapital || sources.every((name) => nameWords(name).length === 1);
-  if (isWord && !isAcronym(word) && [`${nameKey(word)}s`, `${nameKey(word)}es`].includes(key)) return false;
+  const isWord = !hasCapital || TITLE_WORDS.has(nameKey(word)) || sources.every((name) => nameWords(name).length === 1);
+  if (isWord && isFormOf(word, key)) return false;
   const isFirstName = sources.every((name) => nameWords(name).length > 1 && nameWords(name).at(-1) !== key);
   return !(hasCapital && isFirstName && isShortForm(word, key));
 }
@@ -261,7 +277,7 @@ function nameSuggestions(text, known) {
       .flatMap((name) => {
         const whole = name.split(" ");
         const to = parts.length === whole.length ? name : parts.length === 1 ? whole.at(-1) : null;
-        if (!to || nameKey(to)[0] !== nameKey(from)[0] || isOtherWord(from, to)) return [];
+        if (!to || nameKey(to)[0] !== nameKey(from)[0]) return [];
         const pairs = to.split(" ").map((word, index) => difference(word, parts[index]));
         const total = difference(from, to);
         const isNear = total <= 0.34 && Math.max(...pairs) <= 0.5;
