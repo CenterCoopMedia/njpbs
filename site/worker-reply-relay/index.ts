@@ -189,9 +189,10 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
   // Each delivery adds its own trace fields, so only the sender's fields and the content count.
   const fields = ["message-id", "date", "from", "reply-to", "subject"].map((name) => message.headers.get(name) ?? "");
   const key = await contentDigest(email, station, ...fields);
-  const record = sendRecord(env.RELAY_STATE, "incoming", key);
-  // Without the store the message still goes to the staff member. A second copy is better than none.
-  const permission = await record.reserve(key).catch(() => "no-store" as const);
+  // A repeat is dropped only when its content is known to be equal, so a message that was not read
+  // gets no record. A second copy is better than a lost message, also when the store is down.
+  const record = email && sendRecord(env.RELAY_STATE, "incoming", key);
+  const permission = await record?.reserve(key).catch(() => "no-store" as const);
   if (permission === "no-store") log("incoming", "delivery-not-recorded");
   if (permission === "duplicate") return log("incoming", "duplicate");
   if (permission === "busy") {
@@ -199,7 +200,7 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
     throw new Error("njpbs-reply-relay: the same message is being sent");
   }
   // The message has left. An error here would make the mail server deliver it again.
-  const recordSent = () => record.sent(key).catch(() => log("incoming", "sent-not-recorded"));
+  const recordSent = () => record?.sent(key).catch(() => log("incoming", "sent-not-recorded"));
 
   try {
     if (email) {
@@ -217,7 +218,7 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
     await message.forward(person.email, new Headers({ [LOOP_HEADER]: "1" }));
   } catch {
     log("incoming", "retry", "forward-error");
-    await record.failed(key).catch(() => log("incoming", "failure-not-recorded"));
+    await record?.failed(key).catch(() => log("incoming", "failure-not-recorded"));
     throw new Error("njpbs-reply-relay: forwarding failed");
   }
   await recordSent();

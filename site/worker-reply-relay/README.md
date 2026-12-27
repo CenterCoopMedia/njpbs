@@ -48,8 +48,7 @@ A mail server can deliver a message again when it missed the first confirmation.
 Worker records each incoming message and each answer, and accepts the repeat without
 a second copy. While the first delivery is still being sent, the repeat gets a
 temporary error. An incoming message counts as the same when the station address,
-Message-ID, Date, From, Reply-To, Subject, text and files are equal. A message over 20 MB or
-one that cannot be read is compared without its text and files.
+Message-ID, Date, From, Reply-To, Subject, text and files are equal.
 
 A second copy is still possible in these cases:
 
@@ -57,6 +56,8 @@ A second copy is still possible in these cases:
 - The Worker stops after sending and before it records the result, or the record
   cannot be written. Repeats get a temporary error for 24 hours, and a later one is
   sent. If the Worker stopped before sending, this repeat is the first copy.
+- The incoming message is over 20 MB or cannot be read. Its content is not known, so it
+  is forwarded each time.
 - The store does not answer when an incoming message arrives. The message is
   forwarded without a record, because a second copy is better than a lost message.
 - Cloudflare reports an error for a message that it did send. The incoming message

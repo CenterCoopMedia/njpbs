@@ -195,14 +195,18 @@ describe("mail to a station address", () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  it.each([
-    ["an automatic message", (raw: string) => `Precedence: bulk\n${raw}`, {}],
-    ["a message over the size limit", (raw: string) => raw, { rawSize: MAX_MESSAGE_BYTES + 1 }],
-  ])("forwards %s once when it is delivered again", async (_name, change, options) => {
+  it("forwards an automatic message once when it is delivered again", async () => {
     const { deliver } = setup();
-    const raw = change(fixture("viewer-message"));
-    expect((await deliver(raw, options)).forward).toHaveBeenCalledOnce();
-    expect((await deliver(raw, options)).forward).not.toHaveBeenCalled();
+    const raw = `Precedence: bulk\n${fixture("viewer-message")}`;
+    expect((await deliver(raw)).forward).toHaveBeenCalledOnce();
+    expect((await deliver(raw)).forward).not.toHaveBeenCalled();
+  });
+
+  it("forwards a message over the size limit each time, because its content is not compared", async () => {
+    const { deliver } = setup();
+    const large = { rawSize: MAX_MESSAGE_BYTES + 1 };
+    expect((await deliver(fixture("viewer-message"), large)).forward).toHaveBeenCalledOnce();
+    expect((await deliver(fixture("viewer-message"), large)).forward).toHaveBeenCalledOnce();
   });
 
   it("asks for a retry while the first delivery is still being sent", async () => {
