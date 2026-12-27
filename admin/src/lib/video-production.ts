@@ -28,7 +28,7 @@ export interface TranscriptSegment {
   startSeconds: number;
   endSeconds: number;
   text: string;
-  /** The free worker gives the words of a phrase that comes again and again the confidence 0. */
+  /** The free worker gives the words of a looped phrase the confidence 0. See `loopedWords`. */
   words?: { startSeconds: number; endSeconds: number; text: string; confidence?: number }[];
   speakerUncertain?: boolean;
   overlappingSpeech?: boolean;
@@ -106,6 +106,8 @@ export interface VideoTranscript {
   totalSegments?: number;
   /** Many words have a low confidence, or a long part with speech has no words. A review ends the mark. */
   doubtful?: true;
+  /** The number of words in phrases that still come again and again after a second try. */
+  loopedWords?: number;
   errorCode?: string;
   /** A free retry that stopped with the same error as the attempt before it. */
   repeatedFailure?: true;

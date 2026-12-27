@@ -512,7 +512,8 @@ def repair_loops(words, decode, duration):
         # Speech can be lost around the loop, so take everything between the words beside it.
         start = float(words[first - 1]['end']) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
-        fresh = decode(start, end)
+        # Less than a second cannot hold the phrase that many times.
+        fresh = decode(start, end) if end - start >= 1 else None
         if fresh is None or looped_passages(fresh):
             # People do repeat themselves, so the text stays, and the mark sends staff to the video.
             fresh = [{**word, 'confidence': 0.0} for word in words[first:last]]
@@ -642,10 +643,8 @@ def transcript(segments, job, missed=0, looped=0):
 
 
 def decode_words(model, audio, language, lease, start=0.0, end=math.inf):
-    """The words that the model hears from `start` to `end`, or None when that is too short to decode."""
+    """The words that the model hears from `start` to `end`."""
     end = min(end, len(audio) / 16000)
-    if end - start < 1:
-        return None
     # The text of the window before it can put the model in a loop. Measured: see the README.
     result, _ = model.transcribe(audio[int(start * 16000):int(end * 16000)], language=language, beam_size=5,
                                  word_timestamps=True, vad_filter=True, condition_on_previous_text=False)
@@ -695,7 +694,7 @@ def transcribe(path, job, lease, asr_path, diarization_path):
             job = {**job, 'languageCode': heard_language(probabilities)}
         def decode(start=0.0, end=math.inf):
             return decode_words(model, audio, job['languageCode'].split('-')[0], lease, start, end)
-        words, looped = repair_loops(decode() or [], decode, len(audio) / 16000)
+        words, looped = repair_loops(decode(), decode, len(audio) / 16000)
     finally:
         del model
         gc.collect()

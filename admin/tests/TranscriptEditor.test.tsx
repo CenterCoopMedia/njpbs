@@ -25,11 +25,14 @@ describe("broadcast transcript review", () => {
  });
  it("names a passage where a phrase comes again and again", () => {
   const word = (confidence: number) => ({ startSeconds: 1, endSeconds: 2, text: "here", confidence });
-  const marked = (confidence: number) => ({ ...response, segments: [{ ...response.segments![0], words: [word(0.9), word(confidence)] }] });
-  const view = setup(marked(0));
+  const marked = (confidence: number, loopedWords?: number) => ({ ...response, transcript: { ...response.transcript, loopedWords }, segments: [{ ...response.segments![0], words: [word(0.9), word(confidence)] }] });
+  const view = setup(marked(0, 12));
   expect(screen.getByText(/Phrase repeats, check the video/)).toBeInTheDocument();
-  view.rerender(<TranscriptEditor {...view.props} response={marked(0.1)} />);
-  expect(screen.queryByText(/Phrase repeats/)).not.toBeInTheDocument();
+  // A paid service can give a word the confidence 0 too.
+  for (const other of [marked(0.1, 12), marked(0)]) {
+   view.rerender(<TranscriptEditor {...view.props} response={other} />);
+   expect(screen.queryByText(/Phrase repeats/)).not.toBeInTheDocument();
+  }
  });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();

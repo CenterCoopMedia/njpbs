@@ -687,8 +687,10 @@ class LoopedPhraseTests(unittest.TestCase):
 
     def test_keeps_and_marks_a_passage_that_still_loops(self):
         words = spoken('good evening ' + 'we are here ' * 4 + 'and now')
-        for again in (spoken('we are here ' * 5), None):
-            fixed, looped = worker.repair_loops(words, lambda *_: again, 30.0)
+        crowded = [{**word, 'start': 1.6, 'end': 1.6} if index >= 2 else word for index, word in enumerate(words)]
+        # The second passage has no time for its words, so there is nothing to decode again.
+        for words, again in ((words, spoken('we are here ' * 5)), (crowded, AssertionError())):
+            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0)
             self.assertEqual([word['text'] for word in fixed], [word['text'] for word in words])
             self.assertEqual([word['confidence'] for word in fixed], [0.9] * 2 + [0.0] * 12 + [0.9] * 2)
             self.assertEqual(looped, 12)
@@ -704,9 +706,8 @@ class LoopedPhraseTests(unittest.TestCase):
         self.assertEqual([(word['start'], word['end'], word['text']) for word in words], [(4.5, 5.0, ' one'), (5.5, 6.0, ' two')])
         self.assertEqual(model.transcribe.call_args.args[0], audio[64000:96000])
         self.assertIs(model.transcribe.call_args.kwargs['condition_on_previous_text'], False)
-        model.transcribe.reset_mock()
-        self.assertIsNone(worker.decode_words(model, audio, 'en', Mock(), 4.0, 4.9))
-        model.transcribe.assert_not_called()
+        # A recording of less than a second still has its words.
+        self.assertEqual(len(worker.decode_words(model, audio[:12000], 'en', Mock())), 2)
 
 
 class JobLogTests(unittest.TestCase):

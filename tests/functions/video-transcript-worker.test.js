@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import nle from '../../functions/lib/video-transcript-nle.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
+import contract from '../../functions/lib/video-transcript-contract.js';
 import alignment from '../../functions/lib/video-transcript-alignment-job.js';
 import handlers from '../../functions/video-transcript-worker.js';
 import failures from '../../functions/lib/local-transcript-failures.js';
@@ -82,6 +83,8 @@ describe('a transcript with a phrase that still loops', () => {
     args.request = worker.parseWorkerRequest('complete', { ...args.request, ...(loopedWords === undefined ? {} : { loopedWords }) });
     await worker.completeLocalJob(args);
     expect(s.get()).toMatchObject({ phase: 'ready', loopedWords: loopedWords ?? 0, doubtful });
+    expect(contract.transcriptSummary(s.get()).loopedWords).toBe(doubtful ? loopedWords : undefined);
+    expect(contract.transcriptSummary({ ...s.get(), editRevision: 1, reviewedRevision: 1 })).not.toHaveProperty('loopedWords');
   });
   it.each([-1, 1.5, '12', null])('refuses %s as a number of looped words', loopedWords => {
     expect(() => worker.parseWorkerRequest('complete', { jobId: id, leaseToken: '1'.repeat(36), engineRevision: worker.LOCAL_ENGINE, segments, loopedWords })).toThrow();
