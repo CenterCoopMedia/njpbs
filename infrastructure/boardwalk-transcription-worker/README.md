@@ -58,6 +58,12 @@ Words with no length are words that the model adds without sound for them, so fe
 
 The worker then looks for a phrase of 1 to 12 words that comes at least 4 times in a row, with 12 words or more in all. It decodes that passage again alone, from the end of the word before it to the start of the word after it. When the passage still loops, or the second try hears no words, the text stays, because people do repeat themselves. Its words get the confidence 0, the result has their number in `loopedWords`, and Boardwalk marks the transcript as doubtful and the passage in the editor.
 
+## Words and their pieces
+
+The model splits a word at most signs inside it: "full-time" comes as " full" and "-time", and "$4,000" as " $4" and ",000". Only a piece with a space in front starts a new word. `join_pieces` makes whole words of them, after the search for loops and before the speakers. A joined word runs from the start of its first piece to the end of its last one, and has the lowest confidence of its pieces. The first piece of a segment always starts a new word, because a line of dialogue can open with a dash and no space.
+
+`loopedWords` counts pieces, so it can be higher than the number of words with the confidence 0.
+
 ## Language and missing words
 
 A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.

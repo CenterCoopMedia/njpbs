@@ -768,6 +768,62 @@ class LoopedPhraseTests(unittest.TestCase):
             self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
 
 
+def heard_segment(*pieces, start=0.0):
+    return SimpleNamespace(words=[SimpleNamespace(start=start + index, end=start + index + 0.5, word=piece, probability=0.9)
+                                  for index, piece in enumerate(pieces)])
+
+
+class WordPieceTests(unittest.TestCase):
+    # The pieces come from the word splitter of faster-whisper 1.2.1 with the vocabulary of large-v3.
+    def decode(self, *segments):
+        model = Mock()
+        model.transcribe.return_value = (segments, None)
+        return worker.decode_words(model, [0] * 16000 * 60, 'en', Mock())
+
+    def test_pieces_become_the_words_that_the_model_wrote(self):
+        for pieces, expected in (
+                ((' The', ' full', '-time,', ' state', '-of', '-the', '-art', ' plan'), 'The full-time, state-of-the-art plan'),
+                ((' cost', ' $4', ',000', ' or', ' 90', '%', ' of', ' 3', '.4', ' in', ' the', ' U', '.S.', ' at', ' 9', ':30.'),
+                 'cost $4,000 or 90% of 3.4 in the U.S. at 9:30.'),
+                ((' centro', '-norte.', ' ¿Cuánto?', ' ¡Un', ' 3', ',5', '%!', ' Sí.'), 'centro-norte. ¿Cuánto? ¡Un 3,5%! Sí.'),
+                ((' news', '@example', '.org', ' and', '/or', ' (well', '-known)'), 'news@example.org and/or (well-known)'),
+                ((' said', ' --', ' yes.'), 'said -- yes.')):
+            with self.subTest(expected):
+                segment, = worker.assign_speakers(worker.join_pieces(self.decode(heard_segment(*pieces))), [], 2)
+                self.assertEqual([word['text'] for word in segment['words']], expected.split())
+                self.assertEqual(segment['text'], expected)
+
+    def test_a_joined_word_has_the_time_of_all_pieces_and_the_lowest_confidence(self):
+        pieces = self.decode(heard_segment(' the', ' state', '-of', '-art', ' plan'))
+        pieces[2]['confidence'] = 0.4
+        self.assertEqual(worker.join_pieces(pieces)[1],
+                         {'text': ' state-of-art', 'start': 1.0, 'end': 3.5, 'confidence': 0.4})
+        self.assertEqual(worker.join_pieces([]), [])
+
+    def test_a_segment_starts_a_new_word(self):
+        # Without its space, a line of dialogue looks like the rest of a word.
+        words = worker.join_pieces(self.decode(heard_segment('-Yes,', ' sir.'), heard_segment('-No,', ' sir.', start=5.0)))
+        self.assertEqual([word['text'] for word in words], [' -Yes,', ' sir.', ' -No,', ' sir.'])
+
+    def test_a_word_stays_whole_where_the_speaker_changes(self):
+        words = worker.join_pieces(self.decode(heard_segment(' full', '-time', ' yes')))
+        result = worker.assign_speakers(words, [(0, 1.1, 'A'), (1.1, 3, 'B')], 2)
+        self.assertEqual([(segment['speaker'], segment['text']) for segment in result],
+                         [('spk_0', 'full-time'), ('spk_1', 'yes')])
+
+    def test_a_loop_inside_one_word_is_still_found(self):
+        pieces = self.decode(heard_segment(' ha', *['-ha'] * 14))
+        self.assertEqual(worker.looped_passages(pieces), [(0, 15)])
+        fixed, looped = worker.repair_loops(pieces, Mock(return_value=[]), 60.0)
+        self.assertEqual(looped, 15)
+        word, = worker.join_pieces(fixed)
+        self.assertEqual((word['text'], word['confidence']), (' ha' + '-ha' * 14, 0.0))
+        # Boardwalk counts whole words, so the worker has to see this too.
+        pieces = self.decode(heard_segment(*[' uh', '-huh'] * 40))
+        self.assertFalse(worker.repeats_one_word(pieces))
+        self.assertTrue(worker.repeats_one_word(worker.join_pieces(pieces)))
+
+
 class JobLogTests(unittest.TestCase):
     def outcome(self, broker=None, job=None, result=(), **transcribe):
         args = Mock(work_dir=None, asr_model=None, diarization_model=None)
