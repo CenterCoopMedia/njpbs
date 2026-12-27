@@ -17,7 +17,7 @@ and the preview recovery waits follow the provider state.
 | render | Writes the target's origins and resource names into the source |
 | functions-build | Builds the Functions contracts and writes the runtime parameters |
 | seed | Adds missing page images, media categories and desks |
-| firebase | Each rules part (Firestore rules, Firestore indexes, Storage rules on production) whose file differs from the live release, then the Functions whose code or runtime inputs differ from their live deploy, each by name ([functions-deploy-selection.mjs](../../scripts/lib/functions-deploy-selection.mjs)). Each Function carries the commit that deployed it in `CMS_ADMIN_BUILD_REVISION`; a Function deploys when its module closure differs between that commit and this one, when it is not live, or when a secret it binds has a newer version. Each Function also carries `CMS_FUNCTIONS_RENDER_INPUTS`, the hash of the deployment input values that the render writes into Functions files, so a changed deployment input is a changed runtime variable. Every Function deploys when shared inputs (startup modules, the startup code of `functions/index.js`, lockfiles, build and contract configuration), the configuration table, a runtime variable or a script that writes Functions files changed, or when the function graph cannot be built. A `lazyExport` line of `functions/index.js` counts only for its own Function, so a new Function deploys without the rest. The log and the run summary list the Functions and the reason for each. A repeat after the provider's per-minute limit or a lost connection deploys only what is left. Then every deployed Function without on-deploy base image updates is set to them and rebuilt, and the step fails if any is left without them ([functions-base-image.mjs](../../scripts/lib/functions-base-image.mjs)). It sends at most 50 changes a minute, under the provider's 60 writes a minute, and waits until no Function is rebuilding. Automatic base image updates stopped every cold start on 2026-10-22; Firebase creates new Functions with them and does not change the policy of existing ones. The staging component runner does the same |
+| firebase | Each rules part (Firestore rules, Firestore indexes, Storage rules on production) whose file differs from the live release, then the Functions whose code or runtime inputs differ from their live deploy, each by name ([functions-deploy-selection.mjs](../../scripts/lib/functions-deploy-selection.mjs)). Each Function carries the commit that deployed it in `CMS_ADMIN_BUILD_REVISION`; a Function deploys when its module closure differs between that commit and this one, when it is not live, or when a secret it binds has a newer version. Each Function also carries `CMS_FUNCTIONS_RENDER_INPUTS`, the hash of the deployment input values that the render writes into Functions files, so a changed deployment input is a changed runtime variable. Every Function deploys when shared inputs (startup modules, the startup code of `functions/index.js`, the Functions lockfile, the contract compiler, build and contract configuration) or a script that writes Functions files changed, or when the function graph cannot be built. A changed runtime variable deploys the Functions whose code names it; a private one, and one that no Function names, deploys all. A `lazyExport` line of `functions/index.js` counts only for its own Function, so a new Function deploys without the rest. The log and the run summary list the Functions and the reason for each. A repeat after the provider's per-minute limit or a lost connection deploys only what is left. Then every deployed Function without on-deploy base image updates is set to them and rebuilt, and the step fails if any is left without them ([functions-base-image.mjs](../../scripts/lib/functions-base-image.mjs)). It sends at most 50 changes a minute, under the provider's 60 writes a minute, and waits until no Function is rebuilding. Automatic base image updates stopped every cold start on 2026-10-22; Firebase creates new Functions with them and does not change the policy of existing ones. The staging component runner does the same |
 | event-grants | Lets a new event trigger's identity call its Function |
 | media-discovery | Builds the media discovery checkpoint when it is not ready and probes its indexes; Admin deploy waits for it |
 | cms-api | Deploys the CMS API Worker |
@@ -57,6 +57,21 @@ The answer must list `storage.objects.get`. A development pass does not prove it
 accounts and grants. On December 23, 2026, the production preview renderer account could not read the public
 artifact bucket, and no release check found it; every Schedule and Live preview would have failed after the release.
 Delete this paragraph when a release preflight tests these grants on production.
+
+### When a change updates all Functions
+
+The `release-plan` job of a pull request shows how many Functions its release updates and the files that cause it
+([functions-deploy-count.mjs](../../scripts/functions-deploy-count.mjs)). It blocks nothing. A release of all Functions
+starts more new versions than Cloud Run's CPU limit of the region allows at once, so Google refuses some and the release
+repeats them. When the line says "all", look at the file that it names:
+
+| File or reason | What to do |
+| --- | --- |
+| A startup module of `functions/index.js` | Move code that only some Functions need out of the startup path. |
+| `functions/package.json` or its lockfile | Put the package updates of one week in one release. |
+| A script that writes Functions files | Release it with another change that updates all, when it can wait. |
+| A private parameter, or one that no Function names | Add a parameter in the change that first reads it. A private one always updates all. |
+| Another file that no Function needs | Correct the selection in [cms-component-receipt.mjs](../../scripts/lib/cms-component-receipt.mjs). |
 
 ## Component and authority map
 

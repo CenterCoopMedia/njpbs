@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { configurationFingerprint, fingerprintFunctionGraph, fingerprintInputs, fingerprintPaths, functionGraphSource, readCommittedBlobs, RECEIPT_INPUT_PATHS, startReceipt, completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
-import { closureChanges, gitSelectionSource } from "../../scripts/lib/functions-deploy-selection.mjs";
+import { closureChanges, gitSelectionSource, plannedUpdates } from "../../scripts/lib/functions-deploy-selection.mjs";
 import { INDEPENDENT_INPUTS } from "../../scripts/lib/deployment-components.mjs";
 import { functionDeploymentPhase, selectedFunctionNames } from "../../scripts/deploy-cms-function-batches.mjs";
 import { contractInputs, contractRecipe } from "../../scripts/lib/functions-contracts.mjs";
@@ -438,6 +438,10 @@ describe("committed Functions module graph", () => {
     expect((await changes(entry.replace('lazyExport("health", "./health"', 'lazyExport("health", "./health", "other"'))).changed)
       .toEqual({ health: ["source_closure_changed"] });
     expect((await changes(`process.env.STARTUP = "1";\n${entry}`)).all).toBe("shared_inputs_changed");
+    expect(await changes(`${entry}lazyExport("added", "./health", undefined, enabled);\n`)).toMatchObject({ all: null, changed: {} });
+    // A line that can do more than register its Function counts for all.
+    for (const line of ['lazyExport("added", "./health", undefined, start());', 'lazyExport("added", "./health"); start("now");'])
+      expect((await changes(`${entry}${line}\n`)).all).toBe("shared_inputs_changed");
   });
 
   // Real releases (#2527). Each deployed all of its Functions.
@@ -453,6 +457,47 @@ describe("committed Functions module graph", () => {
     const { all, changed = {} } = await closureChanges({ head, live: names.map(name => ({ name, revision })), ...source });
     expect([names.length, all ?? Object.keys(changed).length]).toEqual([total, expected]);
     expect(Object.keys(changed)).toEqual(expect.arrayContaining(included));
+  });
+
+  it("plans a pull request from its two commits and names the files that cause the updates", async () => {
+    const repo = repository(), plan = async (base, head) => plannedUpdates({ base, head, ...gitSelectionSource({ cwd: repo.cwd }) });
+    const table = parameters => repo.write("config/functions-configuration.json", JSON.stringify({ secrets: {}, provider: {}, parameters:
+      Object.fromEntries(Object.keys(parameters).map(key => [key, { input: key }])), inputs: parameters }));
+    const lock = (hono, esbuild) => repo.write("package-lock.json", JSON.stringify({ packages: {
+      "node_modules/hono": { version: hono }, "node_modules/esbuild": { version: esbuild } } }));
+    lock("1", "1");
+    let base = repo.commit();
+    // A tool in the root lockfile, the parameter table and the development values reach no Function by themselves.
+    lock("2", "1");
+    table({});
+    let head = repo.commit();
+    expect(await plan(base, head)).toEqual({ all: null, total: 3, targets: [], causes: [] });
+    // A commit in the functions directory moves the renderer pin, which the preview Functions carry.
+    base = head; repo.write("functions/.env.njpbs-site-dev", "CMS_MODE=on\n"); head = repo.commit();
+    expect(await plan(base, head)).toEqual({ all: null, total: 3, targets: ["cmsPreview", "cmsPreviewStatus"], causes: [] });
+    base = head; lock("2", "2"); head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ all: "shared_inputs_changed", causes: [["package-lock.json", 3]] });
+    base = head;
+    repo.write("functions/health.js", "exports.health = process.env.CMS_MODE;");
+    repo.write("functions/index.js", `${readFileSync(join(repo.cwd, "functions/index.js"), "utf8")}lazyExport("extra", "./health");\nlazyExport("report", "./report");\n`);
+    repo.write("functions/report.js", "exports.report = process.env.CMS_ADMIN_BUILD_REVISION;");
+    head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ total: 5, targets: ["health", "cmsPreview", "cmsPreviewStatus", "extra", "report"] });
+    base = head; repo.write("functions/health.js", "exports.health = [process.env.CMS_MODE];"); head = repo.commit();
+    expect(await plan(base, head)).toEqual({ all: null, total: 5, targets: ["health", "cmsPreview", "cmsPreviewStatus", "extra", "report"], causes: [["functions/health.js", 2]] });
+    base = head; table({ CMS_MODE: { default: "on" } }); head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ targets: ["health", "extra", "report"], causes: [["CMS_MODE in config/functions-configuration.json", 2]] });
+    // The drift check has no live values, so the comparison of the commits names the readers.
+    expect((await closureChanges({ head, live: ["health", "cmsPreview"].map(name => ({ name, revision: base })), ...gitSelectionSource({ cwd: repo.cwd }) })).changed)
+      .toEqual({ health: ["runtime_parameter:CMS_MODE"] });
+    base = head;
+    repo.write("config/functions-configuration.json", '{"inputs":{},"secrets":{},"provider":{},"parameters":{"CMS_MODE":{"value":"off"}}}');
+    head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ all: null, targets: ["health", "extra", "report"] });
+    base = head; table({ CMS_MODE: { default: "on" }, CMS_NEW: { default: "" } }); head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ all: "runtime_config_changed", causes: [["CMS_NEW in config/functions-configuration.json", 5]] });
+    base = head; repo.write("scripts/configure-cms-functions.mjs", "// new"); head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ all: "deploy_entry_changed", causes: [["scripts/configure-cms-functions.mjs", 5]] });
   });
 
   it("selects what a changed configuration output governs", async () => {
@@ -474,11 +519,14 @@ describe("committed Functions module graph", () => {
     expect(decideRelease(contract)).toMatchObject({ functionDeployTargets: "all", releaseReason: "functions_configuration_changed" });
   });
 
-  // Real commits. Run 45583430289 compared the first pair and deployed 187 Functions.
-  it("plans real commits from what their Functions contain", async () => {
+  // Run 45583430289 compared these commits and deployed 187 Functions.
+  it("plans no Function for real commits that change only tools", async () => {
     const tools = await releaseInputs("902756382a711cab0fdddf2aed6ff7c818a49081", "c9d9b8e36d34e6cdd394705c889f48000b1d0bd2");
     expect(tools.target.graph.globalFingerprint).not.toBe(tools.prior.graph.globalFingerprint);
     expect(decideRelease(tools.plan)).toMatchObject({ functionsMutated: false, functionDeployTargets: "", releaseReason: "unchanged" });
+  });
+
+  it("plans real commits from what their Functions contain", async () => {
     const { before, after } = FUNCTION_EDIT;
     const { plan } = await releaseInputs(before, after);
     const edited = ["functions/media-collections.js", "functions/lib/media-collections.js"];
