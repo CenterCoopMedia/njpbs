@@ -774,10 +774,29 @@ def decode_words(model, audio, language, lease, start=0.0, end=math.inf, names=(
     words = []
     for segment in result:
         lease.check()
-        words.extend({'start': min(end, start + w.start), 'end': min(end, start + w.end), 'text': w.word,
-                      'confidence': w.probability} for w in segment.words or [])
+        # A piece without a space in front continues the word before it: see join_pieces. A segment starts a new word, also
+        # when the model leaves out the space, as in a line of dialogue that opens with a dash.
+        words.extend({'start': min(end, start + w.start), 'end': min(end, start + w.end),
+                      'text': w.word if index else ' ' + w.word.lstrip(), 'confidence': w.probability}
+                     for index, w in enumerate(segment.words or []))
         if len(words) > 200_000:
             raise ValueError('local_processing_failed')
+    return words
+
+
+def join_pieces(pieces):
+    """Whole words from the pieces of the model, which splits "full-time" into " full" and "-time".
+
+    The search for loops needs the pieces, because "ha-ha-ha" is one word."""
+    words = []
+    for piece in pieces:
+        if words and not piece['text'].startswith(' '):
+            word = words[-1]
+            # A word is as doubtful as its most doubtful piece.
+            words[-1] = {**word, 'text': word['text'] + piece['text'], 'end': piece['end'],
+                         'confidence': min(word['confidence'], piece['confidence'])}
+        else:
+            words.append(piece)
     return words
 
 
@@ -844,8 +863,8 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         gc.collect()
         torch.cuda.empty_cache()
     lease.checkpoint('finalizing')
-    return transcript(assign_speakers(words, turns, job['maxSpeakers'], regular_turns, job['durationSeconds']),
-                      job, missed, looped)
+    return transcript(assign_speakers(join_pieces(words), turns, job['maxSpeakers'], regular_turns,
+                                      job['durationSeconds']), job, missed, looped)
 
 
 def check_names(path, job, lease, asr_path):
@@ -868,7 +887,7 @@ def check_names(path, job, lease, asr_path):
     for passage in job['passages']:
         words = decode_words(model, audio, job['languageCode'].split('-')[0], lease,
                              passage['startSeconds'], passage['endSeconds'], passage['names'])
-        text = ' '.join(word['text'].strip() for word in words)
+        text = ''.join(word['text'] for word in words).strip()
         # A model that loops can write without end.
         passages.append({'index': passage['index'], 'text': text if len(text) <= 16000 else ''})
     lease.checkpoint('finalizing')
