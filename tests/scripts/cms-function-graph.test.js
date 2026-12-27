@@ -438,6 +438,10 @@ describe("committed Functions module graph", () => {
     expect((await changes(entry.replace('lazyExport("health", "./health"', 'lazyExport("health", "./health", "other"'))).changed)
       .toEqual({ health: ["source_closure_changed"] });
     expect((await changes(`process.env.STARTUP = "1";\n${entry}`)).all).toBe("shared_inputs_changed");
+    expect(await changes(`${entry}lazyExport("added", "./health", undefined, enabled);\n`)).toMatchObject({ all: null, changed: {} });
+    // A line that can do more than register its Function counts for all.
+    for (const line of ['lazyExport("added", "./health", undefined, start());', 'lazyExport("added", "./health"); start("now");'])
+      expect((await changes(`${entry}${line}\n`)).all).toBe("shared_inputs_changed");
   });
 
   // Real releases (#2527). Each deployed all of its Functions.
@@ -483,6 +487,13 @@ describe("committed Functions module graph", () => {
     expect(await plan(base, head)).toEqual({ all: null, total: 5, targets: ["health", "cmsPreview", "cmsPreviewStatus", "extra", "report"], causes: [["functions/health.js", 2]] });
     base = head; table({ CMS_MODE: { default: "on" } }); head = repo.commit();
     expect(await plan(base, head)).toMatchObject({ targets: ["health", "extra", "report"], causes: [["CMS_MODE in config/functions-configuration.json", 2]] });
+    // The drift check has no live values, so the comparison of the commits names the readers.
+    expect((await closureChanges({ head, live: ["health", "cmsPreview"].map(name => ({ name, revision: base })), ...gitSelectionSource({ cwd: repo.cwd }) })).changed)
+      .toEqual({ health: ["runtime_parameter:CMS_MODE"] });
+    base = head;
+    repo.write("config/functions-configuration.json", '{"inputs":{},"secrets":{},"provider":{},"parameters":{"CMS_MODE":{"value":"off"}}}');
+    head = repo.commit();
+    expect(await plan(base, head)).toMatchObject({ all: null, targets: ["health", "extra", "report"] });
     base = head; table({ CMS_MODE: { default: "on" }, CMS_NEW: { default: "" } }); head = repo.commit();
     expect(await plan(base, head)).toMatchObject({ all: "runtime_config_changed", causes: [["CMS_NEW in config/functions-configuration.json", 5]] });
     base = head; repo.write("scripts/configure-cms-functions.mjs", "// new"); head = repo.commit();

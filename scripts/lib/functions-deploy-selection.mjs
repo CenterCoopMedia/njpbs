@@ -60,6 +60,12 @@ export function parametersOfEvery(keys, readers) {
   return keys.filter((key) => PRIVATE_INPUTS.includes(key) || !readers?.[key]?.length);
 }
 
+const differs = (before, after) =>
+  [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]);
+// The runtime parameters that are new, or whose fixed value or default changed. No Function reads a removed one.
+const changedSettings = (old, now) =>
+  differs(old.parameterDefaults, now.parameterDefaults).filter((key) => key in now.parameterDefaults);
+
 /**
  * The names among `live` ([{ name, revision }]) whose code differs from the source at `head`.
  * Returns { all: reason } when every Function must count as changed, else { all: null, changed: { name: [reasons] }, graph }.
@@ -82,14 +88,24 @@ export async function closureChanges({ head, live, graphAt, changedSince }) {
           if (!at?.graph) return { graph: null };
           // A module that export closures reach counts in their fingerprints, so only the rest is shared.
           if (at.deploySharedFingerprint !== current.deploySharedFingerprint) return { all: "shared_inputs_changed" };
-          return (await changedSince(revision, head)).length ? { all: "deploy_entry_changed" } : { graph: at };
+          if ((await changedSince(revision, head)).length) return { all: "deploy_entry_changed" };
+          const settings = changedSettings(at, current);
+          return parametersOfEvery(settings, current.parameterReaders).length
+            ? { all: "runtime_config_changed" }
+            : { graph: at, settings };
         })(),
       );
     const at = await prior.get(revision);
     if (at.all) return { all: at.all };
     const now = current.deployFingerprints[name];
     if (!at.graph) changed[name] = ["revision_graph_unavailable"];
-    else if (!now || now !== at.graph.deployFingerprints[name]) changed[name] = ["source_closure_changed"];
+    else {
+      const why = at.settings
+        .filter((key) => current.parameterReaders[key].includes(name))
+        .map((key) => `runtime_parameter:${key}`);
+      if (!now || now !== at.graph.deployFingerprints[name]) why.unshift("source_closure_changed");
+      if (why.length) changed[name] = why;
+    }
   }
   return { all: null, changed, graph: current };
 }
@@ -141,11 +157,13 @@ export async function selectFunctionDeploy({
       : fn.state !== "ACTIVE"
         ? ["not_active"]
         : [
-            ...(closure.changed[name] ?? []),
-            ...(secretChanges[name] ?? []),
-            ...[...differ]
-              .filter((key) => parameterReaders[key].includes(name) && vars(fn)[key] !== expected[key])
-              .map((key) => `runtime_parameter:${key}`),
+            ...new Set([
+              ...(closure.changed[name] ?? []),
+              ...(secretChanges[name] ?? []),
+              ...[...differ]
+                .filter((key) => parameterReaders[key].includes(name) && vars(fn)[key] !== expected[key])
+                .map((key) => `runtime_parameter:${key}`),
+            ]),
           ];
     // The renderer pin moves only with Functions source, and preview.js pairs with it.
     if (
@@ -228,31 +246,26 @@ export async function plannedUpdates({ base, head, graphAt, changedSince, functi
   const [old, now] = await Promise.all([graphAt(base), graphAt(head)]);
   if (!old?.graph || !now?.graph) return null;
   const names = Object.keys(now.deployFingerprints);
-  const differs = (before, after) =>
-    [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]);
   const live = names.filter((name) => old.deployFingerprints[name]).map((name) => ({ name, revision: base }));
   const { all, changed } = await closureChanges({ head, live, graphAt, changedSince });
-  const settings = differs(old.parameterDefaults, now.parameterDefaults).filter((key) => key in now.parameterDefaults);
-  const every = parametersOfEvery(settings, now.parameterReaders);
-  if (all || every.length) {
-    const files = all
-      ? all === "deploy_entry_changed"
-        ? await changedSince(base, head)
-        : differs(old.deployFiles.shared, now.deployFiles.shared)
-      : every.map((key) => `${key} in config/functions-configuration.json`);
+  const settings = changedSettings(old, now);
+  const table = (key) => `${key} in config/functions-configuration.json`;
+  if (all) {
+    const files =
+      all === "shared_inputs_changed"
+        ? differs(old.deployFiles.shared, now.deployFiles.shared)
+        : all === "deploy_entry_changed"
+          ? await changedSince(base, head)
+          : parametersOfEvery(settings, now.parameterReaders).map(table);
     return {
-      all: all ?? "runtime_config_changed",
+      all,
       total: names.length,
       targets: names,
       causes: files.map((file) => [file, names.length]),
     };
   }
   const targets = new Set([...names.filter((name) => !old.deployFingerprints[name]), ...Object.keys(changed)]);
-  const causes = settings.map((key) => [
-    `${key} in config/functions-configuration.json`,
-    now.parameterReaders[key].length,
-  ]);
-  for (const key of settings) for (const name of now.parameterReaders[key]) targets.add(name);
+  const causes = settings.map((key) => [table(key), now.parameterReaders[key].length]);
   for (const file of differs(old.deployFiles.modules, now.deployFiles.modules)) {
     const count = names.filter((name) =>
       [old, now].some((graph) => graph.deployFiles.closures[name]?.includes(file)),

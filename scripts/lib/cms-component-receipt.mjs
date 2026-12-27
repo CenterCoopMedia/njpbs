@@ -806,13 +806,15 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     const startup = closure("functions/index.js");
     const reachable = new Set(startup);
     // A Function runs the entry file's startup code and its own registration line. The other lines and the comments do
-    // not reach it, so a release that adds one Function does not change the rest (#2527).
-    const { code: entryCode } = await transform(index.replace(/^lazyExport\(.*$/gm, ""), {
+    // not reach it, so a release that adds one Function does not change the rest (#2527). A line that holds more than
+    // one plain call could do something for every Function, so it stays in the startup code.
+    const registration = /^lazyExport\("[^"\\\n]+", "[^"\\\n]+"(?:, (?:"[^"\\\n]+"|[A-Za-z_$][\w$]*)){0,2}\);$/gm;
+    const { code: entryCode } = await transform(index.replace(registration, ""), {
       minifyWhitespace: true,
       legalComments: "none",
     });
-    const entryIdentity = (registration = "") => ({
-      "functions/index.js": `functions-entry:${createHash("sha256").update(`${entryCode}\n${registration}`).digest("hex")}`,
+    const entryIdentity = (line = "") => ({
+      "functions/index.js": `functions-entry:${createHash("sha256").update(`${entryCode}\n${line}`).digest("hex")}`,
     });
     const registrations = Object.fromEntries(entries.map(([line, name]) => [name, line]));
     const exports = {};
@@ -910,8 +912,9 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       deploySharedFingerprint: digest([...deployShared], identities),
       // The files behind the two fingerprints above, to name the file that selects a Function.
       deployFiles: { shared: identified(deployShared), modules: identified([...reachable]), closures },
+      // What the commit itself gives each runtime parameter: a fixed value or a default.
       parameterDefaults: Object.fromEntries(
-        Object.entries(parameters).map(([key, row]) => [key, String(settings[row.input]?.default)]),
+        Object.entries(parameters).map(([key, row]) => [key, String(row.value ?? settings[row.input]?.default)]),
       ),
       // The Functions whose closure holds the name of a runtime parameter. No other Function can read it.
       parameterReaders: Object.fromEntries(

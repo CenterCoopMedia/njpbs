@@ -10,7 +10,7 @@ const graph = (fingerprints, deploySharedFingerprint = "g1") => ({
   deploySharedFingerprint, configurationContract: "t1",
   reads: { onBugReportGithubSync: { keys: ["CMS_ADMIN_BUILD_REVISION"], unknown: false } },
   rendererReaders: ["cmsPreview"],
-  parameterReaders: { CMS_MODE: ["cmsSaveContent", "health"], CMS_UNREAD: [], CMS_STAFF_EMAIL_ONLY_TO_SHA256: ["health"] },
+  parameterDefaults: {}, parameterReaders: { CMS_MODE: ["cmsSaveContent", "health"], CMS_UNREAD: [], CMS_STAFF_EMAIL_ONLY_TO_SHA256: ["health"] },
 });
 const same = { cmsPreview: "p", cmsSaveContent: "s", health: "h", onBugReportGithubSync: "o" };
 const fn = (name, revision, extra = {}) => ({ name: `projects/njpbs-site/locations/us-central1/functions/${name}`, state: "ACTIVE",
