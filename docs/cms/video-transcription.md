@@ -140,13 +140,14 @@ log line is `Known names were not read`.
 ### A second run for the names
 
 The model hears a name better when it gets a list of names, but then it can lose whole sentences. So the transcript is
-made without a list, and staff get it at once. After that, `mediaTranscriptNameChecks/<transcript id>` asks for a second
-run (`functions/lib/video-transcript-name-check.js`):
+made without a list, and staff get it at once. When the transcript is saved, Boardwalk picks the passages with words
+close to a known name, or with a name that the model was not sure of. When there are some,
+`mediaTranscriptNameChecks/<transcript id>` asks for a second run (`functions/lib/video-transcript-name-check.js`):
 
 1. A main worker that is free gets the job only when no transcription and no word alignment is open. When one opens, the
    worker loses the job at its next contact, 30 seconds later at most, and the job waits again.
-2. Boardwalk picks the passages with words close to a known name, or with a name that the model was not sure of. When
-   there are none, the job ends without a run. Else the server prepares the audio again.
+2. The worker uses the sound that it kept from the transcript. The server prepares the audio again only when the worker
+   does not have that file: another computer made the transcript, the file is gone, or the transcript is older.
 3. The worker hears only these passages, each with 15 names at most, and sends the text back.
 4. Boardwalk compares both texts. Where the second one has a known name in place of at most 4 words, it keeps the pair in
    `heardNames` of the transcript, and the editor shows the same button as for a close spelling. The rest of the second
@@ -159,12 +160,13 @@ A wrong name can stay without a button: the model can be sure of a wrong name th
 The first release needs the Firestore index of `mediaTranscriptNameChecks` (`active`, `createdAt`), then Functions, then
 the workers. An older worker works with the new Functions and never gets this job. The new worker says `names` when it
 asks for a job, and older Functions refuse that word, so never update a worker first, and put the older worker back before
-older Functions.
+older Functions. The same order holds for the kept sounds: the worker README says how a worker keeps and deletes them.
 
 For transcripts that were ready before this release, run
 `node scripts/collect-transcript-names.mjs --project <project> --check-names <number>`. It asks for the second run of that
 many transcripts, the newest first, and prints how many hours of video they have and how many are left. The number 0
-only counts. It leaves out transcripts without words. New transcripts go before them. Start with 3, and read the billed
+only counts. It leaves out transcripts without words. The script does not read the texts, so some of these jobs end
+without a run. New transcripts go before them. Start with 3, and read the billed
 seconds of these runs in the log of the audio function before you start more.
 
 ### Does it get better

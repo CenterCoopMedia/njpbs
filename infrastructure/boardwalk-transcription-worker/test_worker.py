@@ -69,7 +69,7 @@ def alignment_args(model='model'):
                            alignment_model_repository=worker.ALIGNMENT_REPOSITORY,
                            alignment_model_revision=worker.ALIGNMENT_REVISION,
                            alignment_cache_sha256='c' * 64,
-                           work_dir=None, asr_model=None, diarization_model=None)
+                           work_dir=None, sounds=Mock(ids=[]), asr_model=None, diarization_model=None)
 
 
 def final_stage_child(connection, *_):
@@ -364,7 +364,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             broker = Mock()
             broker.call.return_value = {'job': None}
             with patch.object(worker, 'job_fits', return_value=fits):
-                worker.poll_jobs(broker, Mock(), once=True)
+                worker.poll_jobs(broker, Mock(sounds=Mock(ids=[])), once=True)
             broker.call.assert_called_once_with('Claim', body)
 
     def test_memory_limits_for_shared_and_separate_gpu_memory(self):
@@ -509,7 +509,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         broker = Mock()
         broker.call.side_effect = [{}] * 6 + [{'job': fixture()}, {}]
         with patch.object(worker, 'run_job') as run_job:
-            worker.poll_jobs(broker, Mock(), stop=stop)
+            worker.poll_jobs(broker, Mock(sounds=Mock(ids=[])), stop=stop)
         self.assertEqual(stop.delays, [30, 60, 60, 60, 60, 60, 30])
         run_job.assert_called_once()
 
@@ -602,7 +602,7 @@ class GpuLockTests(unittest.TestCase):
         for body in ({'busy': True}, {'names': True}):
             broker = Mock()
             broker.call.return_value = {'job': None}
-            worker.poll_jobs(broker, Mock(), once=True)
+            worker.poll_jobs(broker, Mock(sounds=Mock(ids=[])), once=True)
             broker.call.assert_called_once_with('Claim', body)
             worker.fcntl.flock(other, worker.fcntl.LOCK_UN)
 

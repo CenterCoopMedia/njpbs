@@ -7,20 +7,14 @@
 // - The result is a list of suggestions beside those of nameSuggestions. It never changes the text.
 // - The transcript is saved before this job exists, so staff never wait for it. A worker gets this job only when no
 //   transcription and no word alignment is open, and loses it when one opens.
-// - The audio of a finished transcript is gone. It is prepared again when a worker asks for this job.
+// - A transcript without a passage to hear gets no job.
+// - Boardwalk deletes the audio of a finished transcript. The worker keeps its own copy until this job ends, and says
+//   which copies it has when it asks for a job. Without that copy, the audio is prepared again.
 
 const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
-const {
-  NAME_CHECKS,
-  addToMonth,
-  difference,
-  isOtherWord,
-  isPeopleOf,
-  nameKey,
-  namesIn,
-  unique,
-} = require("./video-transcript-names");
+const { NAME_CHECKS, addToMonth, difference, isOtherWord, isPeopleOf, nameKey } = require("./video-transcript-names");
+const { MAX_PASSAGES, NEAR_NAME, passagesToCheck, textWords, wordKey } = require("./video-transcript-name-passages");
 const { preparationPaused } = require("./video-transcript-processor");
 const { MARKER, USES } = require("./video-transcript-audio-runtime");
 const {
@@ -36,69 +30,18 @@ const {
 
 const KIND = "names";
 const MAX_ATTEMPTS = 3;
-const MAX_PASSAGES = 100;
-// The model hears fewer names with a longer list. Measured on public recordings of 3 minutes: 6 to 15 names gave
-// 9 right spellings in 9 recordings, and 47 names gave 1 in 12.
-const NAMES_FOR_PASSAGE = 15;
-const MAX_NAME_CHARACTERS = 80;
-// In the 9 recordings these limits found each passage with a wrong name, in 20% of the speech.
-const NEAR_NAME = 0.25;
-const UNSURE = 0.6;
+// Each kept sound costs up to 3 reads, and a worker on a busy computer asks once a minute. The worker moves these to the
+// end of its list, so it hears about each one in turn.
+const SOUNDS_FOR_ANSWER = 3;
 const MAX_CHANGED_WORDS = 4;
 // The second run leaves out repeated and filler words, so a longer place also counts when it has almost the same name.
 const MAX_CHANGED_WORDS_NEAR = 12;
 const STAGES = new Set(["downloading", "transcribing", "finalizing"]);
 const FAILURES = new Set(["names_processing_failed", "names_input_failed", "names_model_unavailable", WORKER_BUSY]);
+const ENDED = Symbol("ended");
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 
-const textWords = (text) => text.split(/\s+/u).filter((word) => nameKey(word));
-const wordKey = (word) => nameKey(word.replace(/['’]s(?=[^\p{L}\p{N}]*$)/u, ""));
 const reviewed = (transcript) => transcript.reviewedRevision === (transcript.editRevision ?? 0);
-
-/** The names that a run of words in the passage is close to, whatever its capitals and spaces. */
-function nearNames(text, known) {
-  const spoken = textWords(text);
-  const keys = spoken.map(wordKey);
-  const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
-  const isNear = (name) => {
-    const key = nameKey(name);
-    const size = name.split(" ").length;
-    if (key.length < 4) return false;
-    return keys.some((first, index) => {
-      if (first[0] !== key[0]) return false;
-      // The model can write one word as two, and two as one.
-      return [size - 1, size, size + 1].some((count) => {
-        const run = count > 0 && index + count <= keys.length ? keys.slice(index, index + count).join("") : "";
-        const longest = Math.max(run.length, key.length);
-        if (!run || right.has(run) || run.includes(key) || Math.abs(run.length - key.length) > NEAR_NAME * longest)
-          return false;
-        return difference(run, key) <= NEAR_NAME && !isOtherWord(spoken.slice(index, index + count).join(" "), name);
-      });
-    });
-  };
-  return known.filter((name) => isNear(name) || (name.includes(" ") && isNear(name.split(" ").at(-1))));
-}
-
-/** The passages where the model can have written a name wrong, with the names to listen for. */
-function passagesToCheck(segments, knownNames) {
-  // The worker refuses a very long name, and nobody says one.
-  const known = knownNames.filter((name) => nameKey(name) && name.length <= MAX_NAME_CHARACTERS);
-  if (!known.length) return [];
-  const found = segments.flatMap((segment, index) => {
-    const near = nearNames(segment.text, known);
-    const parts = new Set(namesIn(segment.text).flatMap((name) => name.split(" ").map(nameKey)));
-    const isUnsure = ({ text, confidence }) => confidence < UNSURE && parts.has(wordKey(text));
-    if (!near.length && !segment.words?.some(isUnsure)) return [];
-    const { startSeconds, endSeconds } = segment;
-    const names = unique([...near, ...known]).slice(0, NAMES_FOR_PASSAGE);
-    return [{ isNear: near.length > 0, passage: { index, startSeconds, endSeconds, names } }];
-  });
-  return found
-    .sort((a, b) => Number(b.isNear) - Number(a.isNear))
-    .slice(0, MAX_PASSAGES)
-    .map(({ passage }) => passage)
-    .sort((a, b) => a.index - b.index);
-}
 
 /** Pairs of equal words, as [index in a, index in b], in the order of both texts. */
 function equalWords(a, b) {
@@ -210,12 +153,29 @@ async function readTranscript({ firestore, source, id }, read = (ref) => ref.get
   return transcriptOnCurrentCopy(asset, transcript, source);
 }
 
+/** For the first sounds of the worker's list, whether an open job still needs each one. The worker deletes the others. */
+async function neededSounds({ firestore, source, request }) {
+  const isNeeded = async (id) => {
+    const job = (await firestore.collection(NAME_CHECKS).doc(id).get()).data();
+    return Boolean(job?.active && (await readTranscript({ firestore, source, id })));
+  };
+  const ids = request.sounds.slice(0, SOUNDS_FOR_ANSWER);
+  return Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await isNeeded(id)])));
+}
+
+/** The sound that the worker made this transcript from, if it still has it. The worker compares the checksum. */
+function keptInput(transcript, sounds = []) {
+  const output = transcript.audioInput?.receipt.output;
+  if (!output || !sounds.includes(transcript.id)) return null;
+  return { storage: "worker", sha256: output.sha256, sizeBytes: output.sizeBytes };
+}
+
 /**
  * The newest job for a worker that has nothing else to do, or null. Null is also the answer while the audio is prepared:
  * the next question of the worker finds it.
  */
 async function claimNameCheck(args) {
-  const { firestore, source, worker, processor, assertBillingEnabled, now = Date.now(), log = logger } = args;
+  const { firestore, worker, assertBillingEnabled, now = Date.now() } = args;
   if (worker.rank !== MAIN_RANK) return null;
   const open = await firestore
     .collection(NAME_CHECKS)
@@ -224,9 +184,19 @@ async function claimNameCheck(args) {
     .limit(5)
     .get();
   // A worker does one job at a time. When it asks again, the answer with its lease got lost.
-  const next = open.docs.find((row) => !(row.data().leaseUntil > now) || row.data().workerId === worker.id);
-  if (!next) return null;
+  const free = open.docs.filter((row) => !(row.data().leaseUntil > now) || row.data().workerId === worker.id);
+  if (!free.length) return null;
   await assertBillingEnabled();
+  for (const next of free) {
+    const answer = await tryNameCheck({ ...args, now, next });
+    // The worker waits after an empty answer, so a job that ends here must not cost that wait.
+    if (answer !== ENDED) return answer;
+  }
+  return null;
+}
+
+/** Gives this job to the worker. ENDED means that nobody has to hear it, and null that it has to wait. */
+async function tryNameCheck({ firestore, source, worker, request, processor, now, log = logger, next }) {
   const { id } = next;
   const job = next.data();
   const again = job.leaseUntil > now;
@@ -236,7 +206,7 @@ async function claimNameCheck(args) {
   };
   const end = async (result) => {
     await finish({ firestore, source, id, now, isOwn }, result);
-    return null;
+    return ENDED;
   };
   const transcript = await readTranscript({ firestore, source, id });
   if (!transcript || (!again && job.attempt >= MAX_ATTEMPTS)) return end();
@@ -245,7 +215,9 @@ async function claimNameCheck(args) {
   try {
     passages = passagesToCheck(await processor.readOriginal(transcript), transcript.knownNames);
     if (!passages.length) return await end({ numbers: { passages: 0 } });
-    input = await processor.signInput(transcript, { collection: NAME_CHECKS, id });
+    input =
+      keptInput(transcript, request?.sounds) ??
+      (await processor.signInput(transcript, { collection: NAME_CHECKS, id }));
   } catch (error) {
     if (error?.code === "audio_preparation_waiting" || preparationPaused(error)) return null;
     log.warn("Name check could not start", { jobId: id, code: error?.code ?? null });
@@ -387,8 +359,8 @@ function parseNameCheckRequest(operation, body) {
 module.exports = {
   KIND,
   NAME_CHECKS,
-  passagesToCheck,
   heardNames,
+  neededSounds,
   claimNameCheck,
   heartbeatNameCheck,
   failNameCheck,
