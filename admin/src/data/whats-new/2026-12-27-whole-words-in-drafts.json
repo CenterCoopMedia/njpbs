@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "title": "Free transcripts keep words and sentences together",
+  "body": "Free transcripts had a wrong space inside words and numbers, such as \"full -time\", \"$4 ,000\" and \"90 %\". They also gave the first or last word of a sentence to the wrong speaker in many places. New free transcripts have whole words, and a new speaker starts at the start of a sentence more often. Transcripts that you edited or reviewed stay as they are.",
+  "prs": []
+}

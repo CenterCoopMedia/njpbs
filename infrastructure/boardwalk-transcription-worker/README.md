@@ -64,6 +64,14 @@ The model splits a word at most signs inside it: "full-time" comes as " full" an
 
 `loopedWords` counts pieces, so it can be higher than the number of words with the confidence 0.
 
+## Where the speaker changes
+
+The model for speakers misses the border between two words by some 100 ms. The last or first word of a sentence then gets the other speaker: "It is done. She" and "can do things". `settle_borders` moves such a change to the nearest end of a sentence or pause of 0.3 seconds, when at most 2 words lie between.
+
+It moves a change only when the sentence clearly goes on there: no sign and no pause before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. It never moves a word over a pause, and it never takes the last word of a speaker's turn. It leaves a change beside a word without a speaker. A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
+
+The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
+
 ## Language and missing words
 
 A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.
