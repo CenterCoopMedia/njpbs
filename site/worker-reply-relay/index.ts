@@ -1,39 +1,41 @@
 // Staff press Reply and the answer leaves from the station address.
 //
-// Incoming: mail to a station address becomes a new message to the staff member,
-// with Reply-To set to reply+<token>. Anything that cannot be relayed is
-// forwarded unchanged.
-// Answer: mail to reply+<token> is checked and sent to the original sender.
-// Anything that cannot be sent is refused in the SMTP session, so the staff
-// member's own mail service reports it. A thrown error asks for a retry.
-import PostalMime, { type Email } from "postal-mime";
+// All mail arrives at the station address. Mail from outside becomes a new message to
+// the staff member. Mail that cannot be relayed or whose sender is not proven is
+// forwarded unchanged. Mail from the staff member is an answer: it is checked and sent
+// to the outside person. Anything that cannot be sent is refused in the SMTP session,
+// so the staff member's own mail service reports it. A thrown error asks for a retry.
+import PostalMime, { type Email, type Header } from "postal-mime";
 import {
   addressesIn,
   MAX_HTML_LENGTH,
   MAX_MESSAGE_BYTES,
   addTopLine,
   answerCleaner,
-  dmarcResult,
+  createRelayId,
+  dmarcPasses,
   isAutomatic,
   messageIds,
   oneLine,
   outgoingAttachments,
+  relayParent,
+  senderIsVerified,
   soleAddress,
   threadHeaders,
   topLine,
   withoutExternalTag,
   type OutgoingAttachment,
+  type Parent,
 } from "./message";
 import {
-  createToken,
   DAILY_CAP,
   digest,
   digestBytes,
-  openToken,
+  openThread,
   sendRecord,
+  storeThread,
   type RelayKeys,
   type StateNamespace,
-  type TokenRecord,
 } from "./state";
 // The runtime does not start when this file exports a plain value such as a number.
 export { ReplyRelayState } from "./state";
@@ -44,7 +46,6 @@ const LOOP_HEADER = "X-NJPBS-Reply-Relay";
 export interface OutgoingMessage {
   to: string;
   from: { name: string; email: string };
-  replyTo?: string;
   subject: string;
   text?: string;
   html?: string;
@@ -64,7 +65,6 @@ export interface IncomingMessage {
 export interface Env {
   EMAIL: { send(message: OutgoingMessage): Promise<unknown> };
   RELAY_STATE: StateNamespace;
-  RELAY_REPLY_ADDRESS: string;
   /** {"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}} */
   RELAY_ADDRESSES_JSON: string;
   /** {"current":"k1","keys":{"k1":"<32 bytes in base64>"}} */
@@ -82,9 +82,11 @@ const REFUSALS = {
   "text-too-long": "Your answer was not sent because its text is too long. Send it again with less quoted text.",
   unreadable: "Your answer was not sent because the message could not be read. Write it again as a new reply.",
   automatic: "Automatic replies are not sent on from this address.",
-  recipients: "Your answer was not sent because it has more than one recipient. Reply to this one address only.",
-  token: "This reply address is not valid or is older than 90 days. Your answer was not sent.",
-  "not-the-owner": "Your answer was not sent. Reply from the inbox that received the message.",
+  recipients: "Your answer was not sent because it has more than one recipient. Reply to the station address only.",
+  "no-thread":
+    "Your message was not sent to anyone. It is not a reply to mail that this address passed to you in the last 90 days. Open the message that you received and press Reply.",
+  "not-the-owner":
+    "Your answer was not sent. Reply from the inbox that received the message. To write to this address, start a new message.",
   dmarc: "Your answer was not sent because your mail service did not prove that it came from you.",
   empty: "Your answer was not sent because it is empty.",
   cap: `Your answer was not sent. The limit is ${DAILY_CAP} answers in 24 hours for each person.`,
@@ -141,45 +143,37 @@ function people(env: Env): Record<string, Person> {
 async function relayToStaff(email: Email, station: string, person: Person, env: Env): Promise<string | undefined> {
   const from = soleAddress(email.headers, "from");
   if (!from) return "sender";
-  const replyAddress = baseAddress(env.RELAY_REPLY_ADDRESS);
   const answerTo = (soleAddress(email.headers, "reply-to") ?? from).address;
-  if (baseAddress(answerTo) === replyAddress) return "reply-target";
+  // An answer to a station address would come back here.
+  if (Object.hasOwn(people(env), baseAddress(answerTo))) return "reply-target";
+  if (!senderIsVerified(email.headers, from.address)) return "unverified";
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
 
-  const dmarc = dmarcResult(email.headers, from.address);
-  const token = await createToken(env.RELAY_STATE, JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys, {
-    sender: answerTo,
-    station,
-    staff: person.email.toLowerCase(),
-  });
+  const relayId = createRelayId(station);
+  await storeThread(
+    env.RELAY_STATE,
+    JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys,
+    { station, staff: person.email.toLowerCase(), ids: [relayId] },
+    answerTo,
+  );
   const shown = oneLine(from.name, 64).replace(/[<>"]/g, "") || from.address;
   const parents = messageIds(email.headers, "in-reply-to");
+  const own = messageIds(email.headers, "message-id");
   await env.EMAIL.send({
     to: person.email,
-    from: { name: `${shown}${dmarc === "fail" ? " (unverified)" : ""} via NJ PBS`, email: station },
-    replyTo: replyAddress.replace("@", `+${token}@`),
+    from: { name: `${shown} via NJ PBS`, email: station },
     subject: oneLine(email.subject ?? "", 900) || "(no subject)",
-    ...addTopLine(topLine(from.address, station, answerTo, dmarc), email.text, email.html),
+    ...addTopLine(topLine(from.address, station, answerTo), email.text, email.html),
     attachments: outgoingAttachments(email.attachments),
     headers: {
-      // The sender's own message ID goes last. The answer path reads it back from there.
-      ...threadHeaders(
-        [...messageIds(email.headers, "references"), ...parents, ...messageIds(email.headers, "message-id")],
-        parents[0],
-      ),
+      ...threadHeaders([...messageIds(email.headers, "references"), ...parents, ...own, relayId], parents[0] ?? own[0]),
       [LOOP_HEADER]: "1",
     },
   });
   return undefined;
 }
 
-async function handleIncoming(message: IncomingMessage, env: Env): Promise<void> {
-  const station = baseAddress(message.to);
-  const configured = people(env);
-  // A retry gives the operator time to correct the list. A refusal would lose the mail.
-  if (!Object.hasOwn(configured, station)) throw new Error("njpbs-reply-relay: address is not configured");
-  const person = configured[station];
-
+async function handleIncoming(message: IncomingMessage, station: string, person: Person, env: Env): Promise<void> {
   let email: Email | undefined;
   let reason: string | undefined;
   let detail: string | undefined;
@@ -227,24 +221,45 @@ async function handleIncoming(message: IncomingMessage, env: Env): Promise<void>
 
 type Refusal = keyof typeof REFUSALS;
 
-/** The token's record when every check passes, otherwise the refusal. */
-async function authorize(message: IncomingMessage, email: Email, token: string, env: Env) {
-  const { headers } = email;
-  if (isAutomatic(headers, message.from)) return "automatic";
-  const record = await openToken(env.RELAY_STATE, JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys, token);
-  if (!record) return "token";
-  // The list is read again for each answer, so removing a person stops their old tokens.
-  const configured = people(env);
-  const person = Object.hasOwn(configured, record.station) ? configured[record.station] : undefined;
+/**
+ * Mail from the staff member is always an answer and never new mail. An answer that lost its
+ * thread would otherwise come back to the same person, who would think that it was sent.
+ * An answer from another inbox is found by the copy that it names, and is refused later.
+ */
+function isAnswer(headers: Header[], person: Person): boolean {
   const from = soleAddress(headers, "from")?.address.toLowerCase();
-  if (person?.email.toLowerCase() !== record.staff || from !== record.staff) return "not-the-owner";
-  if (message.from.trim().toLowerCase() !== record.staff) return "not-the-owner";
-  if (dmarcResult(headers, from) !== "pass") return "dmarc";
+  return from === person.email.toLowerCase() || relayParent(headers)?.isCopy === true;
+}
+
+interface Allowed {
+  answerTo: string;
+  parent: Parent;
+}
+
+/** Where the answer goes when every check passes, otherwise the refusal. */
+async function authorize(
+  message: IncomingMessage,
+  { headers }: Email,
+  station: string,
+  person: Person,
+  env: Env,
+): Promise<Allowed | Refusal> {
+  if (isAutomatic(headers, message.from)) return "automatic";
+  const staff = person.email.toLowerCase();
+  const from = soleAddress(headers, "from")?.address.toLowerCase();
+  if (from !== staff || message.from.trim().toLowerCase() !== staff) return "not-the-owner";
+  if (!dmarcPasses(headers, from)) return "dmarc";
   const recipients = ["to", "cc", "bcc"].flatMap((name) => addressesIn(headers, name));
   if (recipients.length !== 1 || recipients[0].address.toLowerCase() !== message.to.trim().toLowerCase()) {
     return "recipients";
   }
-  return { ...record, name: person.name, title: person.title };
+  const parent = relayParent(headers);
+  if (!parent) return "no-thread";
+  // Below the copy, only an earlier answer of this person has a record.
+  const ids = parent.isCopy ? [parent.relayId] : [parent.relayId, parent.id];
+  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+  const answerTo = await openThread(env.RELAY_STATE, keys, { station, staff, ids });
+  return answerTo ? { answerTo, parent } : "no-thread";
 }
 
 /** The text, HTML and files of an answer, with the station signature in place of a marked one. */
@@ -264,29 +279,29 @@ function answerContent(email: Email, clean: ReturnType<typeof answerCleaner>, si
 
 function composeAnswer(
   email: Email,
-  relayAddress: string,
-  allowed: TokenRecord & Pick<Person, "name" | "title">,
+  station: string,
+  person: Person,
+  { answerTo, parent }: Allowed,
 ): OutgoingMessage | Refusal {
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
   if (!email.text?.trim() && !email.html?.trim() && !email.attachments.length) return "empty";
-  const clean = answerCleaner([allowed.staff, relayAddress], allowed.station);
-  // The staff member's program names the relayed copy as the parent. The original
-  // sender never saw that ID; the one before it is their own message.
-  const relayed = messageIds(email.headers, "in-reply-to");
-  const thread = messageIds(email.headers, "references").filter(
-    (id) => !relayed.includes(id) && clean.plain(id) === id,
-  );
-  const signature = [allowed.name, allowed.title ?? "", "NJ PBS"].map((line) => oneLine(line, 200)).filter(Boolean);
+  const clean = answerCleaner(person.email, station);
+  const signature = [person.name, person.title ?? "", "NJ PBS"].map((line) => oneLine(line, 200)).filter(Boolean);
   return {
-    to: allowed.sender,
-    from: { name: allowed.name, email: allowed.station },
+    to: answerTo,
+    from: { name: person.name, email: station },
     subject: clean.plain(withoutExternalTag(oneLine(email.subject ?? "", 900))) || "(no subject)",
     ...answerContent(email, clean, signature),
-    headers: threadHeaders(thread),
+    headers: threadHeaders(parent.thread.filter((id) => clean.plain(id) === id)),
   };
 }
 
-async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal | undefined> {
+async function handleAnswer(
+  message: IncomingMessage,
+  station: string,
+  person: Person,
+  env: Env,
+): Promise<Refusal | undefined> {
   if (message.rawSize > MAX_MESSAGE_BYTES) return "too-large";
   let email: Email;
   try {
@@ -294,19 +309,20 @@ async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal
   } catch {
     return "unreadable";
   }
-  const token = /\+([^@]*)@/.exec(message.to)?.[1].toLowerCase() ?? "";
-  const allowed = await authorize(message, email, token, env);
+  const allowed = await authorize(message, email, station, person, env);
   if (typeof allowed === "string") return allowed;
   let answer: OutgoingMessage | Refusal;
   try {
-    answer = composeAnswer(email, message.to.trim(), allowed);
+    answer = composeAnswer(email, station, person, allowed);
   } catch {
     return "unreadable";
   }
   if (typeof answer === "string") return answer;
 
-  const counter = sendRecord(env.RELAY_STATE, "person", allowed.staff);
-  const key = await contentDigest(email, token, email.messageId ?? "", answer.subject);
+  const staff = person.email.toLowerCase();
+  const { relayId } = allowed.parent;
+  const counter = sendRecord(env.RELAY_STATE, "person", staff);
+  const key = await contentDigest(email, station, relayId, email.messageId ?? "", answer.subject);
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;
@@ -325,18 +341,33 @@ async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal
   }
   // The answer has left. An error here would make the mail server send it again.
   await counter.sent(key).catch(() => log("answer", "sent-not-recorded"));
+  // Mail programs answer the newest message of a thread, which can now be this one.
+  const [ownId] = messageIds(email.headers, "message-id");
+  if (ownId) {
+    const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+    await storeThread(env.RELAY_STATE, keys, { station, staff, ids: [relayId, ownId] }, allowed.answerTo).catch(() =>
+      log("answer", "follow-up-not-recorded"),
+    );
+  }
   return undefined;
 }
 
 export default {
   async email(message: IncomingMessage, env: Env): Promise<void> {
-    const answering = baseAddress(message.to) === baseAddress(env.RELAY_REPLY_ADDRESS);
-    const path = answering ? "answer" : "incoming";
-    let refusal: Refusal | undefined;
-    if (message.headers.has(LOOP_HEADER)) refusal = "loop";
-    else if (answering) refusal = await handleAnswer(message, env);
-    else return handleIncoming(message, env);
+    if (message.headers.has(LOOP_HEADER)) {
+      message.setReject(REFUSALS.loop);
+      return log("incoming", "refused", "loop");
+    }
+    const station = baseAddress(message.to);
+    const configured = people(env);
+    // A retry gives the operator time to correct the list. A refusal would lose the mail.
+    if (!Object.hasOwn(configured, station)) throw new Error("njpbs-reply-relay: address is not configured");
+    const person = configured[station];
+    // A message that is too large is not parsed, so the runtime's header list decides.
+    const headers = [...message.headers].map(([key, value]) => ({ key, originalKey: key, value }));
+    if (!isAnswer(headers, person)) return handleIncoming(message, station, person, env);
+    const refusal = await handleAnswer(message, station, person, env);
     if (refusal) message.setReject(REFUSALS[refusal]);
-    log(path, refusal ? "refused" : "sent", refusal);
+    log("answer", refusal ? "refused" : "sent", refusal);
   },
 };

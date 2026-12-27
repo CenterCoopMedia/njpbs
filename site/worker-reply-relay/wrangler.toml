@@ -13,10 +13,6 @@ preview_urls = false
 
 # Required Worker secrets: RELAY_ADDRESSES_JSON and RELAY_KEYS_JSON.
 
-[vars]
-# Replace the placeholder before a deploy. Answers arrive at this address with a +token. A routing rule sends it here.
-RELAY_REPLY_ADDRESS = "reply@example.org"
-
 # Cloudflare refuses every other From address, so a fault in this code cannot
 # send as an address outside the list. Replace the placeholder before a deploy.
 [[send_email]]

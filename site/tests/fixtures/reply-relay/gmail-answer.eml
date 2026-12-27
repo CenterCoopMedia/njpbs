@@ -2,13 +2,13 @@ Authentication-Results: mx.cloudflare.net; dkim=pass header.d=mail.example.org
  header.s=s1 header.b=abcd; dmarc=pass header.from=mail.example.org policy.dmarc=quarantine;
  spf=pass smtp.mailfrom=private.person@mail.example.org
 MIME-Version: 1.0
-References: <question-1@viewer.example.org> <question-2@viewer.example.org> <relayed-copy@station.example.org>
+References: <question-1@viewer.example.org> <question-2@viewer.example.org> <reply-relay.TOKEN@station.example.org> <relayed-copy@station.example.org>
 In-Reply-To: <relayed-copy@station.example.org>
 From: Private Nickname <private.person@mail.example.org>
 Date: Sun, 27 Dec 2026 12:00:00 -0500
 Message-ID: <answer-1@mail.example.org>
 Subject: =?UTF-8?B?UmU6IFByb2dyYW1hY2nDs24gZGVsIHPDoWJhZG8g8J+Tug==?=
-To: =?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez_via_NJ_PBS?= <reply+TOKEN@station.example.org>
+To: =?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez_via_NJ_PBS?= <news@station.example.org>
 Content-Type: multipart/alternative; boundary="alt"
 
 --alt
@@ -40,6 +40,5 @@ rote:<br></div><blockquote class=3D"gmail_quote"><div>[NJ PBS mail: from <a href
 ews@station.example.org">news@station.example.org</a>.]</div><p>=C2=BFA qu=C3=A9 ho=
 ra empieza el programa?</p><!-- private.person@mail.example.org --><div>On Sat Priv=
 ate Nickname &lt;<a href=3D"mailto:private.person%40mail.example.org">private.perso=
-n&#64;<wbr>mail.example.org</a>&gt; wrote:</div><a href=3D"mailto:reply+TOKEN@stati=
-on.example.org">reply</a></blockquote></div>
+n&#64;<wbr>mail.example.org</a>&gt; wrote:</div></blockquote></div>
 --alt--
