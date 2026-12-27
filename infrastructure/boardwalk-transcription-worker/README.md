@@ -70,9 +70,19 @@ The model writes "Thank you." or "Thanks for watching!" for music and noise. It 
 
 The model judges at most 30 seconds of sound at once. So the speech that the silence filter found up to 30 seconds before and after such a segment does not count in `missedSpeechSeconds`.
 
+## Doubled words and words without time
+
+The model can write the last word again, or only its ending: "facilities. facilities." or "tonight. night.". That was about 100 of 32,572 words. `without_echoes` drops such a word when it follows within 0.05 seconds, and its confidence is below 0.6 or it lasts 0.05 seconds or less. A real repeat, such as "they, they", has its own time and a high confidence.
+
+A word of 0.03 seconds or less has no real time. Three or more of them in a row are text that nobody says there, so `without_timeless` drops them. One or two go only when they repeat the word beside them: "has cut [to cut] veteran services". In "Oh, [did] you?" the word is real and stays.
+
+Both steps come after `join_pieces`, so they never drop a piece of a word. They keep the words of a loop that stays.
+
 ## Signs and capitals
 
 The model can stop writing signs and capitals, and it stays in that style for 5 to 100 seconds. In 43 drafts, 12,184 words were in such stretches. `restore_signs` looks for stretches of 12 words or more. It decodes each one again, with an example sentence as `hotwords`. It takes a try when at least 80% of the words match and there is at least 1 sentence sign for each 40 words. If not, it tries the next sentence, and after the third one the stretch stays as it is. In this order, the three English sentences fixed 98% of 1,666 words in 31 stretches. The Spanish ones were not measured.
+
+The model can also write a whole stretch in capitals. That was 555 words in 6 of 156 drafts. `restore_signs` treats 5 or more words in capitals in a row in the same way, and it takes no try that is in capitals itself.
 
 Only signs and capitals come from the second try, for the words that match. An amount keeps its own signs, so "100 dollars" never becomes "$100 dollars". The words, their times and their confidence always come from the first run, because an example sentence can make the model lose words. This step comes after the search for loops and before the speakers, because `settle_borders` reads signs and capitals.
 
@@ -83,6 +93,8 @@ The model for speakers misses the border between two words by some 100 ms. The l
 It moves a change only when the sentence clearly goes on there: no sign and no pause before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. It never moves a word over a pause, and it never takes the last word of a speaker's turn. It leaves a change beside a word without a speaker. A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
 
 The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
+
+Before that, one or two words without a speaker get the speaker who talks on both sides of them, when there is no pause of 0.3 seconds around them.
 
 ## The name of the station
 

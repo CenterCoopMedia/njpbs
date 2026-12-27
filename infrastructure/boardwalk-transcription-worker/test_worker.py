@@ -880,6 +880,56 @@ def segments_of(*texts, start=0.0):
     return words
 
 
+def timed(text):
+    """Words from a line such as "our night:0.14:0.11". The numbers are the seconds and the confidence. ~ is a pause."""
+    words, at = [], 0.0
+    for part in text.split():
+        if part == '~':
+            at += 1.7
+            continue
+        spoken_word, seconds, confidence = (part.split(':') + ['0.5', '1.0'])[:3] if ':' in part else (part, 0.5, 1.0)
+        words.append({'text': ' ' + spoken_word, 'start': at, 'end': round(at + float(seconds), 2), 'confidence': float(confidence)})
+        at = words[-1]['end']
+    return words
+
+
+class InventedWordsTests(unittest.TestCase):
+    def left(self, clean, text):
+        return ''.join(word['text'] for word in clean(timed(text))).strip()
+
+    def test_drops_a_repeat_that_the_model_adds(self):
+        for text, expected in (
+                ('new facilities. facilities.:0.14:0.11 They', 'new facilities. They'), ('the Northeast. East.:0.2:0.05', 'the Northeast.'),
+                ('a bill. bill.:0.3:0.12', 'a bill.'), ('late tonight. night.:0.2:0.01 We', 'late tonight. We'),
+                ('ran ran:0.08:0.25 off', 'ran off'), ('our our:0.01:0.98 plan', 'our plan'),
+                ('bill bill:0.1:0.1 bill:0.1:0.1 is', 'bill is')):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_echoes, text), expected)
+
+    def test_keeps_a_real_repeat(self):
+        for text in ('the:0.52:1.0 the:0.3:0.99 plan', 'they they:0.4:1.0 go', 'with with:0.38:0.96 us', 'Absolutely. ~ Absolutely.:0.5:0.4',
+                     'this is:0.1:0.2 it', 'so:0.5:0.9 many:0.1:0.2',
+                     # The words of a loop that stays.
+                     'no:0.5:0 no:0.5:0 no:0.02:0'):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_echoes, text), ''.join(word['text'] for word in timed(text)).strip())
+
+    def test_drops_words_without_time(self):
+        for text, expected in (
+                ('since the storm. Khan,:0 University:0.01 Coastal:0.03 change is', 'since the storm. change is'),
+                ('and I want I:0 want:0 to:0 thank', 'and I want thank'), ('which has cut to:0 cut:0.02 veteran', 'which has cut veteran'),
+                ('towns did They:0 did:0 also', 'towns did also'), ('we the:0 the people', 'we the people'),
+                ('Oh, did:0 you?', 'Oh, did you?'), ('a full-time:0 state-of-the-art:0 job', 'a full-time state-of-the-art job'),
+                ('no:0:0 no:0:0 no:0:0', 'no no no'), ('', '')):
+            with self.subTest(text):
+                self.assertEqual(self.left(worker.without_timeless, text), expected)
+
+    def test_the_next_word_starts_the_segment_of_a_dropped_word(self):
+        words = timed('a bill. bill.:0.1:0.1 It is')
+        words[2]['startsSegment'] = True
+        self.assertEqual([word.get('startsSegment') for word in worker.without_echoes(words)], [None, None, True, None])
+
+
 class SignsTests(unittest.TestCase):
     PLAIN = ('the mayor came to the meeting and', 'then I said we need more time')
     SIGNED = 'The mayor came to the meeting. And then I said, we need more time.'
@@ -929,6 +979,20 @@ class SignsTests(unittest.TestCase):
                 (('and I think I\'m in 2024 now', six), [(0, 13)]), ((), [])):
             with self.subTest(texts):
                 self.assertEqual(worker.plain_stretches(segments_of(*texts)), expected)
+
+    def test_a_stretch_in_capitals_is_heard_again(self):
+        capitals = "SO THIS HAPPENED ABOUT EIGHT O'CLOCK LAST NIGHT. I SPOKE TO A MAN FROM ICE."
+        small = "So this happened about eight o'clock last night. I spoke to a man from ICE."
+        # The first try is also in capitals.
+        text, calls = self.restored(segments_of('Good evening.', capitals, 'We left.'), capitals, small)
+        self.assertEqual((text, len(calls)), (f'Good evening. {small} We left.', 2))
+        text, _ = self.restored(segments_of('they say', capitals), small)
+        self.assertEqual(text, 'they say so' + small[2:])
+
+    def test_a_few_names_in_capitals_are_no_stretch(self):
+        for text in ('NJ PBS and the FBI, ICE and CIA', 'I A 5 10 I A 7', 'NJ PBS FBI ICE'):
+            with self.subTest(text):
+                self.assertEqual(worker.capital_stretches(segments_of(text)), [])
 
     def test_a_short_answer_in_the_stretch_keeps_its_signs(self):
         text, _ = self.restored(segments_of(self.PLAIN[0], 'Yes!', self.PLAIN[1]),
@@ -982,6 +1046,20 @@ class SpeakerBorderTests(unittest.TestCase):
                 self.assertEqual(self.settled(text), expected)
                 # A second pass finds nothing to move.
                 self.assertEqual(self.settled(expected), expected)
+
+    def test_a_short_gap_without_a_speaker_gets_the_speaker_around_it(self):
+        for text, expected in (
+                ('A: this is | unknown: the | A: slightly staged part', 'A: this is the slightly staged part'),
+                ('A: this is | unknown: the slightly | A: staged part', 'A: this is the slightly staged part'),
+                # The change after the gap then moves too.
+                ('A: It is | unknown: done. | A: She | B: can do things now.', 'A: It is done. | B: She can do things now.')):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), expected)
+        for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the slightly staged | A: part',
+                     'A: this is | unknown: ~ the | A: ~ slightly staged part', 'A: this is | unknown: the | A: ~ slightly staged part',
+                     'unknown: this | A: is the part', 'A: this is the | unknown: part'):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), text.replace('~ ', ''))
 
     def test_other_changes_stay(self):
         for text in (
