@@ -1,0 +1,363 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { ReplyRelayState, type Env, type OutgoingMessage } from "../worker-reply-relay/index";
+import { MAX_MESSAGE_BYTES } from "../worker-reply-relay/message";
+import { DAILY_CAP, TOKEN_LIFETIME_MS } from "../worker-reply-relay/state";
+
+const STATION = "news@station.example.org";
+const STAFF = "private.person@mail.example.org";
+const VIEWER = "jose@viewer.example.org";
+
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/reply-relay/${name}.eml`, import.meta.url), "utf8");
+
+function fakeState() {
+  const objects = new Map<string, { records: Map<string, unknown>; alarm: number | null; object: ReplyRelayState }>();
+  const open = (name: string) => {
+    const existing = objects.get(name);
+    if (existing) return existing;
+    const entry = { records: new Map<string, unknown>(), alarm: null as number | null } as ReturnType<typeof open>;
+    entry.object = new ReplyRelayState({
+      storage: {
+        get: async <T>(key: string) => structuredClone(entry.records.get(key)) as T | undefined,
+        put: async (key, value) => void entry.records.set(key, structuredClone(value)),
+        deleteAll: async () => entry.records.clear(),
+        getAlarm: async () => entry.alarm,
+        setAlarm: async (time) => void (entry.alarm = time),
+      },
+    });
+    objects.set(name, entry);
+    return entry;
+  };
+  // The runtime holds back other requests to an object while its storage is busy.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>) => {
+    const result = queue.then(run);
+    queue = result.catch(() => {});
+    return result;
+  };
+  return {
+    objects,
+    namespace: {
+      idFromName: (name: string) => name,
+      get: (id: unknown) => ({
+        fetch: (request: Request) => inTurn(() => open(id as string).object.fetch(request)),
+      }),
+    },
+  };
+}
+
+const newKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+
+function setup() {
+  const state = fakeState();
+  const send = vi.fn<(message: OutgoingMessage) => Promise<unknown>>(async () => ({ messageId: "sent" }));
+  const env: Env = {
+    EMAIL: { send },
+    RELAY_STATE: state.namespace,
+    RELAY_REPLY_ADDRESS: "reply@station.example.org",
+    RELAY_ADDRESSES_JSON: JSON.stringify({ [STATION]: { name: "Staff Name", email: STAFF } }),
+    RELAY_KEYS_JSON: JSON.stringify({ current: "k1", keys: { k1: newKey() } }),
+  };
+  const deliver = async (
+    raw: string,
+    { from = VIEWER, to = STATION, rawSize = raw.length, forward = vi.fn(async () => {}) } = {},
+  ) => {
+    const bytes = new TextEncoder().encode(raw.replace(/\r?\n/g, "\r\n"));
+    const headers = new Headers();
+    for (const line of raw.split(/\r?\n\r?\n/)[0].split(/\r?\n(?!\s)/)) {
+      headers.append(line.slice(0, line.indexOf(":")), "present");
+    }
+    const setReject = vi.fn();
+    await worker.email({ from, to, headers, raw: new Blob([bytes]).stream(), rawSize, setReject, forward }, env);
+    return { forward, refusal: setReject.mock.calls[0]?.[0] as string | undefined };
+  };
+  /** Relays one viewer message and returns the address staff see in Reply-To. */
+  const relayAddress = async () => {
+    await deliver(fixture("viewer-message"));
+    const address = send.mock.calls.at(-1)![0].replyTo!;
+    send.mockClear();
+    return address;
+  };
+  const answer = (raw: string, to: string, options = {}) => {
+    const token = /\+(.*)@/.exec(to)![1];
+    return deliver(raw.replaceAll("TOKEN", token), { from: STAFF, to, ...options });
+  };
+  return { ...state, send, env, deliver, relayAddress, answer };
+}
+
+let logs: string[];
+beforeEach(() => {
+  logs = [];
+  vi.spyOn(console, "log").mockImplementation((line: string) => void logs.push(line));
+});
+afterEach(() => {
+  expect(logs.join("\n")).not.toMatch(/@|example|Programaci|empieza/);
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("mail to a station address", () => {
+  it("becomes a message from the station with the sender, content and thread intact", async () => {
+    const { deliver, send } = setup();
+    const { forward, refusal } = await deliver(fixture("viewer-message"), { to: "News+tag@station.example.org" });
+
+    expect(refusal).toBeUndefined();
+    expect(forward).not.toHaveBeenCalled();
+    const sent = send.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      to: STAFF,
+      from: { name: "José Núñez via NJ PBS", email: STATION },
+      subject: "Programación del sábado 📺",
+      headers: {
+        "In-Reply-To": "<earlier-answer@station.example.org>",
+        References:
+          "<question-1@viewer.example.org> <earlier-answer@station.example.org> <question-2@viewer.example.org>",
+      },
+    });
+    expect(sent.replyTo).toMatch(/^reply\+[a-z2-7]{32}@station\.example\.org$/);
+    expect(sent.replyTo!.split("@")[0].length).toBeLessThanOrEqual(64);
+    const line = `[NJ PBS mail: from ${VIEWER} to ${STATION}.]`;
+    expect(sent.text).toMatch(/¿A qué hora empieza el programa\?/);
+    expect(sent.text!.startsWith(`${line}\n\n`)).toBe(true);
+    expect(sent.html).toMatch(/<body><div [^>]*>\[NJ PBS mail:[^\]]*\]<\/div><p>¿A qué hora/);
+    expect(sent.attachments).toEqual([
+      {
+        filename: "attachment",
+        type: "image/png",
+        disposition: "inline",
+        contentId: "logo@viewer",
+        content: expect.any(ArrayBuffer),
+      },
+      {
+        filename: "horario.pdf",
+        type: "application/pdf",
+        disposition: "attachment",
+        content: expect.any(ArrayBuffer),
+      },
+    ]);
+    expect(Buffer.from(sent.attachments[1].content as ArrayBuffer).toString()).toBe("%PDF-1.4\n");
+  });
+
+  it("warns about a failed DMARC check and ignores a forged pass below it", async () => {
+    const { deliver, send } = setup();
+    await deliver(fixture("viewer-forged"));
+    expect(send.mock.calls[0][0].from.name).toBe("Example Bank (unverified) via NJ PBS");
+    expect(send.mock.calls[0][0].text).toMatch(/^\[NJ PBS mail: from help@bank\.example\.org .*WARNING.*forged\.\]/);
+  });
+
+  it("sends the answer to a Reply-To address and shows it", async () => {
+    const { deliver, send, answer } = setup();
+    await deliver(fixture("viewer-forged").replace("Subject:", "Reply-To: writer@form.example.org\nSubject:"));
+    const sent = send.mock.calls[0][0];
+    expect(sent.text).toContain("Your reply goes to writer@form.example.org.");
+    await answer(fixture("gmail-answer"), sent.replyTo!);
+    expect(send.mock.calls[1][0].to).toBe("writer@form.example.org");
+  });
+
+  it.each([
+    ["a bounce", (raw: string) => raw, { from: "" }],
+    ["an automatic reply", (raw: string) => `Auto-Submitted: auto-replied\n${raw}`, {}],
+    ["bulk mail", (raw: string) => `Precedence: bulk\n${raw}`, {}],
+    ["a mailing list", (raw: string) => `List-Id: <list.example.org>\n${raw}`, {}],
+    ["two From addresses", (raw: string) => raw.replace("From: ", "From: second@example.org, "), {}],
+    ["a message over the size limit", (raw: string) => raw, { rawSize: MAX_MESSAGE_BYTES + 1 }],
+  ])("forwards %s unchanged", async (_name, change, options) => {
+    const { deliver, send } = setup();
+    const { forward, refusal } = await deliver(change(fixture("viewer-message")), options);
+    expect(refusal).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    expect(forward).toHaveBeenCalledExactlyOnceWith(STAFF, expect.any(Headers));
+  });
+
+  it("forwards when sending fails, and asks for a retry when forwarding fails too", async () => {
+    const { deliver, send } = setup();
+    send.mockRejectedValue(Object.assign(new Error(`refused ${VIEWER}`), { code: "E_DAILY_LIMIT_EXCEEDED" }));
+    expect((await deliver(fixture("viewer-message"))).forward).toHaveBeenCalledOnce();
+    const forward = vi.fn(async () => Promise.reject(new Error(`refused ${STAFF}`)));
+    await expect(deliver(fixture("viewer-message"), { forward })).rejects.toThrow(/^njpbs-reply-relay: forwarding/);
+  });
+
+  it("stops a copy that comes back", async () => {
+    const { deliver, send } = setup();
+    const result = await deliver(`X-NJPBS-Reply-Relay: 1\n${fixture("viewer-message")}`);
+    expect(result.refusal).toMatch(/already passed/);
+    expect(result.forward).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("asks for a retry when the address is not configured", async () => {
+    const { deliver } = setup();
+    await expect(deliver(fixture("viewer-message"), { to: "other@station.example.org" })).rejects.toThrow(
+      /not configured/,
+    );
+  });
+});
+
+describe("an answer from staff", () => {
+  it("reaches the original sender from the station without the private address or the top line", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toBeUndefined();
+
+    expect(send).toHaveBeenCalledOnce();
+    const sent = send.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      to: VIEWER,
+      from: { name: "Staff Name", email: STATION },
+      subject: "Re: Programación del sábado 📺",
+      headers: {
+        "In-Reply-To": "<question-2@viewer.example.org>",
+        References: "<question-1@viewer.example.org> <question-2@viewer.example.org>",
+      },
+    });
+    expect(sent.replyTo).toBeUndefined();
+    const everything = JSON.stringify(sent);
+    expect(everything).not.toMatch(/private\.person|mail\.example\.org|reply\+|NJ PBS mail:/i);
+    expect(sent.text).toContain("Empieza a las 8.");
+    expect(sent.text).toContain("> ¿A qué hora empieza el programa?");
+    expect(sent.text).toContain(`Private Nickname <${STATION}>`);
+    expect(sent.html).toContain(`<a href="mailto:${STATION}">${STATION}<wbr></a>`);
+    expect(sent.html).toContain("<p>¿A qué hora empieza el programa?</p>");
+  });
+
+  it("keeps an attachment", async () => {
+    const { relayAddress, answer, send } = setup();
+    await answer(fixture("gmail-answer-attachment"), await relayAddress());
+    const [file] = send.mock.calls[0][0].attachments;
+    expect(file).toMatchObject({ filename: "programación.pdf", type: "application/pdf", disposition: "attachment" });
+    expect(Buffer.from(file.content as ArrayBuffer).toString()).toBe("%PDF-1.4\n");
+  });
+
+  it("cannot add a header or a recipient through an encoded subject", async () => {
+    const { relayAddress, answer, send } = setup();
+    const raw = fixture("gmail-answer-attachment").replace(
+      "Subject: Re: Schedule",
+      "Subject: =?UTF-8?Q?Re:_Schedule=0D=0ABcc:_victim@example.org?=",
+    );
+    await answer(raw, await relayAddress());
+    const sent = send.mock.calls[0][0];
+    expect(sent.subject).toBe("Re: Schedule Bcc: victim@example.org");
+    expect(Object.keys(sent).sort()).toEqual(["attachments", "from", "headers", "subject", "text", "to"]);
+  });
+
+  const forgedResults = "Authentication-Results: mx.cloudflare.net; dmarc=fail header.from=mail.example.org\n";
+  it.each<[string, (raw: string) => string, object, RegExp]>([
+    [
+      "a forged From",
+      (raw) => raw.replaceAll("header.from=mail.example.org", "header.from=evil.example.org"),
+      {},
+      /did not prove/,
+    ],
+    ["a forged Authentication-Results field", (raw) => forgedResults + raw, {}, /did not prove/],
+    ["results from another server", (raw) => raw.replace("mx.cloudflare.net;", "mx.example.org;"), {}, /did not prove/],
+    [
+      "a pass inside a quoted value",
+      (raw) =>
+        `Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom="a; dmarc=pass header.from=mail.example.org"\n${raw}`,
+      {},
+      /did not prove/,
+    ],
+    ["no results", (raw) => raw.replace(/^Authentication-Results: [^\n]*\n(\s[^\n]*\n)*/, ""), {}, /did not prove/],
+    [
+      "another person with a valid token",
+      (raw) => raw.replaceAll(STAFF, "colleague@mail.example.org"),
+      { from: "colleague@mail.example.org" },
+      /from the inbox that received/,
+    ],
+    ["another envelope sender", (raw) => raw, { from: "colleague@mail.example.org" }, /from the inbox/],
+    ["a second From field", (raw) => `From: other@example.org\n${raw}`, {}, /from the inbox/],
+    ["a Cc recipient", (raw) => `Cc: victim@example.org\n${raw}`, {}, /more than one recipient/],
+    ["a second To recipient", (raw) => raw.replace(/^To: /m, "To: victim@example.org, "), {}, /more than one/],
+    ["an out-of-office answer", (raw) => `Auto-Submitted: auto-replied\n${raw}`, {}, /Automatic/],
+    ["a mailing list copy", (raw) => `List-Id: <list.example.org>\n${raw}`, {}, /Automatic/],
+    ["bulk mail", (raw) => `Precedence: bulk\n${raw}`, {}, /Automatic/],
+    ["a bounce", (raw) => raw, { from: "" }, /Automatic/],
+    ["a loop", (raw) => `X-NJPBS-Reply-Relay: 1\n${raw}`, {}, /already passed/],
+    ["a message over the size limit", (raw) => raw, { rawSize: MAX_MESSAGE_BYTES + 1 }, /larger than 20 MB/],
+  ])("refuses %s with a reason", async (_name, change, options, reason) => {
+    const { relayAddress, answer, send } = setup();
+    const { refusal, forward } = await answer(change(fixture("gmail-answer")), await relayAddress(), options);
+    expect(refusal).toMatch(reason);
+    expect(refusal).toMatch(/^[\x20-\x7e]+$/);
+    expect(send).not.toHaveBeenCalled();
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown, altered, expired or revoked token", async () => {
+    const { relayAddress, answer, send, env, objects } = setup();
+    const raw = fixture("gmail-answer");
+    const to = await relayAddress();
+    const invalid = /not valid or is older/;
+    expect((await answer(raw, `reply+${"a".repeat(32)}@station.example.org`)).refusal).toMatch(invalid);
+    expect((await answer(raw, to.replace(/\+.*@/, "+@"))).refusal).toMatch(invalid);
+
+    const [, stored] = [...objects].find(([name]) => name.startsWith("token:") && objects.get(name)!.records.size)!;
+    const original = structuredClone(stored.records.get("token")) as { sealed: { data: string }; expires: number };
+    const data = (original.sealed.data[0] === "A" ? "B" : "A") + original.sealed.data.slice(1);
+    stored.records.set("token", { ...original, sealed: { ...original.sealed, data } });
+    expect((await answer(raw, to)).refusal).toMatch(invalid);
+    stored.records.set("token", original);
+
+    const list = env.RELAY_ADDRESSES_JSON;
+    env.RELAY_ADDRESSES_JSON = JSON.stringify({ [STATION]: { name: "Successor", email: "new@mail.example.org" } });
+    expect((await answer(raw, to)).refusal).toMatch(/from the inbox/);
+    env.RELAY_ADDRESSES_JSON = list;
+
+    vi.useFakeTimers({ now: Date.now() + TOKEN_LIFETIME_MS + 1, toFake: ["Date"] });
+    expect((await answer(raw, to)).refusal).toMatch(invalid);
+    await stored.object.alarm();
+    expect(stored.records.size).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("accepts a token from before a key change until the old key is removed", async () => {
+    const { relayAddress, answer, send, env } = setup();
+    const to = await relayAddress();
+    const { keys } = JSON.parse(env.RELAY_KEYS_JSON) as { keys: Record<string, string> };
+    env.RELAY_KEYS_JSON = JSON.stringify({ current: "k2", keys: { ...keys, k2: newKey() } });
+    // Some mail programs change the case of an address.
+    await answer(fixture("gmail-answer"), to.toUpperCase());
+    expect(send).toHaveBeenCalledOnce();
+    env.RELAY_KEYS_JSON = JSON.stringify({ current: "k2", keys: { k2: newKey() } });
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toMatch(/not valid/);
+  });
+
+  it("stores no readable address, subject or content", async () => {
+    const { relayAddress, answer, objects } = setup();
+    await answer(fixture("gmail-answer"), await relayAddress());
+    const stored = JSON.stringify([...objects].map(([name, { records }]) => [name, ...records]));
+    expect(stored).not.toMatch(/@|example\.org|Empieza|Programaci/);
+  });
+
+  it("stops at the daily cap, also for many copies at the same time", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    const results = await Promise.all(
+      Array.from({ length: DAILY_CAP + 5 }, (_, index) =>
+        answer(fixture("gmail-answer").replace("answer-1@", `answer-${index % 3}-${index}@`), to),
+      ),
+    );
+    expect(send).toHaveBeenCalledTimes(DAILY_CAP);
+    expect(results.filter(({ refusal }) => refusal?.includes(`limit is ${DAILY_CAP}`))).toHaveLength(5);
+    vi.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000 + 1, toFake: ["Date"] });
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toBeUndefined();
+  });
+
+  it("asks for a retry after a temporary failure and sends a repeated delivery once", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    send.mockRejectedValueOnce(Object.assign(new Error(VIEWER), { code: "E_RATE_LIMIT_EXCEEDED" }));
+    await expect(answer(fixture("gmail-answer"), to)).rejects.toThrow("njpbs-reply-relay: sending failed");
+    await answer(fixture("gmail-answer"), to);
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses when the mail service will never accept the answer", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    send.mockRejectedValueOnce(Object.assign(new Error(VIEWER), { code: "E_RECIPIENT_SUPPRESSED" }));
+    expect((await answer(fixture("gmail-answer"), to)).refusal).toMatch(/mail service refused/);
+  });
+});

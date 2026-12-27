@@ -76,7 +76,7 @@ function allowedMeteredCall(repoRoot, base, file, violation) {
   return ALLOWED_METERED_CALLERS[path]?.matches.includes(violation.match) === true;
 }
 
-export const SITE_SCAN_ROOTS = ["src", "scripts", "tests", "worker", "worker-fanout"];
+export const SITE_SCAN_ROOTS = ["src", "scripts", "tests", "worker", "worker-fanout", "worker-reply-relay"];
 
 export const REPO_SCAN_ROOTS = ["functions", "scripts", "tests", "qa", "packages", "admin", "cms-api"];
 
