@@ -845,7 +845,8 @@ def is_invented(group):
 def repair_timeless(words, decode, duration):
     """Decode the segments around each longer group without time again.
 
-    The model wrote its text over a short sound, so the words beside the group can be wrong too."""
+    The model wrote its text over a short sound, so the words beside the group can be wrong too. A segment with a loop that
+    stays is not heard again, because staff must see the loop."""
     repaired, done, tried = [], 0, 0
     for first, last in filter(is_invented, timeless_groups(words)):
         if first < tried:
@@ -857,8 +858,10 @@ def repair_timeless(words, decode, duration):
         tried = last
         start = float(words[first - 1]['end']) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
-        fresh = join_pieces(decode(start, end)) if end - start >= 1 else []
-        if fresh and not looped_passages(fresh) and not any(map(is_invented, timeless_groups(fresh))):
+        looped = any(word['confidence'] == 0 for word in words[first:last])
+        pieces = decode(start, end) if end - start >= 1 and not looped else []
+        fresh = join_pieces(pieces)
+        if fresh and not looped_passages(pieces) and not any(map(is_invented, timeless_groups(fresh))):
             repaired += words[done:first] + fresh
             done = last
     return repaired + words[done:]

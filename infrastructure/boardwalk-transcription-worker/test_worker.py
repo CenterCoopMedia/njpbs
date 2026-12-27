@@ -937,15 +937,16 @@ class InventedWordsTests(unittest.TestCase):
         self.assertEqual(worker.repair_timeless(words, decode, 60.0), words[:4] + right + words[12:])
         decode.assert_called_once_with(2.0, 4.0)
         # A second try that has the same fault, a loop or no words is not used.
-        for bad in (segments(invented), timed('we are here ' * 4), []):
+        inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
+        for bad in (segments(invented), timed('we are here ' * 4), inside_a_word, []):
             self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0), words)
         # The segment goes to the end of the recording. Two groups in it are heard one time.
         words = segments(invented + ' and' + ' then:0' * 3)
         decode = Mock(return_value=[])
         worker.repair_timeless(words, decode, 60.0)
         decode.assert_called_once_with(0.0, 60.0)
-        # One or two words without time, and a segment of less than a second, are not heard again.
-        for words in (segments('Oh, did:0 you?'), segments(before, 'a:0 b:0 c:0', after)):
+        # One or two words without time, a segment of less than a second, and one with a loop that stays are not heard again.
+        for words in (segments('Oh, did:0 you?'), segments(invented + ' no:0.5:0' * 12), segments(before, 'a:0 b:0 c:0', after)):
             self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0), words)
 
     def test_the_next_word_starts_the_segment_of_a_dropped_word(self):
