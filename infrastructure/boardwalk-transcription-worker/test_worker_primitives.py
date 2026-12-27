@@ -18,7 +18,7 @@ def numpy_result_child(connection, *_):
               'text': np.str_('synthetic word ' + str(index) + ' x' * 60),
               'confidence': np.float32(.875)} for index in range(18000)]
     turns = [(np.float64(0), np.float64(4500), 'A')]
-    regular = turns + [(np.float64(.0625), np.float64(.1875), 'B')]
+    regular = turns + [(np.float64(.0625), np.float64(.625), 'B')]
     try:
         connection.send(('stage', 'finalizing'))
         result = worker.assign_speakers(words, turns, 2, regular)

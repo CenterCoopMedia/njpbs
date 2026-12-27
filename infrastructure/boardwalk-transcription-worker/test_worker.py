@@ -305,9 +305,16 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
             with self.subTest(text):
                 segment, = worker.assign_speakers([{'start': 1, 'end': 2, 'text': ' ' + text, 'confidence': 0.5}], [(0, 3, 'A')], 2)
                 self.assertEqual((segment['text'], [word['text'] for word in segment['words']]), (expected, expected.split()))
-        self.assertEqual(worker.station_words({'startSeconds': 1, 'endSeconds': 2, 'text': 'NJPBS,', 'confidence': 0.5}),
-                         [{'startSeconds': 1, 'endSeconds': 1.5, 'text': 'NJ', 'confidence': 0.5},
-                          {'startSeconds': 1.5, 'endSeconds': 2, 'text': 'PBS,', 'confidence': 0.5}])
+
+    def test_the_two_words_of_the_station_stay_in_the_order_of_time(self):
+        def times(*words):
+            segment, = worker.assign_speakers(
+                [{'start': start, 'end': end, 'text': text} for start, end, text in words], [(0, 60, 'A')], 2, None, 60)
+            return [(word['startSeconds'], word['endSeconds'], word['text']) for word in segment['words']]
+        self.assertEqual(times((1, 2, 'NJPBS,')), [(1, 1.5, 'NJ'), (1.5, 2, 'PBS,')])
+        # The model gives some words no length, and a last word can end just after the recording.
+        self.assertEqual(times((5, 5, 'NJPBS'), (5, 6, 'news')), [(5, 5, 'NJ'), (5, 5.01, 'PBS'), (5, 6, 'news')])
+        self.assertEqual(times((59.95, 60.09, 'NJPBS')), [(59.95, 60, 'NJ'), (60, 60.09, 'PBS')])
 
     def test_lost_lease_stops_before_checkpoint_request(self):
         class Broker:

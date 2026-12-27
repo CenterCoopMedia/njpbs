@@ -652,13 +652,16 @@ def settle_borders(words, speakers):
     return speakers
 
 
-def station_words(word):
-    """The word, or two words with half of its time each when it has the name of the station: "NJPBS's" is "NJ PBS's"."""
-    texts = STATION.sub('NJ PBS', word['text']).split(' ')
-    if len(texts) != 2:
+def station_words(word, latest):
+    """The word, or two words with half of its time each when it has the name of the station: "NJPBS's" is "NJ PBS's".
+
+    The second one starts at `latest` or before, because Boardwalk refuses a word that starts after the next one."""
+    if not STATION.search(word['text']):
         return [word]
-    middle = (word['startSeconds'] + word['endSeconds']) / 2
-    return [{**word, 'text': texts[0], 'endSeconds': middle}, {**word, 'text': texts[1], 'startSeconds': middle}]
+    first, second = STATION.sub('NJ PBS', word['text']).split(' ', 1)
+    start = word['startSeconds']
+    middle = max(start, min(latest, (start + word['endSeconds']) / 2))
+    return [{**word, 'text': first, 'endSeconds': middle}, {**word, 'text': second, 'startSeconds': middle}]
 
 
 def assign_speakers(words, turns, max_speakers, regular_turns=None,
@@ -704,7 +707,8 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
     for segment, count in zip(segments, overlapping):
         segment['overlappingSpeech'] = count > MAX_UNMARKED_OVERLAPS or count == len(segment['words'])
         # After the speakers, so a change of speaker never comes inside the name.
-        segment['words'] = [part for word in segment['words'] for part in station_words(word)]
+        starts = [*(word['startSeconds'] for word in segment['words'][1:]), duration_seconds]
+        segment['words'] = [part for word, latest in zip(segment['words'], starts) for part in station_words(word, latest)]
         segment['text'] = ' '.join(word['text'] for word in segment['words'])
     return segments
 
