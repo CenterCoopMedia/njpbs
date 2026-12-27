@@ -656,6 +656,73 @@ class RepeatedWordsTests(unittest.TestCase):
         self.assertNotIn('Complete', [call.args[0] for call in broker.call.call_args_list])
 
 
+def spoken(text, start=0.0):
+    return [{'text': ' ' + word, 'start': start + index, 'end': start + index + 0.5, 'confidence': 0.9}
+            for index, word in enumerate(text.split())]
+
+
+class LoopedPhraseTests(unittest.TestCase):
+    def test_finds_a_phrase_that_loops_and_its_place(self):
+        for case in json.loads(Path(__file__).with_name('fixtures').joinpath('looped-phrases.json').read_text()):
+            before, phrase = len(case['before'].split()), len(case['phrase'].split()) * case['times']
+            words = spoken(' '.join([case['before'], *[case['phrase']] * case['times'], case['after']]))
+            with self.subTest(case['name']):
+                self.assertEqual(worker.looped_passages(words), [(before, before + phrase)] if case['looped'] else [])
+        self.assertEqual(worker.looped_passages([]), [])
+        # A repeat that stops halfway belongs to the passage, unless its words start the next loop.
+        self.assertEqual(worker.looped_passages(spoken('we are here ' * 4 + 'we are gone')), [(0, 14)])
+        self.assertEqual(worker.looped_passages(spoken('we are here ' * 4 + 'we need help ' * 4)), [(0, 12), (12, 24)])
+
+    def test_decodes_only_the_looped_passages_again(self):
+        loop = 'we are here ' * 4
+        words = spoken('good evening ' + loop + 'and now ' + loop)
+        heard = []
+
+        def decode(start, end):
+            heard.append((start, end))
+            return spoken('the real words', start)
+
+        fixed, looped = worker.repair_loops(words, decode, 30.0)
+        self.assertEqual(''.join(word['text'] for word in fixed), ' good evening the real words and now the real words')
+        # From the end of the word before the loop to the start of the word after it, or to the end of the recording.
+        self.assertEqual(heard, [(1.5, 14.0), (15.5, 30.0)])
+        self.assertEqual(looped, 0)
+        heard.clear()
+        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0)
+        self.assertEqual(heard, [(0.0, 12.0), (12.0, 30.0)])
+
+    def test_keeps_and_marks_a_passage_that_still_loops(self):
+        words = spoken('good evening ' + 'we are here ' * 4 + 'and now')
+        crowded = [{**word, 'start': 1.6, 'end': 1.6} if index >= 2 else word for index, word in enumerate(words)]
+        # The second try can hear nothing. The last passage has no time for its words, so there is no second try.
+        for words, again in ((words, spoken('we are here ' * 5)), (words, []), (crowded, AssertionError())):
+            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0)
+            self.assertEqual([word['text'] for word in fixed], [word['text'] for word in words])
+            self.assertEqual([word['confidence'] for word in fixed], [0.9] * 2 + [0.0] * 12 + [0.9] * 2)
+            self.assertEqual(looped, 12)
+        self.assertEqual(worker.transcript([], fixture(), looped=12)['loopedWords'], 12)
+
+    def test_a_passage_is_decoded_alone_with_its_own_times(self):
+        part = SimpleNamespace(words=[SimpleNamespace(start=0.5, end=1.0, word=' one', probability=0.8),
+                                      SimpleNamespace(start=1.5, end=2.4, word=' two', probability=0.7)])
+        model = Mock()
+        model.transcribe.return_value = ([part], None)
+        audio = list(range(16000 * 10))
+        words = worker.decode_words(model, audio, 'en', Mock(), 4.0, 6.0)
+        self.assertEqual([(word['start'], word['end'], word['text']) for word in words], [(4.5, 5.0, ' one'), (5.5, 6.0, ' two')])
+        self.assertEqual(model.transcribe.call_args.args[0], audio[64000:96000])
+        self.assertIs(model.transcribe.call_args.kwargs['condition_on_previous_text'], False)
+        # A recording of less than a second still has its words.
+        self.assertEqual(len(worker.decode_words(model, audio[:12000], 'en', Mock())), 2)
+        # A last word that starts or ends just after the recording keeps its length, or the whole attempt fails.
+        for start in (0.0, 8.0):
+            part.words[1].start, part.words[1].end = 10.0 - start, 10.05 - start
+            last = worker.decode_words(model, audio, 'en', Mock(), start, 10.0)[-1]
+            self.assertAlmostEqual(last['start'], 10.0)
+            self.assertAlmostEqual(last['end'], 10.05)
+            self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
+
+
 class JobLogTests(unittest.TestCase):
     def outcome(self, broker=None, job=None, result=(), **transcribe):
         args = Mock(work_dir=None, asr_model=None, diarization_model=None)

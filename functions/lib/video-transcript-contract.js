@@ -537,7 +537,9 @@ function transcriptSummary(job) {
     durationSeconds: job.durationSeconds,
     totalSegments: job.totalSegments ?? 0,
     // The mark ends when a person has checked the transcript.
-    ...(job.doubtful && job.reviewedRevision !== revision ? { doubtful: true } : {}),
+    ...(job.doubtful && job.reviewedRevision !== revision
+      ? { doubtful: true, ...(job.loopedWords ? { loopedWords: job.loopedWords } : {}) }
+      : {}),
     editRevision: job.editRevision ?? 0,
     speakerNames: job.speakerNames ?? {},
     speakerRoles: job.speakerRoles ?? {},

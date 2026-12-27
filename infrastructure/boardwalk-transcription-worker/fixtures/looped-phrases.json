@@ -1,0 +1,58 @@
+[
+  {
+    "name": "a phrase of 3 words, 4 times",
+    "before": "good evening",
+    "phrase": "we are here",
+    "times": 4,
+    "after": "and now the weather",
+    "looped": true
+  },
+  {
+    "name": "a phrase of 8 words, 11 times, with other signs and capitals",
+    "before": "",
+    "phrase": "And the bus will stop at the corner,",
+    "times": 11,
+    "after": "",
+    "looped": true
+  },
+  {
+    "name": "a phrase of 12 words, 4 times",
+    "before": "so",
+    "phrase": "one two three four five six seven eight nine ten eleven twelve",
+    "times": 4,
+    "after": "thanks",
+    "looped": true
+  },
+  {
+    "name": "one word, 12 times",
+    "before": "she said",
+    "phrase": "no",
+    "times": 12,
+    "after": "and left",
+    "looped": true
+  },
+  {
+    "name": "a phrase said 3 times",
+    "before": "",
+    "phrase": "we want better schools for every child",
+    "times": 3,
+    "after": "today",
+    "looped": false
+  },
+  {
+    "name": "a short phrase, 11 words in all",
+    "before": "he said",
+    "phrase": "no",
+    "times": 11,
+    "after": "and left",
+    "looped": false
+  },
+  {
+    "name": "the same phrase with other words between",
+    "before": "",
+    "phrase": "we will build it here my friends and",
+    "times": 1,
+    "after": "then we will build it here my neighbors and we will build it here my family",
+    "looped": false
+  }
+]

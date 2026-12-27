@@ -71,9 +71,11 @@ request. `functions/lib/video-transcript-drafts.js` explains the queue. In short
   request for the local worker takes over the unfinished draft. A paid request ends it.
 - Drafts give no email, no notice and no activity log line.
 
-A finished local transcript keeps `lowConfidenceShare` and `missedSpeechSeconds`.
+A finished local transcript keeps `lowConfidenceShare`, `missedSpeechSeconds` and
+`loopedWords`.
 Boardwalk marks it as doubtful when more than 15% of its words have a confidence
-below 0.5, or when 10 seconds of speech or more between two words have no words.
+below 0.5, when 10 seconds of speech or more between two words have no words, or when
+a phrase still comes again and again after a second try. The editor names that passage.
 Check both limits after the first 100 drafts. A review by staff ends the mark.
 Staff can make a doubtful transcript again for free while nobody has reviewed, edited
 or approved it: New transcript in the transcript settings sends its ID as `newAttemptOf`.

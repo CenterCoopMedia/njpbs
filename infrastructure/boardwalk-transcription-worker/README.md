@@ -39,13 +39,32 @@ A transcript is a failed attempt when more than half of its words only repeat th
 
 The numbers and their reasons are beside `REPEATED_WORD_SHARE` in `worker.py`. A recording where one word fills more than half of the speech, for example a long chant, gets no free transcript.
 
+## Looped phrases
+
+The model can say one phrase again and again and lose the speech at that place. The cause that faster-whisper names is `condition_on_previous_text`: each window of sound starts with the text of the window before it, and an error repeats. The worker sets it to false.
+
+Measured on the AMD host on December 26, 2026, one job at a time, with public recordings: two newscasts of 27 minutes, a 5-minute and a 3-minute arts report, and 15 minutes each of two parades.
+
+| Recording | Seconds, before and after | Words | Gaps over 2 s, in seconds | Words with no length |
+| --- | --- | --- | --- | --- |
+| Newscast 1 | 432, 199 | 4222, 4128 | 15.8, 12.5 | 111, 10 |
+| Newscast 2 | 459, 233 | 4577, 4737 | 14.8, 6.3 | 119, 18 |
+| Arts report 1 | 100, 31 | 671, 621 | 86.6, 75.4 | 75, 2 |
+| Arts report 2 | 65, 23 | 465, 459 | 9.2, 9.3 | 16, 1 |
+| Parade 1 | 65, 52 | 334, 352 | 734.1, 727.4 | 25, 16 |
+| Parade 2 | 169, 83 | 1641, 1590 | 32.1, 34.5 | 60, 13 |
+
+Words with no length are words that the model adds without sound for them, so fewer words is not lost speech. A third run added `repetition_penalty=1.1`. It had more gaps than the second run in five of the six recordings, and the same in the other, so the worker does not use it. None of these recordings had an invented loop with either setting. The one passage that the check found was a real "thank you, thank you" at a parade.
+
+The worker then looks for a phrase of 1 to 12 words that comes at least 4 times in a row, with 12 words or more in all. It decodes that passage again alone, from the end of the word before it to the start of the word after it. When the passage still loops, or the second try hears no words, the text stays, because people do repeat themselves. Its words get the confidence 0, the result has their number in `loopedWords`, and Boardwalk marks the transcript as doubtful and the passage in the editor.
+
 ## Language and missing words
 
 A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.
 
 Each result has `missedSpeechSeconds`: the most seconds of speech between two words that follow each other. The speech comes from the silence filter. A recording without speech gives an empty transcript.
 
-Deploy Functions before you update a worker, because older Functions refuse these fields and the error code `repeated_words`.
+Deploy Functions before you update a worker, because older Functions refuse these fields, `loopedWords` and the error code `repeated_words`.
 
 ## Relay link
 

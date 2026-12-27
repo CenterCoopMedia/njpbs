@@ -23,6 +23,17 @@ describe("broadcast transcript review", () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mark transcript reviewed" })); });
   expect(onSave).toHaveBeenCalledWith({ revision: 3, reviewed: true });
  });
+ it("names a passage where a phrase comes again and again", () => {
+  const word = (confidence: number) => ({ startSeconds: 1, endSeconds: 2, text: "here", confidence });
+  const marked = (confidence: number, loopedWords?: number) => ({ ...response, transcript: { ...response.transcript, loopedWords }, segments: [{ ...response.segments![0], words: [word(0.9), word(confidence)] }] });
+  const view = setup(marked(0, 12));
+  expect(screen.getByText(/Phrase repeats, check the video/)).toBeInTheDocument();
+  // A paid service can give a word the confidence 0 too.
+  for (const other of [marked(0.1, 12), marked(0)]) {
+   view.rerender(<TranscriptEditor {...view.props} response={other} />);
+   expect(screen.queryByText(/Phrase repeats/)).not.toBeInTheDocument();
+  }
+ });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();
   expect(screen.getByText("Speaker uncertain · Overlapping speech")).toBeInTheDocument();

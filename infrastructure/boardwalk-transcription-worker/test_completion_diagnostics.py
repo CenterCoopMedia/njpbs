@@ -6,6 +6,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 import urllib.error
+import warnings
 
 import worker
 
@@ -17,6 +18,8 @@ _environment_patch = patch.dict(os.environ, {"BOARDWALK_INPUT_HOST": INPUT_HOST}
 
 
 def setUpModule():
+    # Python can report an unclosed answer at any moment, also into an output that a test reads.
+    warnings.simplefilter('ignore', ResourceWarning)
     _environment_patch.start()
     _broker_patch.start()
     _host_patch.start()

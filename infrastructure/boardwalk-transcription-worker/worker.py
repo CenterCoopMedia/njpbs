@@ -53,6 +53,11 @@ GPU_LOCK = Path('/run/lock/gpu.lock')
 # functions/lib/video-transcript-worker.js, and a test there keeps the numbers equal.
 REPEATED_WORD_SHARE = 0.5
 MIN_REPEATED_WORDS = 30
+# The model can also say one phrase again and again, and lose what was said there. Of 18 drafts with more than 60 words, 7
+# had a phrase of 3 to 8 words that came 4 to 11 times in a row, 12 to 55 words in all.
+MAX_PHRASE_WORDS = 12
+MIN_PHRASE_TIMES = 4
+MIN_LOOPED_WORDS = 12
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -475,10 +480,57 @@ def missed_speech_seconds(words, speech):
                      for (_, before), (after, _) in zip(times, times[1:])))
 
 
+def word_keys(words):
+    """The words without capitals and signs. A word of only signs, such as "!!!", stays as it is."""
+    return [re.sub(r'[\W_]', '', text) or text for text in (word['text'].strip().lower() for word in words)]
+
+
+def looped_passages(words):
+    """The passages, as (first, after last), where one phrase comes again and again."""
+    keys = word_keys(words)
+    passages = []
+    first = 0
+    while first < len(keys):
+        last = whole = first
+        for size in range(1, MAX_PHRASE_WORDS + 1):
+            end = first + size
+            while end < len(keys) and keys[end] == keys[end - size]:
+                end += 1
+            length = (end - first) // size * size
+            if length >= max(MIN_LOOPED_WORDS, MIN_PHRASE_TIMES * size):
+                last, whole = max((last, whole), (end, first + length))
+        if last > first:
+            if passages and passages[-1][1] > first:
+                passages[-1] = (passages[-1][0], first)
+            passages.append((first, last))
+        # The start of one more repeat belongs to the passage, but it can also start the next one.
+        first = max(whole, first + 1)
+    return passages
+
+
+def repair_loops(words, decode, duration):
+    """Decode each looped passage again on its own. Return the words, and how many of them still loop."""
+    repaired, done, looped, end = [], 0, 0, 0.0
+    for first, last in looped_passages(words):
+        # Speech can be lost around the loop, so take everything between the words beside it.
+        # Two loops can touch, and no sound is decoded for both: that would put the words out of order.
+        start = max(end, float(words[first - 1]['end'])) if first else 0.0
+        end = float(words[last]['start']) if last < len(words) else duration
+        # Less than a second cannot hold the phrase that many times.
+        fresh = decode(start, end) if end - start >= 1 else None
+        if not fresh or looped_passages(fresh):
+            # People do repeat themselves, and no words at all can be a miss. The text stays, and the mark sends staff to
+            # the video.
+            fresh = [{**word, 'confidence': 0.0} for word in words[first:last]]
+            looped += len(fresh)
+        repaired += words[done:first] + fresh
+        done = last
+    return repaired + words[done:], looped
+
+
 def repeats_one_word(words):
     """Whether most words only repeat the word before them."""
-    # A word of only signs, such as "!!!", stays as it is.
-    keys = [re.sub(r'[\W_]', '', text) or text for text in (word['text'].strip().lower() for word in words)]
+    keys = word_keys(words)
     repeated = sum(word == previous for previous, word in zip(keys, keys[1:]))
     return repeated >= MIN_REPEATED_WORDS and repeated > REPEATED_WORD_SHARE * len(keys)
 
@@ -589,10 +641,28 @@ def limit_torch_memory(torch):
     torch.cuda.set_per_process_memory_fraction(min(1.0, TORCH_MEMORY_BYTES / total))
 
 
-def transcript(segments, job, missed=0):
+def transcript(segments, job, missed=0, looped=0):
     """The result of a job, as the broker reads it."""
-    return {'segments': segments, 'missedSpeechSeconds': missed,
+    return {'segments': segments, 'missedSpeechSeconds': missed, 'loopedWords': looped,
             **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
+
+
+def decode_words(model, audio, language, lease, start=0.0, end=math.inf):
+    """The words that the model hears from `start` to `end`."""
+    # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
+    end = end if end < len(audio) / 16000 else math.inf
+    sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
+    # The text of the window before it can put the model in a loop. Measured: see the README.
+    result, _ = model.transcribe(sound, language=language, beam_size=5, word_timestamps=True, vad_filter=True,
+                                 condition_on_previous_text=False)
+    words = []
+    for segment in result:
+        lease.check()
+        words.extend({'start': min(end, start + w.start), 'end': min(end, start + w.end), 'text': w.word,
+                      'confidence': w.probability} for w in segment.words or [])
+        if len(words) > 200_000:
+            raise ValueError('local_processing_failed')
+    return words
 
 
 def transcribe(path, job, lease, asr_path, diarization_path):
@@ -629,14 +699,9 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         if job.get('detectLanguage'):
             _, _, probabilities = model.detect_language(audio, vad_filter=True, language_detection_segments=4)
             job = {**job, 'languageCode': heard_language(probabilities)}
-        result, _ = model.transcribe(audio, language=job['languageCode'].split('-')[0],
-            beam_size=5, word_timestamps=True, vad_filter=True)
-        words = []
-        for segment in result:
-            lease.check()
-            words.extend({'start': w.start, 'end': w.end, 'text': w.word, 'confidence': w.probability} for w in segment.words or [])
-            if len(words) > 200_000:
-                raise ValueError('local_processing_failed')
+        def decode(start=0.0, end=math.inf):
+            return decode_words(model, audio, job['languageCode'].split('-')[0], lease, start, end)
+        words, looped = repair_loops(decode(), decode, len(audio) / 16000)
     finally:
         del model
         gc.collect()
@@ -664,7 +729,7 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         torch.cuda.empty_cache()
     lease.checkpoint('finalizing')
     return transcript(assign_speakers(words, turns, job['maxSpeakers'], regular_turns, job['durationSeconds']),
-                      job, missed)
+                      job, missed, looped)
 
 
 def unavailable_words(passage):
