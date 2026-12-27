@@ -9,6 +9,7 @@ const { parseSourceMediaRendition } = require("./source-media-rendition");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { captionCues, editCaptions, numberedCaptions } = require("./video-caption-cues");
 const { captionPlace, parseCaptionEdits } = require("./caption-edits");
+const { nameSuggestions } = require("./video-transcript-names");
 const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
@@ -602,6 +603,7 @@ function transcriptPage(job, segments, cursor) {
     }
   }
   const end = Math.min(offset + PAGE_SIZE, segments.length);
+  const known = job.knownNames ?? [];
   return {
     ...transcriptSummary(job),
     captionVersion: captions,
@@ -612,7 +614,11 @@ function transcriptPage(job, segments, cursor) {
         ...Object.keys(job.speakerRoles ?? {}),
       ]),
     ],
-    segments: segments.slice(offset, end).map((segment, index) => ({ ...segment, index: offset + index })),
+    segments: segments.slice(offset, end).map((segment, index) => {
+      // The marks end when a person has checked the transcript.
+      const suggestions = job.reviewedRevision === (job.editRevision ?? 0) ? [] : nameSuggestions(segment.text, known);
+      return { ...segment, index: offset + index, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
+    }),
     captions: pageCaptions(segments, offset, end),
     nextCursor:
       end < segments.length

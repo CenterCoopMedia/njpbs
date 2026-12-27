@@ -1,0 +1,280 @@
+"use strict";
+
+// The names that Boardwalk knows for one video, to find a wrong spelling in its free transcript.
+//
+// - Only text that a person typed gives a name. A name that only a transcript contains never enters the list, or one
+//   mistake would mark the right name in every later video.
+// - The video itself and the published stories are read when a worker claims the job. Nothing copies them, so a changed
+//   title or a withdrawn story counts at once.
+// - NAMES holds what staff typed in the transcript editor: one row for each video, replaced at each save.
+// - A suggestion never changes the text. Staff choose it and save it.
+
+const { firestoreDocumentBytes } = require("./document-size");
+const { parseSourceMediaAsset } = require("./source-media-contract");
+
+const NAMES = "mediaTranscriptNames/list";
+// Firestore refuses a document over 1 MiB. The oldest rows make room.
+const MAX_LIST_BYTES = 900_000;
+const MAX_KNOWN = 200;
+const MAX_NAME_CHARACTERS = 80;
+const MAX_NAMES_PER_VIDEO = 60;
+const STORIES = 10;
+
+const words = (text) => new Set(text.split(" "));
+// A capital letter does not make these a name at the start of a sentence.
+const OPENERS = words(
+  "a an the and but or so if when while what who where why how as at by for from in on of to with after before about " +
+    "this that these those he she it we they you my our his her its their is are was were do does did not no yes now " +
+    "then there here also just all some many more most one two three can could will would should have has had let " +
+    "el la los las un una y o pero que es se lo por para con como este esta eso en de del al su sus hay no sí",
+);
+// These have a capital letter and are not names.
+const COMMON = words(
+  "i i'm i've i'll i'd monday tuesday wednesday thursday friday saturday sunday january february march april may june " +
+    "july august september october november december",
+);
+const CONNECTORS = words("of the de del la las los da van von der bin al");
+const TITLES = words("gov sen rep dr mr mrs ms st rev sgt lt jr sr no mt ft prof");
+// Words that staff type for a voice without a name.
+const VOICE_WORDS = words(
+  "speaker voice unknown narrator narration host cohost anchor reporter interviewer interviewee guest man woman male " +
+    "female person people child boy girl crowd audience announcer moderator caller student teacher off camera new the and",
+);
+
+const strip = (word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+const isCapital = (word) => /^\p{Lu}/u.test(word) && !COMMON.has(word.toLowerCase());
+/** The name without capitals, accents, spaces and signs. */
+const nameKey = (name) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Whether the text has these words in this order, whatever their capitals and signs. */
+function saysWords(text, name) {
+  const keys = (value) => ` ${value.split(/\s+/u).map(nameKey).filter(Boolean).join(" ")} `;
+  return keys(text).includes(keys(name));
+}
+
+/** Runs of words with a capital letter, such as "Phil Murphy" or "Pine Barrens". */
+function namesIn(text) {
+  const names = [];
+  let run = [];
+  let opens = true;
+  let atStart = false;
+  const close = () => {
+    while (run.length && CONNECTORS.has(run.at(-1).toLowerCase())) run.pop();
+    if (atStart) while (run.length && OPENERS.has(run[0].toLowerCase())) run.shift();
+    // One word at the start of a sentence can be any word.
+    const known = run.length > 1 || !atStart || /^\p{Lu}{2,}$/u.test(run[0] ?? "");
+    const name = run.join(" ");
+    if (run.length && known && name.length > 1 && name.length <= MAX_NAME_CHARACTERS) names.push(name);
+    run = [];
+  };
+  for (const raw of (text ?? "").split(/(\n)|\s+/u).filter(Boolean)) {
+    const word = strip(raw).replace(/['’]s$/u, "");
+    if (!word) {
+      close();
+      opens ||= raw === "\n" || /[.!?]/u.test(raw);
+      continue;
+    }
+    if (/^[^\p{L}\p{N}]/u.test(raw)) close();
+    const capital = isCapital(word);
+    // "Route 9" is a name and "9" is not.
+    if (capital || (run.length && (CONNECTORS.has(word) || /^\d+$/u.test(word)))) {
+      if (!run.length) atStart = opens;
+      run.push(word);
+    } else close();
+    const shortened = /\.$/u.test(raw) && (TITLES.has(word.toLowerCase()) || /^\p{Lu}(\.\p{Lu})*$/u.test(word));
+    opens = !shortened && /[.!?:]["'”’)]*$/u.test(raw);
+    if (!shortened && !raw.endsWith(word)) close();
+  }
+  close();
+  return names;
+}
+
+/** Most words of a headline can have a capital letter. Then the capitals do not show the names. */
+function isHeadline(text) {
+  const long = text
+    .split(/\s+/u)
+    .map(strip)
+    .filter((word) => word.length > 3);
+  return long.length > 3 && long.filter(isCapital).length > 0.6 * long.length;
+}
+
+/** A speaker name that staff typed, or null for "Speaker 2" and "Male voice". */
+function speakerName(value) {
+  const name = value.replace(/\s+/gu, " ").trim();
+  const parts = name.split(" ").map((part) => strip(part).toLowerCase());
+  const generic = parts.every((part) => !part || /\d/u.test(part) || VOICE_WORDS.has(part));
+  return generic || !/\p{Lu}/u.test(name) || name.length > MAX_NAME_CHARACTERS ? null : name;
+}
+
+/** The number of letters to change, add or take out to make one text into the other. */
+function distance(a, b) {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++)
+      row.push(Math.min(row[j - 1] + 1, previous[j] + 1, previous[j - 1] + Number(a[i - 1] !== b[j - 1])));
+    previous = row;
+  }
+  return previous.at(-1);
+}
+/** Whether two spellings can be the same name. */
+function isClose(one, other) {
+  const [a, b] = [nameKey(one), nameKey(other)];
+  return a !== b && distance(a, b) <= 0.3 * Math.max(a.length, b.length);
+}
+
+/** The share of letters that differ between two words or names. */
+const difference = (a, b) => distance(nameKey(a), nameKey(b)) / Math.max(nameKey(a).length, nameKey(b).length, 1);
+
+/**
+ * Names in the text that are close to a known name and not equal to it. The text stays as it is: staff decide. One word
+ * counts only beside the last word of a name, because first names are often close to each other.
+ */
+function nameSuggestions(text, known) {
+  const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
+  return unique(namesIn(text)).flatMap((from) => {
+    const parts = from.split(" ");
+    if (!text.includes(from) || parts.every((part) => right.has(nameKey(part)))) return [];
+    const [best] = known
+      .flatMap((name) => {
+        const whole = name.split(" ");
+        const to = parts.length === whole.length ? name : parts.length === 1 && from.length > 4 ? whole.at(-1) : null;
+        if (!to || nameKey(to)[0] !== nameKey(from)[0]) return [];
+        const pairs = to.split(" ").map((word, index) => difference(word, parts[index]));
+        const total = difference(from, to);
+        return total <= 0.34 && Math.max(...pairs) <= 0.5 ? [{ from, to, total }] : [];
+      })
+      .sort((a, b) => a.total - b.total);
+    return best ? [{ from: best.from, to: best.to }] : [];
+  });
+}
+
+const unique = (names) => [...new Map(names.map((name) => [nameKey(name), name])).values()].filter(nameKey);
+
+/** What the saved transcript of one video teaches. `before` holds the words of the machine. */
+function taughtNames({ before, after, speakerNames }) {
+  const names = [];
+  const removed = [];
+  after.forEach((segment, index) => {
+    const machine = before[index];
+    if (!machine || machine.text === segment.text) return;
+    const old = namesIn(machine.text);
+    const now = namesIn(segment.text);
+    const keysOf = (list) => new Set(list.map(nameKey));
+    const [oldKeys, nowKeys] = [keysOf(old), keysOf(now)];
+    // The words must differ, or a moved full stop would make a machine name look like the name of a person.
+    const written = now.filter((name) => !oldKeys.has(nameKey(name)) && !saysWords(machine.text, name));
+    names.push(...written);
+    // A name can also go because staff cut the sentence. It is wrong only when staff wrote another spelling.
+    removed.push(...old.filter((name) => !nowKeys.has(nameKey(name)) && written.some((other) => isClose(name, other))));
+  });
+  const speakers = Object.values(speakerNames ?? {}).flatMap((name) => speakerName(name) ?? []);
+  const short = (list) => unique(list).slice(0, MAX_NAMES_PER_VIDEO);
+  return { speakers: short(speakers), names: short(names), removed: short(removed) };
+}
+
+const sameRow = (one, other) =>
+  ["tags", "speakers", "names", "removed"].every(
+    (field) => JSON.stringify(one?.[field] ?? []) === JSON.stringify(other[field]),
+  );
+
+/** The newest rows that fit in the list. */
+function newestRows(videos) {
+  let bytes = firestoreDocumentBytes({ videos: {} }, NAMES);
+  const rows = Object.entries(videos).sort(([, a], [, b]) => b.at - a.at);
+  const end = rows.findIndex(([id, row]) => (bytes += firestoreDocumentBytes({ [id]: row })) > MAX_LIST_BYTES);
+  return Object.fromEntries(end < 0 ? rows : rows.slice(0, end));
+}
+
+/** Replaces the row of the video after a save in the transcript editor. */
+async function learnNames({ firestore, job, before, after, now = Date.now() }) {
+  const taught = taughtNames({ before, after, speakerNames: job.speakerNames });
+  return firestore.runTransaction(async (tx) => {
+    const ref = firestore.doc(NAMES);
+    const videos = (await tx.get(ref)).data()?.videos ?? {};
+    const asset = (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data();
+    const row = { ...taught, tags: asset?.tags ?? [] };
+    const empty = !row.speakers.length && !row.names.length && !row.removed.length;
+    if (empty ? !videos[job.assetId] : sameRow(videos[job.assetId], row)) return false;
+    if (empty) delete videos[job.assetId];
+    else videos[job.assetId] = { ...row, at: now };
+    tx.set(ref, { videos: newestRows(videos) });
+    return true;
+  });
+}
+
+/** The names of the list for a video. Its own names come first, then those of related videos, then the frequent ones. */
+function listedNames(videos, { id, tags }) {
+  const own = new Set(tags.map(nameKey));
+  const removedAt = new Map();
+  const found = new Map();
+  for (const [video, row] of Object.entries(videos)) {
+    for (const name of row.removed) removedAt.set(nameKey(name), Math.max(row.at, removedAt.get(nameKey(name)) ?? 0));
+    const shared = video === id ? Infinity : row.tags.filter((tag) => own.has(nameKey(tag))).length;
+    for (const name of unique([...row.speakers, ...row.names])) {
+      const entry = found.get(nameKey(name)) ?? { shared: 0, videos: 0, at: 0 };
+      found.set(nameKey(name), {
+        name: row.at > entry.at ? name : entry.name,
+        shared: Math.max(shared, entry.shared),
+        videos: entry.videos + 1,
+        at: Math.max(row.at, entry.at),
+      });
+    }
+  }
+  return [...found]
+    .filter(([key, { at }]) => !(removedAt.get(key) >= at))
+    .map(([, entry]) => entry)
+    .filter((entry) => entry.shared || entry.videos > 1)
+    .sort((a, b) => Number(b.shared > a.shared) - Number(a.shared > b.shared) || b.videos - a.videos || b.at - a.at)
+    .map(({ name }) => name);
+}
+
+/** The names in the title, the description and the tags of the video itself. */
+function ownNames(asset) {
+  const title = isHeadline(asset.name) ? [] : namesIn(asset.name);
+  return [...title, ...namesIn(asset.description), ...asset.tags.filter((tag) => /\p{Lu}/u.test(tag))];
+}
+
+/** The newest published stories that share a tag with the video. */
+async function storyNames(firestore, tags) {
+  if (!tags.length) return [];
+  const stories = await firestore
+    .collection("cmsPosts")
+    .where("published.metadata.tags", "array-contains-any", tags)
+    .where("publiclyVisible", "==", true)
+    .orderBy("published.metadata.date", "desc")
+    .limit(STORIES)
+    .select(...["title", "excerpt", "summary", "credits"].map((field) => `published.metadata.${field}`))
+    .get();
+  return stories.docs.flatMap((row) => {
+    const { title = "", excerpt = "", summary = "", credits } = row.data().published.metadata;
+    const authors = Array.isArray(credits) ? credits.map((credit) => credit.displayName ?? credit.name ?? "") : [];
+    return [...authors, ...(isHeadline(title) ? [] : namesIn(title)), ...namesIn(excerpt), ...namesIn(summary)];
+  });
+}
+
+/** The names that people already typed for the video of this job, the most related ones first. */
+async function knownNamesFor({ firestore, job }) {
+  const snapshot = await firestore.collection("mediaSourceAssets").doc(job.assetId).get();
+  const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
+  if (!asset) return [];
+  const [stories, list] = await Promise.all([storyNames(firestore, asset.tags), firestore.doc(NAMES).get()]);
+  return unique([...ownNames(asset), ...stories, ...listedNames(list.data()?.videos ?? {}, asset)]).slice(0, MAX_KNOWN);
+}
+
+module.exports = {
+  NAMES,
+  namesIn,
+  speakerName,
+  taughtNames,
+  learnNames,
+  newestRows,
+  listedNames,
+  ownNames,
+  knownNamesFor,
+  nameSuggestions,
+};

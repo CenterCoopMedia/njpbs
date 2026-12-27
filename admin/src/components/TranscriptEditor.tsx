@@ -132,6 +132,12 @@ function alignmentStatus(
   }
 }
 
+/** Changes the whole name only, so "Sampel" stays in "Sampelton". */
+function replaceName(text: string, from: string, to: string) {
+  const name = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "gu"), () => to);
+}
+
 export function TranscriptEditor({
   pane = false,
   playbackSeconds,
@@ -497,6 +503,15 @@ export function TranscriptEditor({
     setSelecting(false);
     setSelected(new Set());
     setEditMode(mode);
+  }
+  /** Puts the known spelling in the text of the passage. Staff still save it. */
+  function putKnownName(passage: number, position: number, { from, to }: { from: string; to: string }) {
+    begin("text", undefined, passage);
+    setSegments((previous) =>
+      previous.map((entry, index) =>
+        index === position ? { ...entry, text: replaceName(entry.text, from, to) } : entry,
+      ),
+    );
   }
   function returnToCorrection() {
     const match = matches.findIndex((entry) => entry.id === activePassage);
@@ -891,6 +906,21 @@ export function TranscriptEditor({
                 )}
                 {id === playingId ? <span className="transcript-playing-label">Current passage</span> : null}
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
+                {canEdit && !selecting && (editMode === null || editMode === "text")
+                  ? segment.nameSuggestions
+                      ?.filter(({ from, to }) => replaceName(segment.text, from, to) !== segment.text)
+                      .map((suggestion) => (
+                        <Button
+                          key={suggestion.from}
+                          className="transcript-name-suggestion"
+                          variant="ghost"
+                          disabled={blocked}
+                          onClick={() => putKnownName(id, position, suggestion)}
+                        >
+                          Change “{suggestion.from}” to “{suggestion.to}”
+                        </Button>
+                      ))
+                  : null}
                 {captionChanges && !captionsOpen ? (
                   <p className="transcript-caption-changes">{captionChanges}</p>
                 ) : null}

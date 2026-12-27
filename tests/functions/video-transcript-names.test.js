@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import names from '../../functions/lib/video-transcript-names.js';
+import renditions from '../../functions/lib/source-media-rendition.js';
+import { collectNames } from '../../scripts/collect-transcript-names.mjs';
+import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
+
+const db = isolatedFirestore('transcript-names');
+const text = value => ({ text: value });
+const row = (fields, at = 1) => ({ speakers: [], names: [], removed: [], tags: [], at, ...fields });
+function asset(id, fields = {}) {
+  const value = { id, sourceId: 'video-library', objectKey: `objects/${id}.mxf`, objectVersionId: 'v1', sizeBytes: 100,
+    lifecycle: 'active', name: 'A walk with Ada Example', originalName: 'walk.mxf', nameSort: 'walk',
+    updatedAtSort: '2026-09-15T12:00:00Z', mimeType: 'application/mxf', kind: 'video', version: 1,
+    preview: 'download_only', rightsStatus: 'complete', tags: [], ...fields };
+  const prefix = `outputs/${renditions.sourceMediaRenditionId(value)}/attempt/`;
+  value.rendition = { schemaVersion: 1, state: 'ready', sourceObjectKey: value.objectKey, sourceObjectVersionId: 'v1',
+    sourceSizeBytes: 100, attemptId: 'attempt', updatedAt: '2026-09-15T12:00:00Z',
+    web: { objectKey: `${prefix}preview.mp4`, objectVersionId: 'web1', sizeBytes: 50, mimeType: 'video/mp4', durationSeconds: 60 },
+    poster: { objectKey: `${prefix}preview-poster.0000000.jpg`, objectVersionId: 'p1', sizeBytes: 5, mimeType: 'image/jpeg' } };
+  return value;
+}
+const story = (title, date, fields = {}, publiclyVisible = true) => ({ publiclyVisible,
+  published: { metadata: { title, date, tags: ['Rivers'], excerpt: '', summary: '', credits: [], ...fields } } });
+const forJob = (id = 'one') => names.knownNamesFor({ firestore: db, job: { assetId: id } });
+
+describe('names in a text', () => {
+  it.each([
+    ['Then Gov. Ada Example spoke in Sample Falls.', ['Gov. Ada Example', 'Sample Falls'].map(name => name.replace('.', ''))],
+    ['The river is high. Nobody knew. Example said so.', []],
+    ['We met Ada Example, Ben Sample and the University of the Arts.', ['Ada Example', 'Ben Sample', 'University of the Arts']],
+    ["It is Sample's idea on Monday, and I'm late on Route 9.", ['Sample', 'Route 9']],
+    ['La doctora vive en Villa del Mar. Pero Ana Ejemplo no.', ['Villa del Mar', 'Ana Ejemplo']],
+    [null, []],
+  ])('%s', (value, expected) => expect(names.namesIn(value)).toEqual(expected));
+
+  it('leaves out a headline, a file name and tags without a capital', () => {
+    const own = (name, tags = []) => names.ownNames({ name, description: null, tags });
+    expect(own('Governor Signs Sample River Cleanup Bill')).toEqual([]);
+    expect(own('nj_river_0412_v3.mp4', ['b-roll', 'Sample Falls'])).toEqual(['Sample Falls']);
+  });
+
+  it.each([['Speaker 2', null], ['Male voice', null], ['narrator', null], [' Ada  Example ', 'Ada Example'], ['Reporter Ada Example', 'Reporter Ada Example']])(
+    'a speaker with the name "%s"', (value, expected) => expect(names.speakerName(value)).toBe(expected));
+});
+
+describe('names that are close to a known name', () => {
+  const known = ['Ada Example', 'Ben Sample', 'Cleo Marsh', 'New York'];
+  it.each([
+    ['We met Ada Exampel here.', [{ from: 'Ada Exampel', to: 'Ada Example' }]],
+    ['Then the mayor, Sampel, spoke.', [{ from: 'Sampel', to: 'Sample' }]],
+    // Right names, a part of a right name, another person and another place.
+    ['We met Ada Example, and Sample of New York.', []],
+    ['We met Ida Sandoval in Newark, with Cleo Banks.', []],
+    // A first name alone says too little.
+    ['We met Clea there.', []],
+  ])('%s', (value, expected) => expect(names.nameSuggestions(value, known)).toEqual(expected));
+});
+
+describe('what a save teaches', () => {
+  const taught = (before, after, speakerNames = {}) =>
+    names.taughtNames({ before: before.map(text), after: after.map(text), speakerNames });
+
+  it('keeps names that a person wrote, and the spelling that the person replaced', () => {
+    expect(taught(['Now with Ada Exampel here.'], ['Now with Ada Example here.'], { spk_0: 'Ben Sample', spk_1: 'Speaker 2' }))
+      .toEqual({ speakers: ['Ben Sample'], names: ['Ada Example'], removed: ['Ada Exampel'] });
+  });
+  it('never takes a name that only the machine wrote', () => {
+    const nothing = { speakers: [], names: [], removed: [] };
+    expect(taught(['We met Ada Exampel.'], ['We met Ada Exampel.'])).toEqual(nothing);
+    // Another part of the passage changed, or a full stop moved.
+    expect(taught(['We met Ada Exampel on a boat.'], ['We met Ada Exampel on the boat.'])).toEqual(nothing);
+    expect(taught(['He left. Exampel stayed.'], ['He left, Exampel stayed.'])).toEqual(nothing);
+  });
+  it('does not call a name wrong because its sentence was cut', () => {
+    expect(taught(['We met Ada Example and Ben Sample.'], ['We met Ben Sample.']).removed).toEqual([]);
+  });
+});
+
+describe('the list', () => {
+  const listed = (videos, id = 'one', tags = ['Rivers']) => names.listedNames(videos, { id, tags });
+
+  it('puts related videos first, then names of several videos, and leaves out the others', () => {
+    expect(listed({
+      a: row({ speakers: ['Often Seen'] }), b: row({ speakers: ['Often Seen'] }), c: row({ speakers: ['Seen Once'] }),
+      d: row({ speakers: ['River Person'], tags: ['rivers'] }), one: row({ speakers: ['Own Person'] }),
+    })).toEqual(['Own Person', 'River Person', 'Often Seen']);
+  });
+  it('drops a name that staff replaced, until a later save brings it back', () => {
+    const videos = { a: row({ names: ['Ada Exampel'], tags: ['Rivers'] }, 1), b: row({ removed: ['Ada Exampel'] }, 2) };
+    expect(listed(videos)).toEqual([]);
+    expect(listed({ ...videos, c: row({ names: ['Ada Exampel'], tags: ['Rivers'] }, 3) })).toEqual(['Ada Exampel']);
+  });
+});
+
+describe('with the database', () => {
+  beforeEach(() => clearEmulatorFirestore(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
+    { method: 'DELETE' }, db));
+  const list = async () => (await db.doc(names.NAMES).get()).data()?.videos;
+  const save = (speakerNames, now, before = [], after = []) => names.learnNames({ firestore: db,
+    job: { assetId: 'one', speakerNames }, before: before.map(text), after: after.map(text), now });
+
+  it('replaces the row of the video at each save, and writes nothing when the names are the same', async () => {
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
+    expect(await save({}, 1)).toBe(false);
+    expect(await save({ spk_0: 'Ada Example' }, 2, ['We asked Ben Sampel.'], ['We asked Ben Sample.'])).toBe(true);
+    expect(await list()).toEqual({ one: { speakers: ['Ada Example'], names: ['Ben Sample'], removed: ['Ben Sampel'], tags: ['Rivers'], at: 2 } });
+    expect(await save({ spk_0: 'Ada Example' }, 3, ['We asked Ben Sampel.'], ['We asked Ben Sample.'])).toBe(false);
+    // Staff take the correction and the speaker back.
+    expect(await save({}, 4, ['We asked Ben Sampel.'], ['We asked Ben Sampel.'])).toBe(true);
+    expect(await list()).toEqual({});
+  });
+
+  it('knows the names of the video, the related published stories and the list, in that order', async () => {
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'], description: 'Filmed in Sample Falls.' }));
+    await Promise.all([
+      db.doc('cmsPosts/new').set(story('A day with Cleo Story', '2026-12-02', { credits: [{ kind: 'registered', authorId: 'a', displayName: 'Dan Author' }] })),
+      db.doc('cmsPosts/hidden').set(story('A day with Withdrawn Person', '2026-12-03', {}, false)),
+      db.doc('cmsPosts/other').set(story('A day with Unrelated Person', '2026-12-04', { tags: ['Music'] })),
+      db.doc(names.NAMES).set({ videos: { two: row({ speakers: ['Eve Speaker'], tags: ['Rivers'] }) } }),
+    ]);
+    expect(await forJob()).toEqual(['Ada Example', 'Sample Falls', 'Rivers', 'Dan Author', 'Cleo Story', 'Eve Speaker']);
+  });
+
+  it('knows at most 200 names, and none for a video that is gone', async () => {
+    const speakers = Array.from({ length: 26 * 9 }, (_, index) =>
+      `Person ${String.fromCharCode(65 + index % 26)}${String.fromCharCode(97 + Math.floor(index / 26))}lm`);
+    await db.doc('mediaSourceAssets/one').set(asset('one'));
+    await db.doc(names.NAMES).set({ videos: { one: row({ speakers }) } });
+    expect(await forJob()).toHaveLength(200);
+    expect(await forJob('missing')).toEqual([]);
+  });
+
+  it('drops the oldest rows before the list is too large for the database', async () => {
+    const speakers = Array.from({ length: 60 }, (_, index) => `${'Ä'.repeat(70)} ${index}`);
+    const videos = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`v${index}`, row({ speakers }, index)]));
+    const kept = Object.keys(names.newestRows(videos));
+    expect(kept[0]).toBe('v199');
+    expect(kept.length).toBeLessThan(200);
+    await db.doc(names.NAMES).set({ videos: names.newestRows(videos) });
+  });
+
+  it('collects the earlier speaker names once and keeps newer rows', async () => {
+    const job = (assetId, speakerNames, editedAt) => ({ assetId, speakerNames, editedAt, editRevision: 1 });
+    await Promise.all([
+      db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] })), db.doc('mediaSourceAssets/two').set(asset('two')),
+      db.doc('mediaSourceTranscriptJobs/a').set(job('one', { spk_0: 'Old Name' }, '2026-12-01T00:00:00.000Z')),
+      db.doc('mediaSourceTranscriptJobs/b').set(job('one', { spk_0: 'Ada Example' }, '2026-12-02T00:00:00.000Z')),
+      db.doc('mediaSourceTranscriptJobs/c').set(job('two', { spk_0: 'Ben Sample' }, '2026-12-02T00:00:00.000Z')),
+      db.doc(names.NAMES).set({ videos: { two: row({ speakers: ['Newer Name'] }) } }),
+    ]);
+    expect(await collectNames({ firestore: db })).toEqual({ transcripts: 3, videos: 2, added: 1, apply: false });
+    expect(Object.keys(await list())).toEqual(['two']);
+    await collectNames({ firestore: db, apply: true });
+    expect(await list()).toMatchObject({ one: { speakers: ['Ada Example'], tags: ['Rivers'] }, two: { speakers: ['Newer Name'] } });
+  });
+});

@@ -2143,9 +2143,19 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "cmsPosts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "published.metadata.tags", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "publiclyVisible", "order": "ASCENDING" },
+        { "fieldPath": "published.metadata.date", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [
+    { "collectionGroup": "mediaTranscriptNames", "fieldPath": "videos", "indexes": [] },
     { "collectionGroup": "cmsUsageEvents", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "cmsUsageEvents", "fieldPath": "events", "indexes": [] },
     { "collectionGroup": "cmsUsagePresence", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },

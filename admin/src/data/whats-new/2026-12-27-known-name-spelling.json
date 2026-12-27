@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "new",
+  "title": "Correct a name in a transcript with one click",
+  "body": "When a name in a new free transcript is close to a name that Boardwalk knows, the passage shows a button with the known spelling. The button puts that spelling in the text. Listen to the passage first, then save. If the transcript is right, leave the button: it goes away when you mark the transcript reviewed. Boardwalk never changes a name on its own.",
+  "prs": []
+}

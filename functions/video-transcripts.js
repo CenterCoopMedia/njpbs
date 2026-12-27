@@ -39,6 +39,7 @@ const {
   migratePendingTranscriptToLocal,
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
+const { learnNames } = require("./lib/video-transcript-names");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const {
   DRAFT_SWITCH,
@@ -226,6 +227,15 @@ async function editCachedTranscript({
     throw error;
   }
   if (job.editedOutputs) await processor.retireEdit(job, job.editedOutputs);
+  if (!request.captions) {
+    try {
+      const before = await processor.readOriginal(job);
+      await learnNames({ firestore, job: updated, before, after: content.segments });
+    } catch (error) {
+      // The save is done. The next save of this transcript teaches the same names.
+      log.warn("Transcript names were not kept", { jobId: job.id, code: error?.code ?? null });
+    }
+  }
   const current = await getTranscriptJob({ firestore, source, request, renditionBucket });
   assertTranscriptRevision(current, updated.editRevision, job.id);
   return { transcript: transcriptPage(updated, content.segments), cached: true };
