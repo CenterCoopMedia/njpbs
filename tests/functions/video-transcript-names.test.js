@@ -73,7 +73,8 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
 describe('a change that can correct a name', () => {
   const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
     'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
-    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Will Lu'];
+    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins', 'Will Lu',
+    'Cory Lobb', 'Mikie Lobb', 'Chris Lobb', 'Gabriela Lobb'];
   const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
   const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
 
@@ -82,6 +83,7 @@ describe('a change that can correct a name', () => {
     ['Dora Other', 'Cleo Marsh'], ['Samlington', 'Sam Lington'], ['Gov. J. Marche', 'Gov. Cleo Marsh'], ['VBZ', 'WXYZ'], ['WXYZS', 'WXYZ'],
     ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'],
     ['Will Li', 'Will Lu'], ['Mirroing', 'Mirro'],
+    ['Corey', 'Cory'], ['Mikey', 'Mikie'], ['Kris', 'Chris'],
   ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
 
   it.each([
@@ -93,7 +95,7 @@ describe('a change that can correct a name', () => {
     ['another form of the word', 'Congressman', 'Congress'], ['the people of a place', 'Jerseyans', 'Jersey'], ['a word that sounds different', 'The building', 'Government'],
     ['another form of the word', 'Democrat', 'Democrats'],
     ['the end of a sentence', 'Marche. Thank you, Aja', 'Marsh'],
-    ['a short first name', 'Ben', 'Benjamin'], ['a short first name', 'Mike', 'Michael'],
+    ['a short first name', 'Ben', 'Benjamin'], ['a short first name', 'Mike', 'Michael'], ['a short first name', 'Gabby', 'Gabriela'],
   ])('drops %s: "%s" to "%s"', (_, from, to) => expect(fits(from, to)).toBe(false));
 
   it('takes no title, date, person of a body or other form as the spelling of a name', () => {

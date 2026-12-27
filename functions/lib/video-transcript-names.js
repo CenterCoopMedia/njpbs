@@ -218,6 +218,9 @@ function isShortForm(one, other) {
       .replace(/th/gu, "t")
       .replace(/(.)\1/gu, "$1");
   const [short, full] = [sound(one), sound(other)].sort((a, b) => a.length - b.length);
+  // "Corey" and "Cory" are two spellings of one name.
+  const [bareShort, bareFull] = [short, full].map((name) => name.replace(/(?:ey|ie|[eiy])$/u, ""));
+  if (bareShort === bareFull) return false;
   const stem = short.replace(/(?:ie|[ey])$/u, "");
   // One letter more can be a wrong spelling: "Dan" and "Dana", and so can another last vowel: "Marie" and "Maria".
   if (short.length === full.length || full.length - stem.length < 2) return false;
