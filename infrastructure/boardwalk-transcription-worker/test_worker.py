@@ -980,8 +980,16 @@ class InventedWordsTests(unittest.TestCase):
                          ' We want to help all of them. we want to go')
         self.assertEqual(repaired('we want to help all of them. a:0 b:0 c:0 we want to go', 'We want to help all of them.'),
                          ' we want to help all of them. a b c we want to go')
-        # A word of the second try never starts after the word that follows it.
-        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making it', 'well:0.7 so change is making it'), ' Shah a b c change is making it')
+        self.assertEqual(repaired('we want to a:0 b:0 c:0 we want to go', 'we want to we really want to go'), ' we want to we really want to go')
+        # The second try counts until both agree after the last group of the segment.
+        self.assertEqual(repaired('a:0 b:0 c:0 we came home d:0 e:0 f:0 rain was falling down',
+                                  'today:0.1 we came home:0.2 because:0.2 rain was falling'), ' today we came home because rain was falling down')
+        # "so" starts after the first "change", so the first run follows from "is".
+        self.assertEqual(repaired('Shah a:0 b:0 c:0 change is making it', 'well:0.6 so:0.2 change is making it'),
+                         ' well so change is making it')
+        words = worker.repair_timeless(timed('Shah a:0 b:0 c:0 change is making it'),
+                                       Mock(return_value=timed('well:0.6 so:0.2 change is making it')), 60.0, [])
+        self.assertEqual([word['start'] for word in words], sorted(word['start'] for word in words))
 
     def test_a_used_second_try_also_says_where_nobody_speaks(self):
         def decoder(text):
