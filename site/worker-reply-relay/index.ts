@@ -321,6 +321,13 @@ async function handleAnswer(
 
   const staff = person.email.toLowerCase();
   const { relayId } = allowed.parent;
+  // Mail programs answer the newest message of a thread, which is this answer once it was sent.
+  // The record is stored first, so a store that is down causes a retry and not a lost record.
+  const [ownId] = messageIds(email.headers, "message-id");
+  if (ownId) {
+    const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+    await storeThread(env.RELAY_STATE, keys, { station, staff, ids: [relayId, ownId] }, allowed.answerTo);
+  }
   const counter = sendRecord(env.RELAY_STATE, "person", staff);
   const key = await contentDigest(email, station, relayId, email.messageId ?? "", answer.subject);
   const permission = await counter.reserve(key);
@@ -341,14 +348,6 @@ async function handleAnswer(
   }
   // The answer has left. An error here would make the mail server send it again.
   await counter.sent(key).catch(() => log("answer", "sent-not-recorded"));
-  // Mail programs answer the newest message of a thread, which can now be this one.
-  const [ownId] = messageIds(email.headers, "message-id");
-  if (ownId) {
-    const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
-    await storeThread(env.RELAY_STATE, keys, { station, staff, ids: [relayId, ownId] }, allowed.answerTo).catch(() =>
-      log("answer", "follow-up-not-recorded"),
-    );
-  }
   return undefined;
 }
 

@@ -583,6 +583,25 @@ describe("the message that an answer belongs to", () => {
     expect(send.mock.calls[1][0]).toMatchObject({ to: VIEWER, headers: send.mock.calls[0][0].headers });
   });
 
+  it("is recorded before the answer leaves, so a store that is down causes a retry", async () => {
+    const { relay, answer, send, env } = setup();
+    const token = await relay();
+    const { idFromName, get } = env.RELAY_STATE;
+    const down = async (request: Request) => {
+      const { operation } = (await request.clone().json()) as { operation: string };
+      return operation === "store" ? new Response(null, { status: 500 }) : undefined;
+    };
+    env.RELAY_STATE = {
+      idFromName,
+      get: (id) => ({ fetch: async (request) => (await down(request)) ?? get(id).fetch(request) }),
+    };
+    await expect(answer(ANSWER, token)).rejects.toThrow("relay state unavailable");
+    expect(send).not.toHaveBeenCalled();
+    env.RELAY_STATE = { idFromName, get };
+    expect((await answer(ANSWER, token)).refusal).toBeUndefined();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("is the newest message after the outside person answered back", async () => {
     const { relay, answer, send, deliver, newestToken } = setup();
     await answer(ANSWER, await relay());
