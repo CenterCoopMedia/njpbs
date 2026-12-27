@@ -15,6 +15,8 @@ const { firestoreDocumentBytes } = require("./document-size");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 
 const NAMES = "mediaTranscriptNames/list";
+// One job for each finished transcript with known names: see video-transcript-name-check.js.
+const NAME_CHECKS = "mediaTranscriptNameChecks";
 // Firestore refuses a document over 1 MiB. The oldest rows make room.
 const MAX_LIST_BYTES = 900_000;
 const MAX_KNOWN = 200;
@@ -272,12 +274,23 @@ function spelledNames(asset, segments) {
 
 /** Adds one finished transcript to the numbers of its month, so months can be compared without a scan. */
 function countMonth(tx, firestore, counts, now) {
-  const fields = { transcripts: 1, withNames: Number(counts.right + counts.close + counts.absent > 0), ...counts };
+  const withNames = Number(counts.right + counts.close + counts.absent > 0);
+  addToMonth(tx, firestore, { transcripts: 1, withNames, ...counts }, now);
+}
+
+function addToMonth(tx, firestore, fields, now) {
   tx.set(
     firestore.collection("mediaTranscriptNames").doc(`month-${new Date(now).toISOString().slice(0, 7)}`),
     Object.fromEntries(Object.entries(fields).map(([field, count]) => [field, FieldValue.increment(count)])),
     { merge: true },
   );
+}
+
+/** Asks for a second run over the names of a finished transcript. */
+function queueNameCheck(tx, firestore, job, now) {
+  if (!job.knownNames?.length) return;
+  const waiting = { transcriptId: job.id, active: true, phase: "queued", attempt: 0, leaseToken: null, leaseUntil: 0 };
+  tx.set(firestore.collection(NAME_CHECKS).doc(job.id), { ...waiting, createdAt: now });
 }
 
 /** The newest published stories that share a tag with the video. */
@@ -322,6 +335,10 @@ async function knownNamesFor({ firestore, job, log = logger }) {
 
 module.exports = {
   NAMES,
+  NAME_CHECKS,
+  nameKey,
+  difference,
+  unique,
   namesIn,
   speakerName,
   taughtNames,
@@ -333,4 +350,6 @@ module.exports = {
   nameSuggestions,
   spelledNames,
   countMonth,
+  addToMonth,
+  queueNameCheck,
 };

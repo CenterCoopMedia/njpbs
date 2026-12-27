@@ -749,6 +749,7 @@ function createVideoTranscriptProcessor(config, dependencies = {}) {
 }
 
 module.exports = {
+  preparationPaused,
   createVideoTranscriptProcessor,
   createAmazonTranscriptReader,
   jobName,

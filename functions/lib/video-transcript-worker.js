@@ -11,7 +11,7 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
 const { releaseLocalQueue } = require("./video-transcript-local-queue");
 const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
-const { countMonth, spelledNames } = require("./video-transcript-names");
+const { countMonth, queueNameCheck, spelledNames } = require("./video-transcript-names");
 const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
@@ -126,7 +126,7 @@ function validLease(job, request, worker, now) {
 }
 function parseWorkerRequest(operation, body) {
   const fields = {
-    claim: ["busy"],
+    claim: ["busy", "names"],
     heartbeat: ["jobId", "leaseToken", "stage", "processedSeconds"],
     complete: [
       "jobId",
@@ -148,8 +148,9 @@ function parseWorkerRequest(operation, body) {
   )
     throw invalid();
   if (operation === "claim") {
-    if (body.busy !== undefined && typeof body.busy !== "boolean") throw invalid();
-    return { busy: body.busy === true };
+    if (["busy", "names"].some((key) => body[key] !== undefined && typeof body[key] !== "boolean")) throw invalid();
+    // An older worker does not say that it can check names.
+    return { busy: body.busy === true, names: body.names === true };
   }
   if (
     typeof body.jobId !== "string" ||
@@ -289,17 +290,18 @@ function transcriptQuality(segments, missedSpeechSeconds = 0, loopedWords = 0) {
       lowConfidenceShare > DOUBTFUL_WORD_SHARE || missedSpeechSeconds >= DOUBTFUL_MISSED_SECONDS || loopedWords > 0,
   };
 }
-/**
- * True when no transcription is open, so a claim has nothing to find. A job is active from the transaction that creates
- * it, so these queries find each job that exists. The slot still says that this worker is alive.
- */
-async function nothingToClaim({ firestore, worker, request, now }) {
+/** Whether a transcription or a word alignment waits or runs. A job is active from the transaction that creates it. */
+async function openWork(firestore) {
   const active = (name) => firestore.collection(name).where("active", "==", true);
   const open = await Promise.all([
     active(JOBS).where("provider", "==", "local").limit(1).get(),
     active("mediaSourceTranscriptAlignmentJobs").limit(1).get(),
   ]);
-  if (open.some(({ docs }) => docs.length)) return false;
+  return open.some(({ docs }) => docs.length > 0);
+}
+/** True when a claim has nothing to find. The slot still says that this worker is alive. */
+async function nothingToClaim({ firestore, worker, request, now }) {
+  if (await openWork(firestore)) return false;
   await slotRef(firestore, worker.id).set({ rank: worker.rank, lastSeenAt: now, busy: request.busy }, { merge: true });
   return true;
 }
@@ -564,6 +566,7 @@ async function completeLocalJob(args) {
     mutate: ({ tx, ref, job, asset, now }) => {
       const nameSpelling = spelledNames(asset, segments);
       countMonth(tx, args.firestore, nameSpelling, now);
+      queueNameCheck(tx, args.firestore, job, now);
       releaseLocalQueue(tx, args.firestore, job);
       tx.update(
         ref,
@@ -669,6 +672,7 @@ module.exports = {
   transcriptOnCurrentCopy,
   parseWorkerRequest,
   validateSegments,
+  openWork,
   nothingToClaim,
   claimLocalJob,
   withLocalLease,

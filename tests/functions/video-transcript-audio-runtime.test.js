@@ -214,17 +214,17 @@ describe("shared audio inputs and deletion fencing", () => {
     expect([...s.rows.keys()].some((key) => key.startsWith(`${contract.COLLECTION}/`))).toBe(false);
   });
 
-  it("shares one pinned M4A among local, paid and alignment jobs until all are final", async () => {
+  it.each([ALIGNMENTS, "mediaTranscriptNameChecks"])("shares one pinned M4A among local, paid and %s jobs until all are final", async (extra) => {
     const s = await ready();
     const paid = s.add({ ...job("e".repeat(64)), provider: "elevenlabs" });
     const alignment = { id: "f".repeat(64), active: true, phase: "running", transcriptId: s.source.id };
-    s.rows.set(`${ALIGNMENTS}/${alignment.id}`, alignment);
+    s.rows.set(`${extra}/${alignment.id}`, alignment);
     expect(await s.runtime.ensure(paid)).toEqual(s.bound);
-    expect(await s.runtime.ensure(s.source, { collection: ALIGNMENTS, id: alignment.id })).toEqual(s.bound);
+    expect(await s.runtime.ensure(s.source, { collection: extra, id: alignment.id })).toEqual(s.bound);
     Object.assign(s.rows.get(`${JOBS}/${s.source.id}`), { active: false, phase: "ready" });
     expect(await s.runtime.cleanupReceipt(s.receipt)).toBe(false);
     Object.assign(s.rows.get(`${JOBS}/${paid.id}`), { active: false, phase: "needs_reconciliation", submissionIntentAt: "paid start" });
-    Object.assign(s.rows.get(`${ALIGNMENTS}/${alignment.id}`), { active: false, phase: "complete" });
+    Object.assign(s.rows.get(`${extra}/${alignment.id}`), { active: false, phase: "complete" });
     expect(await s.runtime.cleanupReceipt(s.receipt)).toBe(false);
     Object.assign(s.rows.get(`${JOBS}/${paid.id}`), { phase: "ready" });
     expect(await s.runtime.cleanupReceipt(s.receipt)).toBe(true);
