@@ -73,14 +73,14 @@ it('takes an acronym only for an acronym, and no short word alone', () => {
 describe('a change that can correct a name', () => {
   const known = ['Gov. Cleo Marsh', 'Gov. Marsh', 'Aja Example', 'Benjamin Sample', 'Michael Lobb', 'Secaurus', 'Sam Lington', 'New Jersey', 'Nov',
     'Mayor Interview', 'River Relief Fund', 'Sample News', 'Government', 'Senator', 'WXYZ', 'Dec', 'Democrats', 'Congress', 'April Mirro',
-    'Ada Nguyen', 'Maria Mirro'];
+    'Ada Nguyen', 'Maria Mirro', 'Gov. Phil Robins'];
   const all = 'The funding for a new building came from the relief fund. We saw asia at the caucus.';
   const fits = (from, to) => names.fittingNames([{ from, to }], known, [text(all)]).length === 1;
 
   it.each([
     ['Governor Marche', 'Gov. Marsh'], ['Marche', 'Marsh'], ['asia', 'Aja'], ['Asia', 'Aja'], ['the caucus', 'Secaurus'], ['Lin Ton', 'Lington'],
     ['Dora Other', 'Cleo Marsh'], ['Samlington', 'Sam Lington'], ['Gov. J. Marche', 'Gov. Cleo Marsh'], ['VBZ', 'WXYZ'], ['WXYZS', 'WXYZ'],
-    ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'],
+    ['Avril', 'April'], ['Samp', 'Sample'], ['when', 'Nguyen'], ['Marie', 'Maria'], ['Robin', 'Robins'],
   ])('keeps "%s" to "%s"', (from, to) => expect(fits(from, to)).toBe(true));
 
   it.each([

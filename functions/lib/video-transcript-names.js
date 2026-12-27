@@ -231,7 +231,9 @@ function correctsName({ from, to }, known, written = new Set()) {
   const [key] = wanted;
   // "funding" and "Fund": the transcript has both as ordinary words.
   if (!hasCapital && written.has(key)) return false;
-  if (!isAcronym(word) && [`${nameKey(word)}s`, `${nameKey(word)}es`].includes(key)) return false;
+  // "Democrat" is no wrong "Democrats", but "William" can be a wrong "Williams" when somebody has that last name.
+  const isWord = !hasCapital || sources.every((name) => nameWords(name).length === 1);
+  if (isWord && !isAcronym(word) && [`${nameKey(word)}s`, `${nameKey(word)}es`].includes(key)) return false;
   const isFirstName = sources.every((name) => nameWords(name).length > 1 && nameWords(name).at(-1) !== key);
   return !(hasCapital && isFirstName && isShortForm(word, key));
 }
