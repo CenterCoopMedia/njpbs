@@ -104,6 +104,12 @@ The model writes "NJPBS" as one word. `assign_speakers` makes "NJ PBS" of it, as
 
 A passage has the mark `overlappingSpeech` when at least half of its words are where two voices speak together. Boardwalk aligns no words in such a passage, so a few words in a clean passage do not set the mark. The mark does not cut a passage. A cut at each change made 776 passages out of 616 in 9 drafts.
 
+## Older drafts after an update of the worker
+
+A better worker can make the automatic drafts again that nobody touched. First deploy Functions and update each worker, and note the time of the last update. Then run `scripts/queue-transcript-drafts.mjs --project <id> --again-before <time>` for the counts, and once more with `--apply`. `functions/lib/video-transcript-rerun.js` explains what happens to each draft. To stop, turn the draft queue off with `--switch off`. The drafts that wait stay in the queue.
+
+The files of the old drafts stay in the private bucket, because Boardwalk may not delete them.
+
 ## Language and missing words
 
 A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.
