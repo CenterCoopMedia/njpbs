@@ -824,6 +824,70 @@ class WordPieceTests(unittest.TestCase):
         self.assertTrue(worker.repeats_one_word(worker.join_pieces(pieces)))
 
 
+def turns_of(text):
+    """Words and speakers from a line such as "A: So we take | B: care. | B: ~ Thanks". A ~ is a pause before a word."""
+    words, speakers, at, pause = [], [], 0.0, 0.0
+    for run in text.split(' | '):
+        speaker, spoken_words = run.split(': ', 1)
+        for word in spoken_words.split():
+            if word == '~':
+                pause = 0.5
+                continue
+            words.append({'startSeconds': at + pause, 'endSeconds': at + pause + 0.25, 'text': word})
+            speakers.append(speaker)
+            at, pause = at + pause + 0.25, 0.0
+    return words, speakers
+
+
+class SpeakerBorderTests(unittest.TestCase):
+    def settled(self, text):
+        words, speakers = turns_of(text)
+        runs = []
+        for word, speaker in zip(words, worker.settle_borders(words, speakers)):
+            if runs and runs[-1][0] == speaker:
+                runs[-1][1].append(word['text'])
+            else:
+                runs.append((speaker, [word['text']]))
+        return ' | '.join(f'{speaker}: {" ".join(texts)}' for speaker, texts in runs)
+
+    def test_a_change_inside_a_sentence_moves_to_its_end_or_a_pause(self):
+        for text, expected in (
+                ('A: It is done. She | B: can do things now.', 'A: It is done. | B: She can do things now.'),
+                ('A: So we take | B: care. Thanks for that.', 'A: So we take care. | B: Thanks for that.'),
+                ('A: It cost | B: 4,000 dollars. Really? | A: Yes.', 'A: It cost 4,000 dollars. | B: Really? | A: Yes.'),
+                ('A: we go there ~ and | B: then we stop', 'A: we go there | B: and then we stop'),
+                ('A: we go | B: there ~ and then', 'A: we go there | B: and then'),
+                ('A: Vive en el | B: norte. ¿Cuánto cuesta?', 'A: Vive en el norte. | B: ¿Cuánto cuesta?'),
+                ('A: I said "stop | B: it." Then he left.', 'A: I said "stop it." | B: Then he left.')):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), expected)
+                # A second pass finds nothing to move.
+                self.assertEqual(self.settled(expected), expected)
+
+    def test_other_changes_stay(self):
+        for text in (
+                'A: Do you agree? | B: Yes. | A: Good.', 'A: you were there | B: Right. | A: and then you left.',
+                'A: so we went | B: Right. I agree.', 'A: Do you agree? Yes | B: I think so.',
+                # The only words of a speaker.
+                'A: so we take | B: care. | A: Next one.', 'A: It is done. | B: She | C: can do things.',
+                # A pause, or more than two words to the end of the sentence.
+                'A: so we take | B: ~ care. Thanks.', 'A: It is done. She and he | B: can do all the things.',
+                # The sign belongs to a name or a time.
+                'A: We met Mr. Sample | B: said the mayor today.', 'A: It starts at 5 a.m. on | B: every day of the week',
+                'unknown: It is done. She | B: can do things now.', 'A: Hello'):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), text.replace('~ ', ''))
+        self.assertEqual(worker.settle_borders([], []), [])
+
+    def test_the_passages_follow_the_moved_border(self):
+        words = spoken('It is done. She can do things.')
+        # The turn of the second speaker starts 0.6 seconds too late.
+        words = [{**word, 'start': index / 2, 'end': (index + 1) / 2} for index, word in enumerate(words)]
+        result = worker.assign_speakers(words, [(0, 2.1, 'A'), (2.1, 4, 'B')], 2)
+        self.assertEqual([(segment['speaker'], segment['text'], segment['startSeconds']) for segment in result],
+                         [('spk_0', 'It is done.', 0.0), ('spk_1', 'She can do things.', 1.5)])
+
+
 class JobLogTests(unittest.TestCase):
     def outcome(self, broker=None, job=None, result=(), **transcribe):
         args = Mock(work_dir=None, asr_model=None, diarization_model=None)

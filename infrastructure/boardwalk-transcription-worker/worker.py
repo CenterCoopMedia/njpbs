@@ -59,6 +59,12 @@ MIN_REPEATED_WORDS = 30
 MAX_PHRASE_WORDS = 12
 MIN_PHRASE_TIMES = 4
 MIN_LOOPED_WORDS = 12
+# The place where one speaker stops and the next one starts: see settle_borders. The words of one sentence follow each other
+# with almost no time between them.
+PAUSE_SECONDS = 0.3
+MAX_MOVED_WORDS = 2
+SENTENCE_END = re.compile(r'[.!?…]["\'’”)\]]*$')
+ABBREVIATION = re.compile(r'(?:^|\W)(?:[^\W\d_]|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|Jr|St|Gov|Lt|Sen|Rep|Prof|Rev|Gen|Sgt|Capt|vs)\.$')
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -544,20 +550,13 @@ def word_interval(word, duration_seconds):
     return start, end
 
 
-def assign_speakers(words, turns, max_speakers, regular_turns=None,
-                    duration_seconds=float('inf')):
-    """Keep word timing and short passages; never infer a voice across silence."""
+def heard_speakers(words, turns, max_speakers):
+    """The speaker whose turn covers most of each word."""
     labels = {}
-    segments = []
+    speakers = []
     turn_index = 0
-    overlap_index = 0
-    overlaps = overlapping_windows(regular_turns or [])
     for word in words:
-        text = str(word['text']).strip()
-        if not text:
-            continue
-        # Keep native model scalars out of the result pipe and JSON payload.
-        start, end = word_interval(word, duration_seconds)
+        start, end = word['startSeconds'], word['endSeconds']
         while turn_index + 1 < len(turns) and turns[turn_index][1] < start:
             turn_index += 1
         last = turn_index
@@ -574,12 +573,84 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
                     raise ValueError('local_processing_failed')
                 labels[label] = 'spk_' + str(len(labels))
             speaker = labels[label]
-        while overlap_index < len(overlaps) and overlaps[overlap_index][1] <= start:
-            overlap_index += 1
-        overlap = bool(overlap_index < len(overlaps) and overlaps[overlap_index][0] < end)
+        speakers.append(speaker)
+    return speakers
+
+
+def pause_between(previous, word):
+    return word['startSeconds'] - previous['endSeconds'] >= PAUSE_SECONDS
+
+
+def first_letter(word):
+    return next((letter for letter in word['text'] if letter.isalnum()), '')
+
+
+def ends_sentence(previous, word):
+    """Whether a new sentence starts between two words. "Mr. Sample" and "a.m. on" are one sentence."""
+    return bool(SENTENCE_END.search(previous['text'])) and not ABBREVIATION.search(previous['text']) \
+        and not first_letter(word).islower()
+
+
+def runs_on(previous, word):
+    """Whether a sentence clearly goes on: no sign and no pause ends it, and the next word has no capital letter.
+
+    A short answer such as "Yes." starts with a capital letter, so it stays with its speaker."""
+    first = first_letter(word)
+    return not SENTENCE_END.search(previous['text']) and not pause_between(previous, word) \
+        and (first.islower() or first.isdigit())
+
+
+def settle_borders(words, speakers):
+    """The speakers, with each change inside a sentence moved to the end of a sentence or a pause beside it.
+
+    The model for speakers misses the border between two words by some 100 ms, and then the last or first word of a
+    sentence gets the other speaker. At most MAX_MOVED_WORDS move, never over a pause, and each run of words of one speaker
+    keeps at least one word. It needs only the words and their speakers, so it also works on a saved transcript."""
+    speakers = list(speakers)
+    for index in range(1, len(words)):
+        before, after = speakers[index - 1], speakers[index]
+        if before == after or 'unknown' in (before, after) or not runs_on(words[index - 1], words[index]):
+            continue
+        places = []
+        for step, speaker in ((-1, before), (1, after)):
+            for count in range(1, MAX_MOVED_WORDS + 1):
+                place = index + step * count
+                # The first word that stays has the same speaker as the words that move, so no answer disappears.
+                stays = place - 1 if step < 0 else place
+                if not 0 <= stays < len(words) or speakers[stays] != speaker:
+                    break
+                if pause_between(words[place - 1], words[place]) or ends_sentence(words[place - 1], words[place]):
+                    places.append((count, abs(words[place]['startSeconds'] - words[index]['startSeconds']), place))
+                    break
+        if places:
+            place = min(places)[2]
+            speakers[min(place, index):max(place, index)] = [after if place < index else before] * abs(place - index)
+    return speakers
+
+
+def assign_speakers(words, turns, max_speakers, regular_turns=None,
+                    duration_seconds=float('inf')):
+    """Keep word timing and short passages; never infer a voice across silence."""
+    timed_words = []
+    for word in words:
+        text = str(word['text']).strip()
+        if not text:
+            continue
+        # Keep native model scalars out of the result pipe and JSON payload.
+        start, end = word_interval(word, duration_seconds)
         timed_word = {'startSeconds': start, 'endSeconds': end, 'text': text}
         if isinstance(word.get('confidence'), Real) and 0 <= word['confidence'] <= 1:
             timed_word['confidence'] = float(word['confidence'])
+        timed_words.append(timed_word)
+    segments = []
+    overlap_index = 0
+    overlaps = overlapping_windows(regular_turns or [])
+    speakers = settle_borders(timed_words, heard_speakers(timed_words, turns, max_speakers))
+    for timed_word, speaker in zip(timed_words, speakers):
+        start, end, text = timed_word['startSeconds'], timed_word['endSeconds'], timed_word['text']
+        while overlap_index < len(overlaps) and overlaps[overlap_index][1] <= start:
+            overlap_index += 1
+        overlap = bool(overlap_index < len(overlaps) and overlaps[overlap_index][0] < end)
         previous = segments[-1] if segments else None
         sentence_break = previous and previous['text'].endswith(('.', '!', '?')) and start - previous['startSeconds'] >= 15
         merge = (previous and previous['speaker'] == speaker
