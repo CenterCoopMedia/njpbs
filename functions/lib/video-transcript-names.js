@@ -173,10 +173,8 @@ function taughtNames({ before, after, speakerNames }) {
     removed.push(...old.filter((name) => !nowKeys.has(nameKey(name)) && written.some((other) => isClose(name, other))));
   });
   const speakers = Object.values(speakerNames ?? {}).flatMap((name) => speakerName(name) ?? []);
-  const row = { speakers, names, removed };
-  return Object.fromEntries(
-    Object.entries(row).map(([key, list]) => [key, unique(list).slice(0, MAX_NAMES_PER_VIDEO)]),
-  );
+  const short = (list) => unique(list).slice(0, MAX_NAMES_PER_VIDEO);
+  return { speakers: short(speakers), names: short(names), removed: short(removed) };
 }
 
 const sameRow = (one, other) =>
