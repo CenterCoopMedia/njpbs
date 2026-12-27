@@ -79,6 +79,7 @@ Source and machine receipt tests alone do not establish the staff browser result
 | Report intake | [Report Worker](../../site/worker/README.md) | Configured intake, Turnstile, KV, scoped Access credentials and exact origin; no real report for smoke. |
 | Share intake | [Share Worker](../../site/share-intake/README.md) | Functions first, quarantine fencing and completion leases; never reset accepted reservations. |
 | Email fan-out | [Fan-out Worker](../../site/worker-fanout/README.md) | Keep durable per-destination receipts and verified configured recipients; no test delivery without authorization. |
+| Reply relay (test version) | [Reply relay Worker](../../site/worker-reply-relay/README.md) | Never an open relay: keep the token, sender, DMARC and recipient checks together. Removing the Worker needs the forwarding rule back first. |
 | Publisher alerts | [Alert relay](publisher-alerts-deploy.md) | Durable ambiguous outcomes need reconciliation before retry. |
 
 Restore the previous reviewed version/configuration only through its guarded

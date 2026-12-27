@@ -1,0 +1,45 @@
+Authentication-Results: mx.cloudflare.net; dkim=pass header.d=viewer.example.org
+ header.s=s1 header.b=abcd; dmarc=pass header.from=viewer.example.org policy.dmarc=none;
+ spf=pass (mx.cloudflare.net: domain of jose@viewer.example.org designates 192.0.2.1
+ as permitted sender) smtp.mailfrom=jose@viewer.example.org
+From: =?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez?= <jose@viewer.example.org>
+To: news@station.example.org
+Subject: =?UTF-8?B?UHJvZ3JhbWFjacOzbiBkZWwgc8OhYmFkbyDwn5O6?=
+Message-ID: <question-2@viewer.example.org>
+In-Reply-To: <earlier-answer@station.example.org>
+References: <question-1@viewer.example.org> <earlier-answer@station.example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: multipart/related; boundary="related"
+
+--related
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+=C2=BFA qu=C3=A9 hora empieza el programa?
+--alt
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>=C2=BFA qu=C3=A9 hora empieza el programa?</p><img src=3D"cid:logo@viewer"></body></html>
+--alt--
+--related
+Content-Type: image/png
+Content-Disposition: inline
+Content-ID: <logo@viewer>
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--related--
+--mixed
+Content-Type: application/pdf; name="horario.pdf"
+Content-Disposition: attachment; filename="horario.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--mixed--

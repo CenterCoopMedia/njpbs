@@ -38,6 +38,7 @@
     "site/worker-fanout/wrangler.toml",
     "site/worker-media-fanout/wrangler.json",
     "site/worker-newnjpbs-redirect/wrangler.json",
+    "site/worker-reply-relay/wrangler.toml",
     "site/worker-subdomain-redirects/wrangler.json",
     "site/worker/wrangler.toml",
     "workers/wrangler.jsonc",
@@ -1182,7 +1183,7 @@
     {"part":"Former development site Pages","provider":"pages","names":["njpbs-dev"],"outside":"no release deploys it; the last deployment was on October 10, 2026"},
     {"part":"Staff preview and staff sites Workers","provider":"worker","names":["njpbs-cms-preview","njpbs-staff-sites"],"outside":"deployed from workers/ by their own procedure (workers/README.md), not by a release"},
     {"part":"Publisher alerts Worker","provider":"worker","names":["njpbs-publisher-alerts"],"outside":"deployed by hand (docs/cms/publisher-alerts-deploy.md)"},
-    {"part":"Small gateway Workers","provider":"worker","names":["njpbs-fanout","njpbs-report"],"outside":"deployed by hand (docs/cms/small-worker-gateways.md)"},
+    {"part":"Small gateway Workers","provider":"worker","names":["njpbs-fanout","njpbs-reply-relay","njpbs-report"],"outside":"deployed by hand (docs/cms/small-worker-gateways.md)"},
     {"part":"Recovered service Workers","provider":"worker","names":["njpbs-media-fanout","njpbs-subdomain-redirects","newnjpbs-redirect"],"outside":"recovered services with pinned hashes (docs/config/recovered-services.md)"}
   ]
 }

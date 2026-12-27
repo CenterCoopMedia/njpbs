@@ -1,0 +1,9 @@
+Authentication-Results: mx.cloudflare.net; dmarc=fail header.from=bank.example.org
+Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=bank.example.org
+From: Example Bank <help@bank.example.org>
+To: news@station.example.org
+Subject: Confirm your account
+Message-ID: <forged@elsewhere.example.org>
+Content-Type: text/plain; charset=utf-8
+
+Please confirm.
