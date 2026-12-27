@@ -788,8 +788,10 @@ def looped_passages(words):
     return passages
 
 
-def repair_loops(words, decode, duration):
-    """Decode each looped passage again on its own. Return the words, and how many of them still loop."""
+def repair_loops(words, decode, duration, left_out):
+    """Decode each looped passage again on its own. Return the words, and how many of them still loop.
+
+    The list `left_out` also gets the segments without speech of each second try that is used: see decode_words."""
     repaired, done, looped, end = [], 0, 0, 0.0
     for first, last in looped_passages(words):
         # Speech can be lost around the loop, so take everything between the words beside it.
@@ -797,12 +799,15 @@ def repair_loops(words, decode, duration):
         start = max(end, float(words[first - 1]['end'])) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
         # Less than a second cannot hold the phrase that many times.
-        fresh = decode(start, end) if end - start >= 1 else None
+        silent = []
+        fresh = decode(start, end, left_out=silent) if end - start >= 1 else None
         if not fresh or looped_passages(fresh):
             # People do repeat themselves, and no words at all can be a miss. The text stays, and the mark sends staff to
             # the video.
             fresh = [{**word, 'confidence': 0.0} for word in words[first:last]]
             looped += len(fresh)
+        else:
+            left_out += silent
         repaired += words[done:first] + fresh
         done = last
     return repaired + words[done:], looped
@@ -842,11 +847,11 @@ def is_invented(group):
     return group[1] - group[0] >= MIN_TIMELESS_WORDS
 
 
-def repair_timeless(words, decode, duration):
+def repair_timeless(words, decode, duration, left_out):
     """Decode the segments around each longer group without time again.
 
     The model wrote its text over a short sound, so the words beside the group can be wrong too. A segment with a loop that
-    stays is not heard again, because staff must see the loop."""
+    stays is not heard again, because staff must see the loop. For `left_out` see repair_loops."""
     repaired, done, tried = [], 0, 0
     for first, last in filter(is_invented, timeless_groups(words)):
         if first < tried:
@@ -859,10 +864,12 @@ def repair_timeless(words, decode, duration):
         start = float(words[first - 1]['end']) if first else 0.0
         end = float(words[last]['start']) if last < len(words) else duration
         looped = any(word['confidence'] == 0 for word in words[first:last])
-        pieces = decode(start, end) if end - start >= 1 and not looped else []
+        silent = []
+        pieces = decode(start, end, left_out=silent) if end - start >= 1 and not looped else []
         fresh = join_pieces(pieces)
         if fresh and not looped_passages(pieces) and not looped_passages(fresh) and not any(map(is_invented, timeless_groups(fresh))):
             repaired += words[done:first] + fresh
+            left_out += silent
             done = last
     return repaired + words[done:]
 
@@ -1189,12 +1196,13 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         def decode(start=0.0, end=math.inf, hotwords=(), left_out=None):
             return decode_words(model, audio, language, lease, start, end, hotwords, left_out)
         left_out = []
-        pieces, looped = repair_loops(decode(left_out=left_out), decode, len(audio) / 16000)
+        pieces, looped = repair_loops(decode(left_out=left_out), decode, len(audio) / 16000, left_out)
         words = join_pieces(pieces)
         # Boardwalk counts whole words. One word can also repeat its own pieces without end.
         if repeats_one_word(words) or repeats_one_word(pieces):
             raise ValueError('repeated_words')
-        words = without_echoes(without_timeless(repair_timeless(words, decode, len(audio) / 16000)))
+        words = repair_timeless(words, decode, len(audio) / 16000, left_out)
+        words = without_echoes(without_timeless(words))
         missed = missed_speech_seconds(words, speech, left_out)
         words = restore_signs(words, decode, SIGN_EXAMPLES[language])
     finally:

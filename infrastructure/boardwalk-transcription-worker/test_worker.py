@@ -747,17 +747,17 @@ class LoopedPhraseTests(unittest.TestCase):
         words = spoken('good evening ' + loop + 'and now ' + loop)
         heard = []
 
-        def decode(start, end):
+        def decode(start, end, left_out):
             heard.append((start, end))
             return spoken('the real words', start)
 
-        fixed, looped = worker.repair_loops(words, decode, 30.0)
+        fixed, looped = worker.repair_loops(words, decode, 30.0, [])
         self.assertEqual(''.join(word['text'] for word in fixed), ' good evening the real words and now the real words')
         # From the end of the word before the loop to the start of the word after it, or to the end of the recording.
         self.assertEqual(heard, [(1.5, 14.0), (15.5, 30.0)])
         self.assertEqual(looped, 0)
         heard.clear()
-        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0)
+        worker.repair_loops(spoken('we are here ' * 4 + 'they need help ' * 4), decode, 30.0, [])
         self.assertEqual(heard, [(0.0, 12.0), (12.0, 30.0)])
 
     def test_keeps_and_marks_a_passage_that_still_loops(self):
@@ -765,7 +765,7 @@ class LoopedPhraseTests(unittest.TestCase):
         crowded = [{**word, 'start': 1.6, 'end': 1.6} if index >= 2 else word for index, word in enumerate(words)]
         # The second try can hear nothing. The last passage has no time for its words, so there is no second try.
         for words, again in ((words, spoken('we are here ' * 5)), (words, []), (crowded, AssertionError())):
-            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0)
+            fixed, looped = worker.repair_loops(words, Mock(side_effect=[again]), 30.0, [])
             self.assertEqual([word['text'] for word in fixed], [word['text'] for word in words])
             self.assertEqual([word['confidence'] for word in fixed], [0.9] * 2 + [0.0] * 12 + [0.9] * 2)
             self.assertEqual(looped, 12)
@@ -838,7 +838,7 @@ class WordPieceTests(unittest.TestCase):
     def test_a_loop_inside_one_word_is_still_found(self):
         pieces = self.decode(heard_segment(' ha', *['-ha'] * 14))
         self.assertEqual(worker.looped_passages(pieces), [(0, 15)])
-        fixed, looped = worker.repair_loops(pieces, Mock(return_value=[]), 60.0)
+        fixed, looped = worker.repair_loops(pieces, Mock(return_value=[]), 60.0, [])
         self.assertEqual(looped, 15)
         word, = worker.join_pieces(fixed)
         self.assertEqual((word['text'], word['confidence']), (' ha' + '-ha' * 14, 0.0))
@@ -934,23 +934,37 @@ class InventedWordsTests(unittest.TestCase):
         before, invented, after = 'We met in town.', 'Ada Sample,:0 Example:0 Coastal:0 Climate:0 change is making', 'It is late.'
         words, right = segments(before, invented, after), timed('Climate change is making')
         decode = Mock(return_value=right)
-        self.assertEqual(worker.repair_timeless(words, decode, 60.0), words[:4] + right + words[12:])
-        decode.assert_called_once_with(2.0, 4.0)
+        self.assertEqual(worker.repair_timeless(words, decode, 60.0, []), words[:4] + right + words[12:])
+        decode.assert_called_once_with(2.0, 4.0, left_out=[])
         # A second try that has the same fault, a loop or no words is not used.
         inside_a_word = [{**piece, 'text': '-ha'} if index else piece for index, piece in enumerate(timed('ha ' * 15))]
         # Each of the 7 words has two pieces, so only the whole words show this loop.
         split_words = [{**piece, 'text': '-in'} if index % 2 else piece
                        for index, piece in enumerate(timed('a in b in c in d in e in f in g in ' * 4))]
         for bad in (segments(invented), timed('we are here ' * 4), inside_a_word, split_words, []):
-            self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0), words)
+            self.assertEqual(worker.repair_timeless(words, Mock(return_value=bad), 60.0, []), words)
         # The segment goes to the end of the recording. Two groups in it are heard one time.
         words = segments(invented + ' and' + ' then:0' * 3)
         decode = Mock(return_value=[])
-        worker.repair_timeless(words, decode, 60.0)
-        decode.assert_called_once_with(0.0, 60.0)
+        worker.repair_timeless(words, decode, 60.0, [])
+        decode.assert_called_once_with(0.0, 60.0, left_out=[])
         # One or two words without time, a segment of less than a second, and one with a loop that stays are not heard again.
         for words in (segments('Oh, did:0 you?'), segments(invented + ' no:0.5:0' * 12), segments(before, 'a:0 b:0 c:0', after)):
-            self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0), words)
+            self.assertEqual(worker.repair_timeless(words, Mock(side_effect=AssertionError()), 60.0, []), words)
+
+    def test_a_used_second_try_also_says_where_nobody_speaks(self):
+        def decoder(text):
+            def decode(start, end, left_out):
+                left_out.append((start, end))
+                return timed(text)
+            return decode
+
+        for repair, text in ((worker.repair_loops, 'we are here ' * 4), (worker.repair_timeless, 'a:0 b:0 c:0 plan for us')):
+            for heard, expected in (('a new text', [(0.0, 60.0)]), ('', []), (text, [])):
+                with self.subTest(repair=repair.__name__, heard=heard):
+                    left_out = []
+                    repair(timed(text), decoder(heard), 60.0, left_out)
+                    self.assertEqual(left_out, expected)
 
     def test_the_next_word_starts_the_segment_of_a_dropped_word(self):
         words = timed('a bill. bill.:0.1:0.1 It is')
