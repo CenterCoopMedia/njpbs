@@ -202,7 +202,12 @@ async function learnNames({ firestore, job, before, after, now = Date.now() }) {
     if (saved?.transcriptId === job.id && saved.revision > job.editRevision) return false;
     const asset = (await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId))).data();
     const { id: transcriptId, editRevision: revision } = job;
-    videos[job.assetId] = { ...taught, tags: asset?.tags ?? [], transcriptId, revision, at: now };
+    // An unrelated edit does not make the names newer, or a spelling that another video took back would return.
+    const same = ["speakers", "names", "removed"].every(
+      (field) => JSON.stringify(saved?.[field]) === JSON.stringify(taught[field]),
+    );
+    const at = same ? saved.at : now;
+    videos[job.assetId] = { ...taught, tags: asset?.tags ?? [], transcriptId, revision, at };
     tx.set(ref, { videos: newestRows(videos) });
     return true;
   });

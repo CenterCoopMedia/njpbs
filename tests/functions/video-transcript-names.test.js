@@ -106,8 +106,8 @@ describe('with the database', () => {
     `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`,
     { method: 'DELETE' }, db));
   const list = async () => (await db.doc(names.NAMES).get()).data()?.videos;
-  const save = (speakerNames, editRevision, before = [], after = [], id = 'first') => names.learnNames({ firestore: db,
-    job: { id, assetId: 'one', editRevision, speakerNames }, before: before.map(text), after: after.map(text), now: 9 });
+  const save = (speakerNames, editRevision, before = [], after = [], id = 'first', now = 9) => names.learnNames({ firestore: db,
+    job: { id, assetId: 'one', editRevision, speakerNames }, before: before.map(text), after: after.map(text), now });
   const learned = (revision, fields = {}, transcriptId = 'first') => ({ one: row({ tags: ['Rivers'], transcriptId, revision, ...fields }, 9) });
 
   it('replaces the row of the video at each save', async () => {
@@ -117,6 +117,12 @@ describe('with the database', () => {
     // Staff take the correction and the speaker back.
     await save({}, 2, ['We asked Ben Sampel.'], ['We asked Ben Sampel.']);
     expect(await list()).toEqual(learned(2));
+  });
+
+  it('keeps the time of the names when a save changes other words', async () => {
+    await db.doc('mediaSourceAssets/one').set(asset('one', { tags: ['Rivers'] }));
+    for (const [revision, now] of [[1, 9], [2, 20]]) await save({ spk_0: 'Ada Example' }, revision, [], [], 'first', now);
+    expect(await list()).toEqual(learned(2, { speakers: ['Ada Example'] }));
   });
 
   it('keeps the newest save when an older one finishes later', async () => {
