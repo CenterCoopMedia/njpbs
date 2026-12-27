@@ -698,7 +698,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       ...builtinModules.map((name) => `node:${name}`),
       ...Object.keys(pkg.dependencies),
     ]);
-    const { build } = await import("esbuild");
+    const { build, transform } = await import("esbuild");
     const runtimeReads = new Map();
     const parser = createRequire(new URL("../../site/package.json", import.meta.url))("typescript");
     const result = await build({
@@ -780,17 +780,13 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     });
     if (result.warnings.length) return null;
     const inputs = result.metafile.inputs;
-    const digest = (paths, workspacePackageFingerprint) => {
+    const digest = (paths, identities = {}) => {
       const configured = deploymentInputFingerprint(paths, env, manifest);
       return createHash("sha256")
         .update(
           paths
             .sort()
-            .map((path) =>
-              path === "package.json" && workspacePackageFingerprint
-                ? `workspace-package:${workspacePackageFingerprint}\t${path}`
-                : `${files.get(path)}\t${path}`,
-            )
+            .map((path) => `${identities[path] ?? files.get(path)}\t${path}`)
             .join("\n") + (configured ? `\nrender-inputs:${configured}` : ""),
         )
         .digest("hex");
@@ -809,7 +805,18 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     };
     const startup = closure("functions/index.js");
     const reachable = new Set(startup);
+    // A Function runs the entry file's startup code and its own registration line. The other lines and the comments do
+    // not reach it, so a release that adds one Function does not change the rest (#2527).
+    const { code: entryCode } = await transform(index.replace(/^lazyExport\(.*$/gm, ""), {
+      minifyWhitespace: true,
+      legalComments: "none",
+    });
+    const entryIdentity = (registration = "") => ({
+      "functions/index.js": `functions-entry:${createHash("sha256").update(`${entryCode}\n${registration}`).digest("hex")}`,
+    });
+    const registrations = Object.fromEntries(entries.map(([line, name]) => [name, line]));
     const exports = {};
+    const deployFingerprints = {};
     const reads = {};
     const rendererReaders = [];
     for (const [name, root] of Object.entries(roots)) {
@@ -821,6 +828,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
         preview: sources.some((source) => /CMS_PREVIEW_RENDERER_SHA|cmsPreviewRuntime/.test(source)),
       };
       if (deps.includeRuntimeInputs) {
+        deployFingerprints[name] = digest([...paths], entryIdentity(registrations[name]));
         if (sources.some((source) => source.includes("CMS_PREVIEW_RENDERER_SHA"))) rendererReaders.push(name);
         const inputs = [...paths].map((path) => runtimeReads.get(path)).filter(Boolean);
         reads[name] = {
@@ -852,14 +860,16 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     const comparedPaths = receiptPaths.filter(comparedPath);
     // A runtime import still fingerprints the full file through its module closure.
     // The reduced comparison is only for the root manifest's role in install and build.
-    const workspacePackageFingerprint =
+    const packageIdentity =
       files.has("package.json") && !reachable.has("package.json")
-        ? functionsWorkspacePackageFingerprint(await read("package.json"))
-        : undefined;
-    const compareDigest = (paths) => digest(paths, workspacePackageFingerprint);
+        ? { "package.json": `workspace-package:${functionsWorkspacePackageFingerprint(await read("package.json"))}` }
+        : {};
+    const compareDigest = (paths, identities) => digest(paths, { ...packageIdentity, ...identities });
     const { parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
     return {
       graph,
+      // Per export, for functions-deploy-selection.mjs: the closure with only the entry code that this export runs.
+      deployFingerprints,
       reads,
       rendererReaders,
       sharedFingerprint: compareDigest(
@@ -883,6 +893,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
               "functions/.env.example",
             ].includes(path),
         ),
+        entryIdentity(),
       ),
       configurationContract: stableObjectFingerprint({ parameters, secrets, provider }),
       unattributedFingerprint: compareDigest(

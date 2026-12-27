@@ -8,9 +8,10 @@ import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
  *
  * Each live Function carries the commit that deployed it in CMS_ADMIN_BUILD_REVISION. Its code is current
  * when its module closure in the function graph (fingerprintFunctionGraph) has the same fingerprint at that commit
- * and at the source. Every Function deploys when the graph cannot be built; when the inputs shared by all Functions
- * (startup modules, lockfiles, build configuration, functions/index.js), the Functions configuration table, or a
- * Functions file that no export reaches differ; when a deploy entry or this selector changed since that commit; or
+ * and at the source; of functions/index.js, the fingerprint holds the startup code and the Function's own
+ * registration line. Every Function deploys when the graph cannot be built; when the inputs shared by all Functions
+ * (startup modules, lockfiles, build configuration, that startup code), the Functions configuration table, or a
+ * Functions file that no export reaches differ; when a deploy entry changed since that commit; or
  * when a runtime variable differs from the live one. One of those, CMS_FUNCTIONS_RENDER_INPUTS, is the hash of the
  * deployment input values, because the graph renders old and new source with today's values. The two
  * per-commit stamps reach only the Functions whose closure reads them.
@@ -19,16 +20,15 @@ import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
 const run = promisify(execFile);
 const SHA = /^[0-9a-f]{40}$/;
 export const STAMP_KEYS = Object.freeze(["CMS_ADMIN_BUILD_REVISION", "CMS_PREVIEW_RENDERER_SHA"]);
-// The scripts that write Functions files at deploy time and the selection itself are outside the graph's shared
-// inputs.
+// The scripts that write Functions files at deploy time are outside the graph's shared inputs. The selection code is
+// not here: each release compares both commits with its own version, so a corrected rule also finds what an older one
+// left out.
 export const DEPLOY_ALL_PATHS = Object.freeze([
   "functions/lib/cloud-publication-wake-deployment.js",
   "scripts/prepare-cloud-publication-wake.mjs",
   "scripts/configure-cms-functions.mjs",
   "scripts/resolve-media-purge.sh",
   "scripts/resolve-cost-ledger-pulls.sh",
-  "scripts/lib/functions-deploy-selection.mjs",
-  "scripts/lib/cms-component-receipt.mjs",
   "scripts/lib/cms-firebase-deploy.mjs",
 ]);
 
@@ -73,14 +73,14 @@ export async function closureChanges({ head, live, graphAt, changedSince }) {
           // A module that export closures reach counts in their fingerprints, so only the rest is shared.
           if (at.deploySharedFingerprint !== current.deploySharedFingerprint) return { all: "shared_inputs_changed" };
           if (at.configurationContract !== current.configurationContract) return { all: "configuration_table_changed" };
-          return (await changedSince(revision, head)) ? { all: "deploy_entry_changed" } : { graph: at.graph };
+          return (await changedSince(revision, head)) ? { all: "deploy_entry_changed" } : { graph: at };
         })(),
       );
     const at = await prior.get(revision);
     if (at.all) return { all: at.all };
-    const now = current.graph.exports[name]?.fingerprint;
+    const now = current.deployFingerprints[name];
     if (!at.graph) changed[name] = ["revision_graph_unavailable"];
-    else if (!now || now !== at.graph.exports[name]?.fingerprint) changed[name] = ["source_closure_changed"];
+    else if (!now || now !== at.graph.deployFingerprints[name]) changed[name] = ["source_closure_changed"];
   }
   return { all: null, changed, graph: current };
 }

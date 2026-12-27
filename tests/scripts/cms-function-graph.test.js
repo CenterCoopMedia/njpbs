@@ -423,20 +423,36 @@ describe("committed Functions module graph", () => {
     }
   });
 
-  // v2.33.1 to v2.33.2 changed one README beside its modules, and all 192 Functions deployed (#2527).
-  it("deploys the Functions that load a changed file in a real release, and every one for a shared module", async () => {
-    const changes = async (revision, head) => {
-      const source = gitSelectionSource({ cwd: process.cwd() }), { exports } = (await source.graphAt(head)).graph;
-      const names = Object.keys(exports);
-      return { names, ...(await closureChanges({ head, live: names.map(name => ({ name, revision })), ...source })) };
+  it("counts the startup code of the entry file for every export and a registration line for its own", async () => {
+    const repo = repository(), before = repo.commit(), entry = readFileSync(join(repo.cwd, "functions/index.js"), "utf8");
+    const changes = async source => {
+      repo.write("functions/index.js", source);
+      return closureChanges({ head: repo.commit(), live: ["health", "cmsPreview"].map(name => ({ name, revision: before })),
+        ...gitSelectionSource({ cwd: repo.cwd }) });
     };
-    const release = await changes("213d18d7bf52438415282ce8b902687036c26b7c", "b6d1c1e694caadfb8a54d3f7d2393423f3e1260e");
-    expect(release.all).toBeNull();
-    expect([release.names.length, Object.keys(release.changed).length]).toEqual([192, 127]);
-    expect(Object.keys(release.changed)).toContain("cmsSaveContent");
-    // v2.32.0 to v2.33.0 changed functions/index.js, which every Function loads.
-    const shared = await changes("29844d7b27b1916fabaafe221e1aee34915d6bd0", "54c897e94166454bd72771ca2fb9482630f0a293");
-    expect([shared.names.length, shared.all]).toEqual([192, "shared_inputs_changed"]);
+    const added = await changes(`${entry}// A new Function.\nlazyExport("added", "./health");\n`);
+    expect(added).toMatchObject({ all: null, changed: {} });
+    expect(Object.keys(added.graph.deployFingerprints)).toContain("added");
+    expect(await changes(entry.replace('lazyExport("health", "./health"', 'lazyExport("health", "./preview"')))
+      .toMatchObject({ all: null, changed: { health: ["source_closure_changed"] } });
+    expect((await changes(entry.replace('lazyExport("health", "./health"', 'lazyExport("health", "./health", "other"'))).changed)
+      .toEqual({ health: ["source_closure_changed"] });
+    expect((await changes(`process.env.STARTUP = "1";\n${entry}`)).all).toBe("shared_inputs_changed");
+  });
+
+  // Real releases (#2527). Each deployed all of its Functions.
+  it.each([
+    ["one README beside its modules", "213d18d7bf52438415282ce8b902687036c26b7c", "b6d1c1e694caadfb8a54d3f7d2393423f3e1260e",
+      192, 127, ["cmsSaveContent"]],
+    ["two new Functions in functions/index.js", "2865cef9e9660e311eb3f937985f49bb75735767", "23d820858aad7c8c06b56ee0c4db2953696bc1dd",
+      195, 86, ["onTranscriptDraftVideoWrite", "onTranscriptDraftSwitchWrite"]],
+    ["a module that functions/index.js loads at startup", "29844d7b27b1916fabaafe221e1aee34915d6bd0",
+      "54c897e94166454bd72771ca2fb9482630f0a293", 192, "shared_inputs_changed", []],
+  ])("deploys the Functions that a real release changed: %s", async (_change, revision, head, total, expected, included) => {
+    const source = gitSelectionSource({ cwd: process.cwd() }), names = Object.keys((await source.graphAt(head)).graph.exports);
+    const { all, changed = {} } = await closureChanges({ head, live: names.map(name => ({ name, revision })), ...source });
+    expect([names.length, all ?? Object.keys(changed).length]).toEqual([total, expected]);
+    expect(Object.keys(changed)).toEqual(expect.arrayContaining(included));
   });
 
   it("selects what a changed configuration output governs", async () => {
