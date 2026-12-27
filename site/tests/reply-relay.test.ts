@@ -12,11 +12,12 @@ const VIEWER = "jose@viewer.example.org";
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/reply-relay/${name}.eml`, import.meta.url), "utf8");
 
 function fakeState() {
-  const objects = new Map<string, { records: Map<string, unknown>; alarm: number | null; object: ReplyRelayState }>();
-  const open = (name: string) => {
+  type Entry = { records: Map<string, unknown>; alarm: number | null; object: ReplyRelayState };
+  const objects = new Map<string, Entry>();
+  const open = (name: string): Entry => {
     const existing = objects.get(name);
     if (existing) return existing;
-    const entry = { records: new Map<string, unknown>(), alarm: null as number | null } as ReturnType<typeof open>;
+    const entry = { records: new Map<string, unknown>(), alarm: null as number | null } as Entry;
     entry.object = new ReplyRelayState({
       storage: {
         get: async <T>(key: string) => structuredClone(entry.records.get(key)) as T | undefined,
@@ -227,6 +228,15 @@ describe("an answer from staff", () => {
     const [file] = send.mock.calls[0][0].attachments;
     expect(file).toMatchObject({ filename: "programación.pdf", type: "application/pdf", disposition: "attachment" });
     expect(Buffer.from(file.content as ArrayBuffer).toString()).toBe("%PDF-1.4\n");
+  });
+
+  it("sends two answers that differ only in the attached file", async () => {
+    const { relayAddress, answer, send } = setup();
+    const to = await relayAddress();
+    const raw = fixture("gmail-answer-attachment").replace(/^Message-ID: .*\n/m, "");
+    await answer(raw, to);
+    await answer(raw.replace("JVBERi0xLjQK", "JVBERi0xLjcK"), to);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("cannot add a header or a recipient through an encoded subject", async () => {

@@ -52,8 +52,10 @@ const encoder = new TextEncoder();
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 
-export async function digest(...parts: string[]): Promise<string> {
-  const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify(parts)));
+export const digest = (...parts: string[]) => digestBytes(encoder.encode(JSON.stringify(parts)));
+
+export async function digestBytes(value: BufferSource): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", value);
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

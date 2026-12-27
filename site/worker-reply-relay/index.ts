@@ -27,6 +27,7 @@ import {
   createToken,
   DAILY_CAP,
   digest,
+  digestBytes,
   openToken,
   sendCounter,
   type RelayKeys,
@@ -250,7 +251,12 @@ async function handleAnswer(message: IncomingMessage, env: Env): Promise<Refusal
   if (typeof answer === "string") return answer;
 
   const counter = sendCounter(env.RELAY_STATE, allowed.staff);
-  const key = await digest(token, email.messageId ?? "", answer.subject, email.text ?? "", email.html ?? "");
+  const files = await Promise.all(
+    // The parser returns file content as bytes unless it is asked for text.
+    email.attachments.map(async (file) => [file.filename ?? "", await digestBytes(file.content as BufferSource)]),
+  );
+  const parts = [email.messageId ?? "", answer.subject, email.text ?? "", email.html ?? "", ...files.flat()];
+  const key = await digest(token, ...parts);
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;
