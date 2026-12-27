@@ -34,6 +34,19 @@ describe("broadcast transcript review", () => {
    expect(screen.queryByText(/Phrase repeats/)).not.toBeInTheDocument();
   }
  });
+ it("puts a known spelling in the text with one click, and saves it only when staff save", async () => {
+  const segment = { ...response.segments![0], text: "We met Ada Exampel.", nameSuggestions: [{ from: "Ada Exampel", to: "Ada Example" }] };
+  const view = setup({ ...response, segments: [segment] });
+  view.rerender(<TranscriptEditor {...view.props} canEdit={false} />);
+  expect(screen.queryByRole("button", { name: /Change .*Exampel/ })).not.toBeInTheDocument();
+  view.rerender(<TranscriptEditor {...view.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Change “Ada Exampel” to “Ada Example”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("We met Ada Example.");
+  expect(screen.queryByRole("button", { name: /Change .*Exampel/ })).not.toBeInTheDocument();
+  expect(view.props.onSave).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
+  expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "We met Ada Example.", speaker: "unknown" }] }));
+ });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();
   expect(screen.getByText("Speaker uncertain · Overlapping speech")).toBeInTheDocument();

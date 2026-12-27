@@ -498,6 +498,15 @@ export function TranscriptEditor({
     setSelected(new Set());
     setEditMode(mode);
   }
+  /** Puts the known spelling in the text of the passage. Staff still save it. */
+  function putKnownName(passage: number, position: number, { from, to }: { from: string; to: string }) {
+    begin("text", undefined, passage);
+    setSegments((previous) =>
+      previous.map((entry, index) =>
+        index === position ? { ...entry, text: entry.text.replaceAll(from, () => to) } : entry,
+      ),
+    );
+  }
   function returnToCorrection() {
     const match = matches.findIndex((entry) => entry.id === activePassage);
     if (match >= 0) {
@@ -891,6 +900,21 @@ export function TranscriptEditor({
                 )}
                 {id === playingId ? <span className="transcript-playing-label">Current passage</span> : null}
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
+                {canEdit && !selecting && (editMode === null || editMode === "text")
+                  ? segment.nameSuggestions
+                      ?.filter(({ from }) => segment.text.includes(from))
+                      .map((suggestion) => (
+                        <Button
+                          key={suggestion.from}
+                          className="transcript-name-suggestion"
+                          variant="ghost"
+                          disabled={blocked}
+                          onClick={() => putKnownName(id, position, suggestion)}
+                        >
+                          Change “{suggestion.from}” to “{suggestion.to}”
+                        </Button>
+                      ))
+                  : null}
                 {captionChanges && !captionsOpen ? (
                   <p className="transcript-caption-changes">{captionChanges}</p>
                 ) : null}

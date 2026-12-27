@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest, secretsMatch, requestHeader } = require("./lib/cms-edge");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
@@ -10,6 +11,7 @@ const { transcriptConfig } = require("./video-transcripts");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const worker = require("./lib/video-transcript-worker");
 const alignment = require("./lib/video-transcript-alignment-job");
+const { knownNamesFor } = require("./lib/video-transcript-names");
 
 /**
  * The worker that owns this token, or null. The record holds the first worker in its own fields and
@@ -163,14 +165,21 @@ function createWorkerHandler(operation, dependencies = {}) {
       }
       const job = config.localEnabled ? await worker.claimLocalJob(args) : null;
       if (!job) return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
-      const input = await processor.signInput(job);
+      const [input, knownNames] = await Promise.all([
+        processor.signInput(job),
+        // A transcript without marks is better than none.
+        (dependencies.namesFn ?? knownNamesFor)({ firestore, job }).catch((error) => {
+          (dependencies.log ?? logger).warn("Known names were not read", { jobId: job.id, code: error?.code ?? null });
+          return [];
+        }),
+      ]);
       // A deletion, expiry, or fallback during signing cannot release a new URL.
       await worker.withLocalLease({
         ...args,
         now: clock(),
         request: { jobId: job.id, leaseToken: job.localLeaseToken },
         // signInput falls back from private R2 to S3 without an error, so keep which one it gave.
-        mutate: ({ tx, ref }) => tx.update(ref, { localInputStorage: input.storage ?? "s3" }),
+        mutate: ({ tx, ref }) => tx.update(ref, { localInputStorage: input.storage ?? "s3", knownNames }),
       });
       return res.status(200).json({
         success: true,

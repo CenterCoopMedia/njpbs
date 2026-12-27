@@ -32,6 +32,8 @@ export interface TranscriptSegment {
   words?: { startSeconds: number; endSeconds: number; text: string; confidence?: number }[];
   speakerUncertain?: boolean;
   overlappingSpeech?: boolean;
+  /** Names that are close to a known name. The text stays as it is until staff change it. */
+  nameSuggestions?: { from: string; to: string }[];
   /** The captions that the server makes from this passage. */
   captions?: TranscriptCaption[];
 }

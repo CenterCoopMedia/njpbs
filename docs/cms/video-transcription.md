@@ -107,3 +107,30 @@ First release: deploy the Firestore index of `mediaSourceTranscriptJobs`
 Boardwalk, then update each worker, and turn the switch on last. A worker with the
 new version cannot finish a job with the older Functions. The new Functions refuse
 an automatic draft from a worker with the older version.
+
+## Names with a wrong spelling
+
+The free worker writes a name the way it sounds. When a worker claims a job, Boardwalk collects up to 200 names that
+people already typed, and keeps them in `knownNames` of the job. `functions/lib/video-transcript-names.js` takes them in
+this order:
+
+1. The names in the title and the description of the video, and its tags with a capital letter.
+2. The authors of the 10 newest published stories that share a tag with the video, and the names in their titles and
+   summaries.
+3. The names that staff typed in the transcript editor for this video, then for videos that share a tag with it, then
+   the names that two or more videos have.
+
+When the transcript opens, a passage with a name that is close to a known one shows a button, for example "Change “Ada
+Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. Nothing changes without a
+person. The buttons go away when staff mark the transcript as reviewed.
+
+Only text that a person typed gives a name. `mediaTranscriptNames/list` holds the third group: one row for each video,
+with the speaker names, the names that staff wrote into a passage, and the spellings that they replaced. Each save in
+the editor replaces the row of its video. A spelling that staff replaced leaves the list for all videos, until a later
+save writes it again. Browsers cannot read the list. When the names cannot be read, the job runs without them, and
+Functions log `Known names were not read`.
+
+First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tags`, `publiclyVisible`,
+`published.metadata.date`) and wait until it is ready, then deploy Functions, then run
+`node scripts/collect-transcript-names.mjs --project <project> --apply` with a service account on standard input. It
+adds the speaker names that staff typed before the list existed.
