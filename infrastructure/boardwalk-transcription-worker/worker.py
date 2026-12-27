@@ -902,6 +902,10 @@ def repair_timeless(words, decode, duration, left_out):
             repaired += words[done:first] + fresh[:place[1]]
             done = after + place[0]
             end = float(words[done]['start']) if after < last else end
+            if not place[1]:
+                # Both agree from the first word of the second try, so the segment now starts here.
+                repaired.append({**words[done], 'startsSegment': True})
+                done += 1
             left_out += [(quiet, min(until, end)) for quiet, until in silent if quiet < end]
     return repaired + words[done:]
 

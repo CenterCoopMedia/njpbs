@@ -997,6 +997,13 @@ class InventedWordsTests(unittest.TestCase):
         words = worker.repair_timeless(timed('Shah a:0 b:0 c:0 change is making it'),
                                        Mock(return_value=timed('well:0.6 so:0.2 change is making it')), 60.0, [])
         self.assertEqual([word['start'] for word in words], sorted(word['start'] for word in words))
+        # When both agree from the first word of the second try, the segment starts at that word.
+        words = timed('It is late. a:0 b:0 c:0 change is making it')
+        words[0]['startsSegment'] = words[3]['startsSegment'] = True
+        fresh = timed('~ change is making it')
+        fresh[0]['startsSegment'] = True
+        words = worker.repair_timeless(words, Mock(return_value=fresh), 60.0, [])
+        self.assertEqual([word['text'] for word in words if 'startsSegment' in word], [' It', ' change'])
 
     def test_a_used_second_try_also_says_where_nobody_speaks(self):
         def decoder(text):
