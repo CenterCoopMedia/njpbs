@@ -649,10 +649,12 @@ def transcript(segments, job, missed=0, looped=0):
 
 def decode_words(model, audio, language, lease, start=0.0, end=math.inf):
     """The words that the model hears from `start` to `end`."""
-    end = min(end, len(audio) / 16000)
+    # A word can end just after the recording, and Boardwalk accepts that. It must not reach into the next passage.
+    end = end if end < len(audio) / 16000 else math.inf
+    sound = audio[int(start * 16000):None if end == math.inf else int(end * 16000)]
     # The text of the window before it can put the model in a loop. Measured: see the README.
-    result, _ = model.transcribe(audio[int(start * 16000):int(end * 16000)], language=language, beam_size=5,
-                                 word_timestamps=True, vad_filter=True, condition_on_previous_text=False)
+    result, _ = model.transcribe(sound, language=language, beam_size=5, word_timestamps=True, vad_filter=True,
+                                 condition_on_previous_text=False)
     words = []
     for segment in result:
         lease.check()

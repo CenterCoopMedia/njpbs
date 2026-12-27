@@ -714,6 +714,13 @@ class LoopedPhraseTests(unittest.TestCase):
         self.assertIs(model.transcribe.call_args.kwargs['condition_on_previous_text'], False)
         # A recording of less than a second still has its words.
         self.assertEqual(len(worker.decode_words(model, audio[:12000], 'en', Mock())), 2)
+        # A last word that starts or ends just after the recording keeps its length, or the whole attempt fails.
+        for start in (0.0, 8.0):
+            part.words[1].start, part.words[1].end = 10.0 - start, 10.05 - start
+            last = worker.decode_words(model, audio, 'en', Mock(), start, 10.0)[-1]
+            self.assertAlmostEqual(last['start'], 10.0)
+            self.assertAlmostEqual(last['end'], 10.05)
+            self.assertEqual(model.transcribe.call_args.args[0], audio[int(start * 16000):])
 
 
 class JobLogTests(unittest.TestCase):
