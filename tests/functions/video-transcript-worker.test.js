@@ -76,6 +76,10 @@ describe('a transcript that repeats one word', () => {
     expect(here).toEqual(['0.5', '30']);
     expect(limits(workerFile('worker.py'))).toEqual(here);
   });
+
+  it('has the same length of a lease in the worker and here', () => {
+    expect(Number(workerFile('worker.py').match(/^LEASE_SECONDS = (\d+)$/m)?.[1]) * 1000).toBe(worker.LEASE_MS);
+  });
 });
 describe('a transcript with a phrase that still loops', () => {
   it.each([[undefined, false], [0, false], [12, true]])('has %s looped words: doubtful is %s', async (loopedWords, doubtful) => {

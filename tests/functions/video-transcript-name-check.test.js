@@ -114,6 +114,47 @@ describe('the second run as a job', () => {
     await expect(check.completeNameCheck(args({ ...held, passages: [] }))).rejects.toMatchObject({ status: 409 });
   });
 
+  it.each([
+    ['delete the video', () => db.doc('mediaSourceAssets/one').update({ lifecycle: 'deleted' })],
+    ['replace the video', () => db.doc('mediaSourceAssets/one').update({ objectVersionId: 'v2' })],
+    ['review the transcript', () => db.doc(`${worker.JOBS}/${id}`).update({ reviewedRevision: 0 })],
+  ])('ends at the next heartbeat when staff %s', async (_, change) => {
+    const { leaseToken } = await claim();
+    await change();
+    await expect(check.heartbeatNameCheck(args({ jobId: id, leaseToken }))).rejects.toMatchObject({ status: 409 });
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'unavailable', leaseToken: null });
+    expect(await slot()).toMatchObject({ kind: null, jobId: null });
+  });
+
+  it('keeps no names of a video that staff delete while the result is read', async () => {
+    const { leaseToken } = await claim();
+    processor.readOriginal.mockImplementation(async () => {
+      await db.doc('mediaSourceAssets/one').update({ lifecycle: 'deleted' });
+      return [passage('Nothing here.'), passage('We met Ada Exampel here.')];
+    });
+    await check.completeNameCheck(args({ jobId: id, leaseToken, passages: [{ index: 1, text: 'We met Ada Example here.' }] }));
+    expect(await read(jobRef)).toMatchObject({ active: false, phase: 'unavailable' });
+    expect(await read(db.doc(`${worker.JOBS}/${id}`))).not.toHaveProperty('heardNames');
+  });
+
+  it('never takes the slot from the transcription that the worker does now', async () => {
+    const { leaseToken } = await claim();
+    const transcription = { kind: 'transcription', jobId: 'b'.repeat(64), leaseUntil: now + 90_000, lastSeenAt: now, rank: 0 };
+    const slotRef = db.doc(`${worker.WORKERS}/${me.id}`);
+    await slotRef.set(transcription);
+    const old = { jobId: id, leaseToken };
+    for (const late of [
+      () => check.heartbeatNameCheck(args(old)),
+      () => check.failNameCheck(args({ ...old, errorCode: 'names_processing_failed' })),
+      () => check.failNameCheck(args({ ...old, errorCode: 'worker_busy' })),
+      () => check.completeNameCheck(args({ ...old, passages: [] })),
+    ]) await expect(late()).rejects.toMatchObject({ status: 409 });
+    // A late claim does not take it either.
+    expect(await claim()).toBeNull();
+    expect(await slot()).toEqual(transcription);
+    expect(await read(jobRef)).toMatchObject({ active: true, phase: 'running' });
+  });
+
   it('keeps nothing when the worker loses the job during the storage read', async () => {
     const { leaseToken } = await claim();
     processor.readOriginal.mockImplementation(async () => {

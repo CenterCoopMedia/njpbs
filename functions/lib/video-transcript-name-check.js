@@ -21,6 +21,7 @@ const {
   WORKER_BUSY,
   openWork,
   setSlot,
+  slotRef,
   transcriptOnCurrentCopy,
 } = require("./video-transcript-worker");
 
@@ -156,25 +157,36 @@ function heardNames(text, heard, names) {
   return found.filter(({ from, to }) => from && to && text.includes(from) && nameKey(from) !== nameKey(to));
 }
 
-/** Whether the worker still has the job. */
-const isHeld = (job, { worker, request, now }) =>
-  Boolean(job?.active && job.workerId === worker.id && job.leaseToken === request.leaseToken && job.leaseUntil > now);
+/**
+ * The job while the worker has it, or null. The slot of the worker must name it too: a late answer about an old job must
+ * not take the slot from the transcription that the worker does now.
+ */
+async function readHeld(tx, { firestore, worker, request, now }) {
+  const job = (await tx.get(firestore.collection(NAME_CHECKS).doc(request.jobId))).data();
+  const slot = (await tx.get(slotRef(firestore, worker.id))).data();
+  const holds = slot?.kind === KIND && slot.jobId === request.jobId && slot.leaseUntil > now;
+  const leased = job?.active && job.workerId === worker.id && job.leaseToken === request.leaseToken;
+  return holds && leased && job.leaseUntil > now ? job : null;
+}
 
 /**
  * Ends the job and marks its audio for the cleanup in one step, because nothing asks again for the audio of an ended
- * job. `isOwn` says whether the caller still has the job.
+ * job. `isOwn` says whether the caller still has the job. Without a `result`, or when nobody needs the names any more,
+ * the job ends as unavailable.
  */
-async function finish({ firestore, id, now, isOwn }, phase, changes = {}, alsoWrite = null) {
-  const ref = firestore.collection(NAME_CHECKS).doc(id);
+async function finish({ firestore, source, id, now, isOwn, release = null }, result = null) {
   const owner = { collection: NAME_CHECKS, id };
   return firestore.runTransaction(async (tx) => {
-    const job = (await tx.get(ref)).data();
-    if (!isOwn(job)) return false;
+    if (!(await isOwn(tx))) return false;
+    const wanted = await readTranscript({ firestore, source, id }, (ref) => tx.get(ref));
+    const kept = wanted ? result : null;
     const uses = await tx.get(firestore.collection(USES).where("owners", "array-contains", owner));
     for (const use of uses.docs)
       if (use.data().state === "active" && use.data()[MARKER] === undefined) tx.update(use.ref, { [MARKER]: now });
-    tx.update(ref, { ...changes, active: false, phase, leaseToken: null, leaseUntil: 0, endedAt: now });
-    alsoWrite?.(tx);
+    const ended = { active: false, phase: kept ? "complete" : "unavailable", leaseToken: null, leaseUntil: 0 };
+    tx.update(firestore.collection(NAME_CHECKS).doc(id), { ...kept?.numbers, ...ended, endedAt: now });
+    kept?.save?.(tx);
+    release?.(tx);
     return true;
   });
 }
@@ -207,24 +219,27 @@ async function claimNameCheck(args) {
   const { id } = next;
   const job = next.data();
   const again = job.leaseUntil > now;
-  const isOwn = (current) => Boolean(current?.active && current.leaseToken === job.leaseToken);
-  const end = async (phase, changes) => {
-    await finish({ firestore, id, now, isOwn }, phase, changes);
+  const isOwn = async (tx) => {
+    const current = (await tx.get(next.ref)).data();
+    return Boolean(current?.active && current.leaseToken === job.leaseToken);
+  };
+  const end = async (result) => {
+    await finish({ firestore, source, id, now, isOwn }, result);
     return null;
   };
   const transcript = await readTranscript({ firestore, source, id });
-  if (!transcript || (!again && job.attempt >= MAX_ATTEMPTS)) return end("unavailable");
+  if (!transcript || (!again && job.attempt >= MAX_ATTEMPTS)) return end();
   let input;
   let passages;
   try {
     passages = passagesToCheck(await processor.readOriginal(transcript), transcript.knownNames);
-    if (!passages.length) return await end("complete", { passages: 0 });
+    if (!passages.length) return await end({ numbers: { passages: 0 } });
     input = await processor.signInput(transcript, { collection: NAME_CHECKS, id });
   } catch (error) {
     if (error?.code === "audio_preparation_waiting" || preparationPaused(error)) return null;
     log.warn("Name check could not start", { jobId: id, code: error?.code ?? null });
     // The audio of this recording cannot be made. Any other reason counts as an attempt.
-    if (error?.code === "audio_preparation_failed") return end("unavailable");
+    if (error?.code === "audio_preparation_failed") return end();
     await next.ref.update({ attempt: job.attempt + 1 });
     return null;
   }
@@ -232,13 +247,14 @@ async function claimNameCheck(args) {
     ? { workerId: worker.id, leaseToken: job.leaseToken, leaseUntil: job.leaseUntil }
     : { workerId: worker.id, leaseToken: randomUUID(), leaseUntil: now + LEASE_MS };
   const taken = await firestore.runTransaction(async (tx) => {
-    const current = (await tx.get(next.ref)).data();
-    // Staff can delete the video while the audio is signed.
-    if (!isOwn(current) || !(await readTranscript({ firestore, source, id }, (ref) => tx.get(ref)))) return false;
+    const slot = (await tx.get(slotRef(firestore, worker.id))).data();
+    // The worker can get another job, and staff can delete the video, while the audio is signed.
+    if (slot?.jobId && slot.jobId !== id && slot.leaseUntil > now) return false;
+    if (!(await isOwn(tx)) || !(await readTranscript({ firestore, source, id }, (ref) => tx.get(ref)))) return false;
     tx.update(next.ref, {
       ...lease,
       phase: "running",
-      attempt: current.attempt + Number(!again),
+      attempt: job.attempt + Number(!again),
       passages: passages.length,
     });
     setSlot(tx, firestore, worker, { kind: KIND, jobId: id, leaseUntil: lease.leaseUntil, lastSeenAt: now });
@@ -252,10 +268,9 @@ async function claimNameCheck(args) {
 
 async function withLease({ firestore, worker, request, now = Date.now() }, change) {
   return firestore.runTransaction(async (tx) => {
-    const ref = firestore.collection(NAME_CHECKS).doc(request.jobId);
-    const job = (await tx.get(ref)).data();
-    if (!isHeld(job, { worker, request, now })) throw invalid("Worker lease expired", 409);
-    return change({ tx, ref, job });
+    const job = await readHeld(tx, { firestore, worker, request, now });
+    if (!job) throw invalid("Worker lease expired", 409);
+    return change({ tx, ref: firestore.collection(NAME_CHECKS).doc(request.jobId), job });
   });
 }
 
@@ -277,11 +292,25 @@ async function heartbeatNameCheck(args) {
     throw invalid("Other work waits for this worker", 409);
   }
   const leaseUntil = now + LEASE_MS;
-  await withLease(args, ({ tx, ref }) => {
+  const { firestore, source, worker, request } = args;
+  const id = request.jobId;
+  const renewed = await withLease(args, async ({ tx, ref }) => {
+    if (!(await readTranscript({ firestore, source, id }, (doc) => tx.get(doc)))) return false;
     tx.update(ref, { leaseUntil });
-    setSlot(tx, args.firestore, args.worker, { kind: KIND, jobId: args.request.jobId, leaseUntil, lastSeenAt: now });
+    setSlot(tx, firestore, worker, { kind: KIND, jobId: id, leaseUntil, lastSeenAt: now });
+    return true;
   });
-  return { leaseUntil };
+  if (renewed) return { leaseUntil };
+  await endHeld(args, now);
+  throw invalid("Nobody needs these names any more", 409);
+}
+
+/** Ends the job of a worker, and frees the worker. */
+async function endHeld({ firestore, source, worker, request }, now, result = null) {
+  const isOwn = async (tx) => Boolean(await readHeld(tx, { firestore, worker, request, now }));
+  const release = (tx) => setSlot(tx, firestore, worker, { lastSeenAt: now });
+  const ended = await finish({ firestore, source, id: request.jobId, now, isOwn, release }, result);
+  if (!ended) throw invalid("Worker lease expired", 409);
 }
 
 async function failNameCheck(args) {
@@ -291,22 +320,14 @@ async function failNameCheck(args) {
 }
 
 async function completeNameCheck(args) {
-  const { firestore, source, worker, request, processor, now = Date.now(), clock = () => now } = args;
+  const { firestore, source, request, processor, now = Date.now(), clock = () => now } = args;
   const id = request.jobId;
   await withLease(args, () => null);
-  const end = async (phase, changes, alsoWrite) => {
-    const at = clock();
-    // The worker can lose the job while the storage is read.
-    const isOwn = (job) => isHeld(job, { worker, request, now: at });
-    const ended = await finish({ firestore, id, now: at, isOwn }, phase, changes, (tx) => {
-      setSlot(tx, firestore, worker, { lastSeenAt: at });
-      alsoWrite?.(tx, at);
-    });
-    if (!ended) throw invalid("Worker lease expired", 409);
-    return { completed: true };
-  };
   const transcript = await readTranscript({ firestore, source, id });
-  if (!transcript) return end("unavailable");
+  if (!transcript) {
+    await endHeld(args, clock());
+    return { completed: true };
+  }
   const segments = await processor.readOriginal(transcript);
   const passages = new Map(passagesToCheck(segments, transcript.knownNames).map((entry) => [entry.index, entry]));
   const suggestions = request.passages.flatMap(({ index, text }) => {
@@ -314,10 +335,14 @@ async function completeNameCheck(args) {
     // The names can change between the two requests. Then the passage has no result.
     return passage ? heardNames(segments[index].text, text, passage.names).map((name) => ({ index, ...name })) : [];
   });
-  return end("complete", { found: suggestions.length }, (tx, at) => {
+  // The worker can lose the job while the storage is read.
+  const at = clock();
+  const save = (tx) => {
     tx.update(firestore.collection(JOBS).doc(id), { heardNames: suggestions });
     addToMonth(tx, firestore, { checked: 1, heard: suggestions.length }, at);
-  });
+  };
+  await endHeld(args, at, { numbers: { found: suggestions.length }, save });
+  return { completed: true };
 }
 
 /** What a worker with this job says: it still runs, it is done, or it failed. */

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import fcntl
 import gc
 import hashlib
+import http.client
 import json
 import math
 import multiprocessing
@@ -64,6 +65,10 @@ COMPLETION_ERROR_CATEGORIES = {
     'Transcript word timing is invalid': 'transcript_word_timing_invalid',
 }
 NAMES_FAILURES = ('names_processing_failed', 'names_model_unavailable', 'names_input_failed', 'worker_busy')
+# Boardwalk gives this time at each contact. It is LEASE_MS in functions/lib/video-transcript-worker.js, and a test there
+# keeps the numbers equal.
+LEASE_SECONDS = 120
+RETRY_SECONDS = 5
 STOP = threading.Event()
 TAKEOVER_REQUEST = 'worker.takeover'
 STARTUP_CODE = re.compile(r'[a-z][a-z0-9_]{0,63}')
@@ -71,6 +76,10 @@ STARTUP_CODE = re.compile(r'[a-z][a-z0-9_]{0,63}')
 
 class LeaseLost(Exception):
     pass
+
+
+class ConnectionBroken(RuntimeError):
+    """No answer, or an answer that says to come back later. Nobody knows whether the request arrived."""
 
 
 class CompletionRejected(ValueError):
@@ -92,6 +101,19 @@ def resume_attempt(job, previous=None):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         raise ValueError('redirect_refused')
+
+
+@contextmanager
+def network():
+    """Give one name to each way in which a connection breaks. Put no file access in here: it raises OSError too."""
+    try:
+        yield
+    except urllib.error.HTTPError as error:
+        if error.code in (408, 429) or error.code >= 500:
+            raise ConnectionBroken('connection_broken') from None
+        raise
+    except (OSError, http.client.HTTPException):
+        raise ConnectionBroken('connection_broken') from None
 
 
 def validate_job(job):
@@ -297,11 +319,8 @@ class Broker:
             data=encoded, headers={'Authorization': 'Bearer ' + self.token,
                 'Content-Type': 'application/json', 'User-Agent': USER_AGENT})
         try:
-            with self.http.open(request, timeout=60 if action == 'Complete' else 20) as response:
+            with network(), self.http.open(request, timeout=60 if action == 'Complete' else 20) as response:
                 data = response.read(MAX_RESULT + 1)
-                if len(data) > MAX_RESULT:
-                    raise ValueError('broker_response_too_large')
-                return json.loads(data)
         except urllib.error.HTTPError as error:
             if error.code in (401, 403, 409):
                 raise LeaseLost() from None
@@ -309,6 +328,13 @@ class Broker:
                 record_completion_rejection(error, len(encoded))
                 raise CompletionRejected('local_processing_failed') from None
             raise RuntimeError('broker_unavailable') from None
+        if len(data) > MAX_RESULT:
+            raise ValueError('broker_response_too_large')
+        try:
+            return json.loads(data)
+        except ValueError:
+            # The connection ended inside the answer.
+            raise ConnectionBroken('connection_broken') from None
 
 
 class Lease:
@@ -318,6 +344,7 @@ class Lease:
         if job.get('kind') in ('alignment', 'names'):
             self.identity['kind'] = job['kind']
         self.stage = 'downloading'
+        self.valid_until = time.monotonic() + LEASE_SECONDS
         # A hung model must not renew the lease forever.
         self.deadline = resume_attempt(job)[1] if deadline is None else deadline
         self.lost = threading.Event()
@@ -330,16 +357,35 @@ class Lease:
         if time.monotonic() >= self.deadline:
             raise JobTimedOut("local_processing_failed")
 
+    def keep_trying(self, operation):
+        """Do the operation again after a broken connection, until the lease is over."""
+        while True:
+            try:
+                return operation()
+            except ConnectionBroken:
+                over = time.monotonic() + RETRY_SECONDS >= self.valid_until
+                if over or STOP.is_set() or self.lost.is_set() or self.done.wait(RETRY_SECONDS):
+                    raise
+
+    def call(self, action, **body):
+        def send():
+            sent = time.monotonic()
+            response = self.broker.call(action, {**self.identity, **body})
+            if action == 'Heartbeat':
+                self.valid_until = sent + LEASE_SECONDS
+            return response
+        return self.keep_trying(send)
+
     def checkpoint(self, stage):
         self.check()
         self.stage = stage
-        self.broker.call('Heartbeat', {**self.identity, 'stage': stage})
+        self.call('Heartbeat', stage=stage)
 
     def heartbeat(self):
         while not self.done.wait(30):
             try:
                 self.check()
-                self.broker.call('Heartbeat', {**self.identity, 'stage': self.stage})
+                self.call('Heartbeat', stage=self.stage)
             except JobTimedOut:
                 # The main thread can still retire this owned attempt safely.
                 return
@@ -357,11 +403,14 @@ class Lease:
 
 
 def download(job, destination, lease):
+    lease.check()
     item = job['input']
     opener = urllib.request.build_opener(NoRedirect())
     count = 0
     digest = hashlib.sha256()
-    with opener.open(item['url'], timeout=30) as response, open(destination, 'wb') as output:
+    with network():
+        response = opener.open(item['url'], timeout=30)
+    with response, open(destination, 'wb') as output:
         if item.get('storage') == 'private-r2':
             if (response.headers.get('x-amz-meta-binding') != item['bindingId']
                     or response.headers.get('x-amz-meta-generation') != item['generation']):
@@ -370,7 +419,8 @@ def download(job, destination, lease):
             raise ValueError('local_input_failed')
         while True:
             lease.check()
-            block = response.read(1024 * 1024)
+            with network():
+                block = response.read(1024 * 1024)
             if not block:
                 break
             count += len(block)
@@ -378,6 +428,8 @@ def download(job, destination, lease):
             if count > item['sizeBytes']:
                 raise ValueError('local_input_failed')
             output.write(block)
+    if count < int(response.headers.get('content-length') or 0):
+        raise ConnectionBroken('connection_broken')
     if count != item['sizeBytes'] or (item.get('sha256') and digest.hexdigest() != item['sha256']):
         raise ValueError('local_input_failed')
 
@@ -990,19 +1042,23 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             with tempfile.TemporaryDirectory(prefix='job-', dir=args.work_dir) as directory:
                 source = Path(directory) / ('input.m4a' if job['input'].get('mimeType') == 'audio/x-m4a' else 'input.mp4')
                 lease.checkpoint('downloading')
-                download(job, source, lease)
+                lease.keep_trying(lambda: download(job, source, lease))
                 result = (align_in_process(source, job, lease, args.alignment_model) if alignment_job else
                           check_names_in_process(source, job, lease, args.asr_model) if names_job else
                           transcribe_in_process(source, job, lease, args.asr_model, args.diarization_model))
                 lease.check()
                 completing = True
-                completion = ({**lease.identity, 'result': result} if alignment_job else
-                              {**lease.identity, 'passages': result} if names_job else
-                              {**lease.identity, 'engineRevision': ENGINE, **result})
-                broker.call('Complete', completion)
+                completion = ({'result': result} if alignment_job else {'passages': result} if names_job else
+                              {'engineRevision': ENGINE, **result})
+                lease.call('Complete', **completion)
             log_job('completed', job, started)
         except LeaseLost:
             log_job('lease ended', job, started)
+        except ConnectionBroken:
+            # The lease is over, so Boardwalk already gives the job to a worker again. An unanswered Complete call can
+            # still have saved the transcript.
+            log_job('completion unconfirmed' if completing else 'lease ended', job, started,
+                    f' connection_broken at {lease.stage}')
         except Exception as error:
             message = str(error) if isinstance(error, ValueError) else ''
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed',
@@ -1023,7 +1079,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 # Persist rejection before Fail: its response can be lost while
                 # Claim still returns this token. Never repeat inference then.
                 attempt_state["failure"] = code
-                broker.call('Fail', {**lease.identity, 'errorCode': code})
+                lease.call('Fail', errorCode=code)
 
 
 def read_request(request):
