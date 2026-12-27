@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
+import { functionsPaths } from "./cms-release-paths.mjs";
 import { PRIVATE_INPUTS } from "./functions-configuration.mjs";
 
 /**
@@ -42,6 +43,10 @@ export function gitSelectionSource({ cwd, env = process.env } = {}) {
     async changedSince(sha, head) {
       const { stdout } = await run("git", ["diff", "--name-only", sha, head, "--", ...DEPLOY_ALL_PATHS], { cwd });
       return stdout.split("\n").filter(Boolean);
+    },
+    // Such a commit moves CMS_PREVIEW_RENDERER_SHA (deploy-cms.mjs).
+    async functionsChanged(sha, head) {
+      return Boolean((await run("git", ["diff", "--name-only", sha, head, "--", ...functionsPaths], { cwd })).stdout);
     },
   };
 }
@@ -219,7 +224,7 @@ export function describeSelection({ all, targets, reasons }, total) {
  * files that cause it with the number of Functions that each one reaches. Of the runtime parameters it knows only a new
  * one and a new default, not the values and secrets of the environment. Returns null when a graph cannot be built.
  */
-export async function plannedUpdates({ base, head, graphAt, changedSince }) {
+export async function plannedUpdates({ base, head, graphAt, changedSince, functionsChanged }) {
   const [old, now] = await Promise.all([graphAt(base), graphAt(head)]);
   if (!old?.graph || !now?.graph) return null;
   const names = Object.keys(now.deployFingerprints);
@@ -254,6 +259,10 @@ export async function plannedUpdates({ base, head, graphAt, changedSince }) {
     ).length;
     causes.push([file, count]);
   }
+  // The two stamps of selectFunctionDeploy.
+  if (await functionsChanged(base, head)) for (const name of now.rendererReaders) targets.add(name);
+  if (targets.size)
+    for (const name of names) if (now.reads[name].keys.includes("CMS_ADMIN_BUILD_REVISION")) targets.add(name);
   return {
     all: null,
     total: names.length,

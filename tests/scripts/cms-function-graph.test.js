@@ -466,22 +466,27 @@ describe("committed Functions module graph", () => {
     // A tool in the root lockfile, the parameter table and the development values reach no Function by themselves.
     lock("2", "1");
     table({});
-    repo.write("functions/.env.njpbs-site-dev", "CMS_MODE=on\n");
     let head = repo.commit();
     expect(await plan(base, head)).toEqual({ all: null, total: 3, targets: [], causes: [] });
+    // A commit in the functions directory moves the renderer pin, which the preview Functions carry.
+    base = head; repo.write("functions/.env.njpbs-site-dev", "CMS_MODE=on\n"); head = repo.commit();
+    expect(await plan(base, head)).toEqual({ all: null, total: 3, targets: ["cmsPreview", "cmsPreviewStatus"], causes: [] });
     base = head; lock("2", "2"); head = repo.commit();
     expect(await plan(base, head)).toMatchObject({ all: "shared_inputs_changed", causes: [["package-lock.json", 3]] });
     base = head;
     repo.write("functions/health.js", "exports.health = process.env.CMS_MODE;");
-    repo.write("functions/index.js", `${readFileSync(join(repo.cwd, "functions/index.js"), "utf8")}lazyExport("extra", "./health");\n`);
+    repo.write("functions/index.js", `${readFileSync(join(repo.cwd, "functions/index.js"), "utf8")}lazyExport("extra", "./health");\nlazyExport("report", "./report");\n`);
+    repo.write("functions/report.js", "exports.report = process.env.CMS_ADMIN_BUILD_REVISION;");
     head = repo.commit();
-    expect(await plan(base, head)).toEqual({ all: null, total: 4, targets: ["health", "extra"], causes: [["functions/health.js", 2]] });
+    expect(await plan(base, head)).toMatchObject({ total: 5, targets: ["health", "cmsPreview", "cmsPreviewStatus", "extra", "report"] });
+    base = head; repo.write("functions/health.js", "exports.health = [process.env.CMS_MODE];"); head = repo.commit();
+    expect(await plan(base, head)).toEqual({ all: null, total: 5, targets: ["health", "cmsPreview", "cmsPreviewStatus", "extra", "report"], causes: [["functions/health.js", 2]] });
     base = head; table({ CMS_MODE: { default: "on" } }); head = repo.commit();
-    expect(await plan(base, head)).toMatchObject({ targets: ["health", "extra"], causes: [["CMS_MODE in config/functions-configuration.json", 2]] });
+    expect(await plan(base, head)).toMatchObject({ targets: ["health", "extra", "report"], causes: [["CMS_MODE in config/functions-configuration.json", 2]] });
     base = head; table({ CMS_MODE: { default: "on" }, CMS_NEW: { default: "" } }); head = repo.commit();
-    expect(await plan(base, head)).toMatchObject({ all: "runtime_config_changed", causes: [["CMS_NEW in config/functions-configuration.json", 4]] });
+    expect(await plan(base, head)).toMatchObject({ all: "runtime_config_changed", causes: [["CMS_NEW in config/functions-configuration.json", 5]] });
     base = head; repo.write("scripts/configure-cms-functions.mjs", "// new"); head = repo.commit();
-    expect(await plan(base, head)).toMatchObject({ all: "deploy_entry_changed", causes: [["scripts/configure-cms-functions.mjs", 4]] });
+    expect(await plan(base, head)).toMatchObject({ all: "deploy_entry_changed", causes: [["scripts/configure-cms-functions.mjs", 5]] });
   });
 
   it("selects what a changed configuration output governs", async () => {
