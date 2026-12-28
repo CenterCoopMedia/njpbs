@@ -1772,7 +1772,7 @@
 }
 .data-hub .v10-benchmarks .v10-benchmark {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(10rem, 0.85fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(min(10rem, 60%), 0.85fr);
   gap: 0.35rem 1rem;
   padding: 0.8rem 0;
   border-top: 1px solid var(--soft-line);
@@ -1944,9 +1944,6 @@
   }
   .data-hub .v10-county .county-explorer__table caption {
     white-space: normal;
-  }
-  .data-hub .v10-county .county-explorer__table-wrapper {
-    overflow-x: visible;
   }
 }
 @media (max-width: 400px) {
@@ -2928,12 +2925,14 @@
 }
 .data-hub .budget-legend {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two columns, or one when the names and amounts have no room for two. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12rem, 40%)), 1fr));
   column-gap: 1.4rem;
   margin: 1rem 0 1.2rem;
 }
 .data-hub .budget-legend > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   align-items: center;
   min-width: 0;
@@ -2942,10 +2941,11 @@
   font-size: 0.9rem;
 }
 .data-hub .budget-legend span:nth-child(2) {
-  flex: 1;
+  flex: 1 1 4.5rem;
   min-width: 0;
 }
 .data-hub .budget-legend strong {
+  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
   font-size: 0.89rem;
   white-space: nowrap;

@@ -690,6 +690,8 @@ const legalLinks: LayoutLink[] = [
         linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
       background-attachment: fixed;
       line-height: 1.6;
+      /* At large text sizes a long word breaks instead of leaving the screen. */
+      overflow-wrap: break-word;
     }
     h1,
     h2,

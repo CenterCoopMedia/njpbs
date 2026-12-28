@@ -91,7 +91,7 @@ const topicCount = subjects.length - categoryCount;
   .posts-browse__count { flex: none; color: var(--text-quiet); font-size: .8rem; font-variant-numeric: tabular-nums; }
   .posts-browse__group li[hidden], .posts-browse__group[hidden] { display: none; }
   .posts-browse :is(a, button, summary):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-  .posts-browse :global(.posts-browse__dialog) { width: min(42rem, calc(100% - var(--space-8, 2rem))); max-height: 85dvh; padding: var(--space-6, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-accent); background: var(--color-surface-panel); color: var(--text); }
+  .posts-browse :global(.posts-browse__dialog) { width: min(42rem, calc(100% - var(--space-8, 2rem) - 2 * var(--space-6, 1.5rem))); max-height: 85dvh; padding: var(--space-6, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-accent); background: var(--color-surface-panel); color: var(--text); }
   .posts-browse :global(.posts-browse__dialog)::backdrop { background: rgb(0 0 0 / .7); }
   @media (max-width: 600px) {
     .posts-browse__heading { flex-wrap: wrap; }
