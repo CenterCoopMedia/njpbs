@@ -2,8 +2,9 @@
 
 // The names that Boardwalk itself corrected in the text of an automatic draft: see video-transcript-sure-names.js.
 //
-// - `correctedNames` of the job has each correction as { from, to }, with `index` when it is for one passage only. A new
-//   correction starts from the words of the machine again, so the same corrections always give the same text.
+// - `correctedNames` of the job has each correction as { from, to }, with `index` when it is for one passage only, and
+//   with `places` when it is for some of the equal words there only, counted from 0. A new correction starts from the
+//   words of the machine again, so the same corrections always give the same text.
 // - `correctedNames` of a passage also says which of the equal names in its text are corrections (`places`), because the
 //   passage can have had the right name too. The editor marks these places and gives the old words back.
 // - A corrected name is text of the machine. `machineText` gives it to learnNames beside the first words, so a person who
@@ -14,20 +15,33 @@ const { nameKey, saysWords } = require("./video-transcript-names");
 const normalized = (text) => text.trim().replace(/\s+/gu, " ");
 
 /** Finds whole names only, so "Sampel" stays in "Sampelton". A longer name goes first. */
-function wholeNames(names) {
+function wholeNames(names, flags = "gu") {
   const choices = [...names]
     .sort((a, b) => b.length - a.length)
     .map((name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${choices.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${choices.join("|")})(?![\\p{L}\\p{N}])`, flags);
 }
 
 /** The changes to the text as { from, to, start, end }. A passage in capitals gets the name in capitals. */
 function findChanges(text, corrections) {
   const isCapitals = !/\p{Ll}/u.test(text);
-  return [...text.matchAll(wholeNames(corrections.map(({ from }) => from)))].flatMap((match) => {
-    const { from, to } = corrections.find((correction) => correction.from === match[0]);
-    const name = isCapitals ? to.toUpperCase() : to;
-    return name === from ? [] : [{ from, to: name, start: match.index, end: match.index + from.length }];
+  const found = corrections
+    .flatMap(({ from, to, places }) =>
+      [...text.matchAll(wholeNames([from]))]
+        .filter((_, place) => !places || places.includes(place))
+        .map(({ index }) => ({
+          from,
+          to: isCapitals ? to.toUpperCase() : to,
+          start: index,
+          end: index + from.length,
+        })),
+    )
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  let end = 0;
+  return found.filter((change) => {
+    if (change.start < end) return false;
+    end = change.end;
+    return change.to !== change.from;
   });
 }
 
@@ -88,14 +102,15 @@ function correctPassage(segment, corrections) {
   };
 }
 
+const forPassage = (corrections, place) => corrections.filter(({ index }) => index === undefined || index === place);
+
 /** The words of the machine with the corrections. */
 const correctSegments = (segments, corrections = []) =>
-  segments.map((segment, place) =>
-    correctPassage(
-      segment,
-      corrections.filter(({ index }) => index === undefined || index === place),
-    ),
-  );
+  segments.map((segment, place) => correctPassage(segment, forPassage(corrections, place)));
+
+/** The changes in each passage. */
+const changesIn = (segments, corrections) =>
+  segments.map((segment, place) => findChanges(segment.text, forPassage(corrections, place)));
 
 /** Pairs of equal words, as [index in a, index in b], in the order of both texts. */
 function equalWords(a, b) {
@@ -152,4 +167,13 @@ const machineText = (segments, corrections) =>
 /** Whether a person changed or reviewed the text. A correction by Boardwalk gives a new revision too. */
 const hasPersonEdit = (job) => (job.editRevision ?? 0) !== (job.correctedRevision ?? 0);
 
-module.exports = { correctSegments, equalWords, keptMarks, wasCorrected, machineText, hasPersonEdit };
+module.exports = {
+  wholeNames,
+  changesIn,
+  correctSegments,
+  equalWords,
+  keptMarks,
+  wasCorrected,
+  machineText,
+  hasPersonEdit,
+};

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "title": "A corrected name is now right in the whole draft",
+  "body": "When Boardwalk corrects a name in an automatic draft transcript, it now also corrects the same wrong spelling in the other passages. It leaves a spelling that can be the name of somebody else, and a word that can be an ordinary word. The transcript editor underlines each changed name, and the button that puts the old words back changes that passage only.",
+  "prs": []
+}
