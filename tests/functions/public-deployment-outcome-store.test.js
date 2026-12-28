@@ -953,10 +953,9 @@ describe("the release runner reconciles its own lease (#1013)", () => {
   it("settles a lease its inconclusive readback left reconciling", async () => {
     const { input, body } = await activationOperatorInput();
     await control().set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
-    let reads = 0;
-    input.requestPublication = async () => {
-      reads += 1;
-      if (reads === 1) throw new Error("public origin unavailable");
+    let probes = 0;
+    input.requestPublication = async (url) => {
+      if (url.includes("candidate=") && ++probes === 1) throw new Error("public origin unavailable");
       return body;
     };
     const sleeps = [];

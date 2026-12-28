@@ -455,10 +455,10 @@ describe("development activation and reconciliation", () => {
       action === "activate" ? [`GET /accounts/${ACCOUNT}/workers/scripts/${development.workerName}/deployments`] : [],
     );
     if (action === "activate")
-      expect(requestPublication).toHaveBeenCalledWith(
-        `${development.origin}/_publication.json?candidate=${prepared.buildBatchId}&version=${VERSION_ID}`,
-        access,
-      );
+      expect(requestPublication.mock.calls).toEqual([
+        [`${development.origin}/_publication.json?cms-context=code`, access],
+        [`${development.origin}/_publication.json?candidate=${prepared.buildBatchId}&version=${VERSION_ID}`, access],
+      ]);
     expect(settleOutcome.mock.calls[0][0]).toMatchObject({ target: development, evidence: { action } });
     expect(JSON.stringify([requestJson.mock.calls, requestPublication.mock.calls])).not.toMatch(PRODUCTION);
   });
