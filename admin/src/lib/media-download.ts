@@ -41,11 +41,24 @@ export async function privateAudio(asset: MediaAssetSummary, getIdToken: MediaTo
   return blob;
 }
 
+/**
+ * Saves a file from a signed link, or opens it in a new tab. A cross-origin save starts as a page
+ * load, and a second save in the same frame cancels the first one while storage has not answered,
+ * with no error. Each file therefore loads in its own hidden frame. Nothing tells the page when a
+ * save has started, so the empty frame stays until the page closes.
+ */
 export function saveFile(url: string, fileName: string, newTab = false) {
   const link = document.createElement("a");
   link.href = url;
   link.rel = "noreferrer";
-  if (newTab) link.target = "_blank";
+  link.target = "_blank";
+  if (!newTab) {
+    const frame = document.createElement("iframe");
+    frame.name = `save-${crypto.randomUUID()}`;
+    frame.hidden = true;
+    document.body.append(frame);
+    link.target = frame.name;
+  }
   link.download = fileName;
   document.body.append(link);
   link.click();
@@ -67,10 +80,12 @@ export function hasVideoWebCopy(asset: SourceMediaAssetSummary) {
   return asset.viewingCopy?.state === "ready";
 }
 
+/** An item in a media list. Collections and Favorites hold both kinds. */
+export type MediaDownloadItem =
+  { surface: "video"; asset: SourceMediaAssetSummary } | { surface?: "images"; asset: MediaAssetSummary };
+
 /** The list menu's download entries for one item: the original, plus the web copy where one exists. */
-export function mediaTileDownload(
-  item: { surface: "video"; asset: SourceMediaAssetSummary } | { surface?: "images"; asset: MediaAssetSummary },
-) {
+export function mediaTileDownload(item: MediaDownloadItem) {
   return { webCopy: item.surface === "video" ? hasVideoWebCopy(item.asset) : hasImageWebCopy(item.asset) };
 }
 
@@ -190,46 +205,37 @@ export async function saveSourceVideo(
   }
 }
 
-/**
- * A selection's Download for images, PDFs and voiceovers: each item in turn through the
- * single-item action, after start() shows the multiple-downloads note.
- */
-export async function downloadMediaSet(
-  assets: readonly MediaAssetSummary[],
+/** One list item's download, from any media list. Returns the failure to show, if any. */
+export async function downloadMediaItem(
+  item: MediaDownloadItem,
   getIdToken: MediaToken,
-  start: () => Promise<void>,
-) {
-  await start();
-  const failed: DownloadFailure[] = [];
-  for (const asset of assets) {
-    // A built-in site image has no stored file to save; its own Download opens it instead.
-    if (asset.source === "site_seed") {
-      failed.push({
-        name: asset.name,
-        message: "Built-in site images open in a new tab. Use Download in its own menu.",
-      });
-      continue;
-    }
-    try {
-      await downloadMediaAsset(asset, getIdToken, imageDownloadVariant(asset));
-    } catch {
-      failed.push({ name: asset.name, message: "Try again." });
-    }
+  web: boolean,
+): Promise<DownloadFailure[]> {
+  if (item.surface === "video") {
+    const failure = await saveSourceVideo(item.asset, getIdToken, web ? "download_web" : "download");
+    return failure ? [failure] : [];
   }
-  return failed;
+  try {
+    await downloadMediaAsset(item.asset, getIdToken, imageDownloadVariant(item.asset, web));
+    return [];
+  } catch {
+    return [{ name: item.asset.name, message: "Try again." }];
+  }
 }
 
 /**
- * A selection's Download for videos: originals, one after another. One prompt names every
- * saved credit in the set before anything downloads; a credit the server reports differently
- * still asks for that video.
+ * A selection's Download from any media list: originals, one after another, after start() shows
+ * the multiple-downloads note. One prompt names every saved video credit in the set before
+ * anything downloads; a credit the server reports differently still asks for that video.
  */
-export async function downloadSourceVideoSet(
-  assets: readonly SourceMediaAssetSummary[],
+export async function downloadMediaSet(
+  items: readonly MediaDownloadItem[],
   getIdToken: MediaToken,
   start: () => Promise<void>,
 ) {
-  const credited = assets.flatMap((asset) => (asset.credit?.trim() ? [`${asset.name}: ${asset.credit.trim()}`] : []));
+  const credited = items.flatMap(({ surface, asset }) =>
+    surface === "video" && asset.credit?.trim() ? [`${asset.name}: ${asset.credit.trim()}`] : [],
+  );
   if (
     credited.length &&
     !window.confirm(
@@ -239,9 +245,21 @@ export async function downloadSourceVideoSet(
     return [];
   await start();
   const failed: DownloadFailure[] = [];
-  for (const asset of assets) {
-    const failure = await saveSourceVideo(asset, getIdToken, "download", true);
-    if (failure) failed.push(failure);
+  for (const item of items) {
+    if (item.surface === "video") {
+      const failure = await saveSourceVideo(item.asset, getIdToken, "download", true);
+      if (failure) failed.push(failure);
+      continue;
+    }
+    // A built-in site image has no stored file to save; its own Download opens it instead.
+    if (item.asset.source === "site_seed") {
+      failed.push({
+        name: item.asset.name,
+        message: "Built-in site images open in a new tab. Use Download in its own menu.",
+      });
+      continue;
+    }
+    failed.push(...(await downloadMediaItem(item, getIdToken, false)));
   }
   return failed;
 }

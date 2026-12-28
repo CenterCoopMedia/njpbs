@@ -293,7 +293,7 @@ it("saves the original through a signed attachment read without fetching the fil
     const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
     expect(anchor.href).toBe(signed);
     expect(anchor.download).toBe("one.jpg");
-    expect(anchor.target).toBe("");
+    expect(document.querySelector(`iframe[hidden][name="${anchor.target}"]`)).not.toBeNull();
     expect(anchor.rel).toBe("noreferrer");
   } finally {
     click.mockRestore();

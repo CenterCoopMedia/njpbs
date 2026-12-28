@@ -175,11 +175,11 @@ import { LinkedCommentContext } from "../lib/linked-comment";
 import "./SourceMediaLibrary.css";
 import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
 import {
+  downloadMediaItem,
+  downloadMediaSet,
   downloadSourceVideo,
-  downloadSourceVideoSet,
   hasVideoWebCopy,
   mediaTileDownload,
-  saveSourceVideo,
   videoDownloadFailure,
   type VideoDownloadAction,
 } from "../lib/media-download";
@@ -2001,7 +2001,13 @@ export function SourceMediaLibrary({
       if (!actionFocus.current) restoreMediaFocus(gridRef.current, focusSearch);
     },
     onDownload: (assets) =>
-      void downloads.run(assets.length, (start) => downloadSourceVideoSet(assets, getIdToken, start)),
+      void downloads.run(assets.length, (start) =>
+        downloadMediaSet(
+          assets.map((asset) => ({ surface: "video", asset })),
+          getIdToken,
+          start,
+        ),
+      ),
   });
   const gridInert = bulk.open || paging.reloading;
   const scheduleFocus = useFocusAfterReload(gridInert);
@@ -2327,19 +2333,13 @@ export function SourceMediaLibrary({
       setUploader({ uid, name: asset.uploadedBy!.name });
     }
   }
-  function downloadVideo(asset: SourceMediaAssetSummary, action: VideoDownloadAction) {
-    return downloads.run(1, async () => {
-      const failure = await saveSourceVideo(asset, getIdToken, action);
-      return failure ? [failure] : [];
-    });
-  }
   function tileAction(asset: SourceMediaAssetSummary, id: MediaTileActionId) {
     if (id === "open") {
       openVideo(asset);
       return;
     }
     if (id === "download" || id === "download-web") {
-      void downloadVideo(asset, id === "download" ? "download" : "download_web");
+      void downloads.run(1, () => downloadMediaItem({ surface: "video", asset }, getIdToken, id === "download-web"));
       return;
     }
     if (id === "uploader") {

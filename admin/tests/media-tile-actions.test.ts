@@ -65,19 +65,22 @@ describe("media tile actions", () => {
     expect(labels(video({ canDelete: false }))).not.toContain("Delete…");
   });
 
-  it("gives an available Favorite open, Quick Look, removal, collection and selection actions", () => {
-    expect(mediaFavoriteTileActions({ available: true, selected: false, video: false }))
+  it("gives an available Favorite open, Quick Look, Download, removal, collection and selection actions", () => {
+    expect(mediaFavoriteTileActions({ available: true, download: { webCopy: false }, selected: false, video: false }))
       .toMatchObject([
         { id: "open", label: "Open", hidden: false },
         { id: "quick-look", label: "Quick Look", hidden: false },
+        { id: "download", label: "Download", group: "open", hidden: false },
         { id: "favorite", label: "Remove from favorites", hidden: false },
         { id: "collect", label: "Add to collection…", hidden: false },
         { id: "select", label: "Select", hidden: false },
       ]);
-    expect(mediaFavoriteTileActions({ available: true, selected: true, video: true }))
+    expect(mediaFavoriteTileActions({ available: true, download: { webCopy: true }, selected: true, video: true }))
       .toMatchObject([
         { id: "open", label: "Open" },
         { id: "quick-look" },
+        { id: "download", label: "Download original", group: "open" },
+        { id: "download-web", label: "Download web copy", group: "open" },
         { id: "favorite" },
         { id: "collect" },
         { id: "select", label: "Deselect" },
@@ -85,7 +88,7 @@ describe("media tile actions", () => {
   });
 
   it("gives an unavailable Favorite removal and selection only, without an add-back action", () => {
-    const actions = mediaFavoriteTileActions({ available: false, selected: false, video: true });
+    const actions = mediaFavoriteTileActions({ available: false, download: null, selected: false, video: true });
     expect(actions.map(action => [action.id, action.label])).toEqual([
       ["favorite-remove", "Remove from favorites"],
       ["select", "Select"],
@@ -95,19 +98,22 @@ describe("media tile actions", () => {
     expect(actions.map(action => action.id)).not.toContain("open");
   });
 
-  it("gives available collection items open, Quick Look, move, removal and selection only", () => {
-    expect(mediaCollectionTileActions({ available: true, selected: false, video: false }))
+  it("gives available collection items open, Quick Look, Download, move, removal and selection only", () => {
+    expect(mediaCollectionTileActions({ available: true, download: { webCopy: false }, selected: false, video: false }))
       .toMatchObject([
         { id: "open", label: "Open", hidden: false },
         { id: "quick-look", label: "Quick Look", hidden: false },
+        { id: "download", label: "Download", group: "open", hidden: false },
         { id: "move-collection", label: "Move to collection…", hidden: false },
         { id: "remove-collection", label: "Remove from collection", hidden: false },
         { id: "select", label: "Select", hidden: false },
       ]);
-    const videoActions = mediaCollectionTileActions({ available: true, selected: true, video: true });
+    const videoActions = mediaCollectionTileActions({ available: true, download: { webCopy: true }, selected: true, video: true });
     expect(videoActions).toMatchObject([
       { id: "open", label: "Open" },
       { id: "quick-look" },
+      { id: "download", label: "Download original", group: "open" },
+      { id: "download-web", label: "Download web copy", group: "open" },
       { id: "move-collection" },
       { id: "remove-collection" },
       { id: "select", label: "Deselect" },
@@ -117,7 +123,7 @@ describe("media tile actions", () => {
   });
 
   it("gives unavailable collection items removal and selection without open or preview", () => {
-    const actions = mediaCollectionTileActions({ available: false, selected: false, video: true });
+    const actions = mediaCollectionTileActions({ available: false, download: null, selected: false, video: true });
     expect(actions.map(action => [action.id, action.label])).toEqual([
       ["remove-collection", "Remove from collection"],
       ["select", "Select"],
@@ -194,10 +200,10 @@ describe("media tile actions", () => {
     }
   });
 
-  it("offers bounded Favorites selection removal, collection and clear actions", () => {
+  it("offers bounded Favorites selection removal, collection, Download and clear actions", () => {
     const available = mediaFavoriteSelectionActions({ count: 30, allAvailable: true });
     expect(available.filter(action => !action.hidden).map(action => action.id)).toEqual([
-      "favorite-remove", "collect", "clear-selection",
+      "favorite-remove", "collect", "download", "clear-selection",
     ]);
 
     const unavailable = mediaFavoriteSelectionActions({ count: 2, allAvailable: false });
@@ -205,9 +211,12 @@ describe("media tile actions", () => {
       hidden: true,
       disabledReason: "Unavailable favorites cannot be added to a collection.",
     });
+    expect(unavailable.find(action => action.id === "download")).toMatchObject({
+      hidden: true, disabledReason: "Unavailable favorites cannot be downloaded.",
+    });
     expect(unavailable.find(action => action.id === "favorite-remove")?.hidden).toBe(false);
     expect(mediaBarActions(unavailable).map(action => action.id)).toEqual([
-      "favorite-remove", "collect", "clear-selection",
+      "favorite-remove", "collect", "download", "clear-selection",
     ]);
   });
 
@@ -228,20 +237,23 @@ describe("media tile actions", () => {
       disabledReason: "Select no more than 100 favorites in one batch.",
     });
     expect(mediaBarActions(overFavoriteCap).map(action => action.id)).toEqual([
-      "favorite-remove", "collect", "clear-selection",
+      "favorite-remove", "collect", "download", "clear-selection",
     ]);
 
     const empty = mediaFavoriteSelectionActions({ count: 0, allAvailable: true });
     expect(mediaBarActions(empty).map(action => action.id)).toEqual(["clear-selection"]);
   });
 
-  it("offers bounded collection move and removal and a clear action without add or delete", () => {
+  it("offers bounded collection move and removal, Download and a clear action without add or delete", () => {
     const bounded = mediaCollectionSelectionActions(30, true);
     expect(mediaCollectionSelectionActions(2, false).find(action => action.id === "move-collection")).toMatchObject({
       hidden: true, disabledReason: "Unavailable items cannot be moved. Remove them instead.",
     });
+    expect(mediaCollectionSelectionActions(2, false).find(action => action.id === "download")).toMatchObject({
+      hidden: true, disabledReason: "Unavailable items cannot be downloaded.",
+    });
     expect(bounded.filter(action => !action.hidden).map(action => action.id)).toEqual([
-      "move-collection", "remove-collection", "clear-selection",
+      "move-collection", "remove-collection", "download", "clear-selection",
     ]);
     expect(bounded.map(action => action.id)).not.toContain("collect");
     expect(bounded.map(action => action.id)).not.toContain("delete");
@@ -252,7 +264,7 @@ describe("media tile actions", () => {
       disabledReason: "Select no more than 30 items for one collection change.",
     });
     expect(mediaBarActions(over).map(action => action.id)).toEqual([
-      "move-collection", "remove-collection", "clear-selection",
+      "move-collection", "remove-collection", "download", "clear-selection",
     ]);
     expect(mediaBarActions(mediaCollectionSelectionActions(0, true)).map(action => action.id))
       .toEqual(["clear-selection"]);

@@ -6,7 +6,7 @@ import {
   unavailableMediaMessage,
 } from "../lib/media-permalink";
 import { LinkedCommentContext } from "../lib/linked-comment";
-import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDownload } from "../lib/media-download";
+import { downloadMediaItem, downloadMediaSet, mediaTileDownload } from "../lib/media-download";
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { MediaMeaningResults, clearMediaMeaningSession } from "../components/MediaMeaningResults";
@@ -1260,24 +1260,13 @@ export function MediaLibrarySurface({
     }
   }
 
-  function downloadAsset(asset: MediaAssetSummary, web: boolean) {
-    return downloads.run(1, async () => {
-      try {
-        await downloadMediaAsset(asset, getIdToken, imageDownloadVariant(asset, web));
-        return [];
-      } catch {
-        return [{ name: asset.name, message: "Try again." }];
-      }
-    });
-  }
-
   function tileAction(asset: MediaAssetSummary, id: MediaTileActionId) {
     if (id === "open") {
       openAsset(asset);
       return;
     }
     if (id === "download" || id === "download-web") {
-      void downloadAsset(asset, id === "download-web");
+      void downloads.run(1, () => downloadMediaItem({ asset }, getIdToken, id === "download-web"));
       return;
     }
     if (id === "copy-link" || id === "copy-file-address") {
@@ -1365,8 +1354,8 @@ export function MediaLibrarySurface({
       setPickerTarget({ assets: collectionAssets, bulk: true, opener: document.activeElement });
     }
     if (id === "download" && collectionAssets.length > 0) {
-      const assets = [...collectionAssets];
-      void downloads.run(assets.length, (start) => downloadMediaSet(assets, getIdToken, start));
+      const items = collectionAssets.map((asset) => ({ asset }));
+      void downloads.run(items.length, (start) => downloadMediaSet(items, getIdToken, start));
     }
     if (
       id === "edit-tags" &&

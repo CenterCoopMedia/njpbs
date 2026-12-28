@@ -60,6 +60,8 @@ import { MediaTile } from "../components/media/MediaTile";
 import { MediaRow, MediaRowHeader, mediaRowLayout } from "../components/media/MediaRow";
 import { MediaPaging } from "../components/media/MediaPaging";
 import { SelectionBar } from "../components/media/SelectionBar";
+import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
+import { downloadMediaItem, downloadMediaSet, mediaTileDownload, type MediaDownloadItem } from "../lib/media-download";
 import { emptySelection, pageSelectionState, setPageSelection, type MediaSelection } from "../lib/media-selection";
 import { setMediaFavorites, summarizeMediaFavoritesResult } from "../lib/media-favorites";
 import {
@@ -116,6 +118,12 @@ function isR2Favorite(record: AvailableFavorite): record is AvailableR2Favorite 
 
 function isS3Favorite(record: AvailableFavorite): record is AvailableS3Favorite {
   return record.ref.backend === "s3";
+}
+
+function downloadItem(record: AvailableFavorite): MediaDownloadItem {
+  return isS3Favorite(record)
+    ? { surface: "video", asset: record.asset }
+    : { surface: "images", asset: record.asset as MediaAssetSummary };
 }
 
 function favoriteKind(record: MediaFavoriteRecord): FavoriteMediaKind | null {
@@ -1059,6 +1067,7 @@ export function MediaFavoritesLibrary({
     count: selection.items.length,
     allAvailable: selection.items.every((item) => item.record.available),
   });
+  const downloads = useMediaDownloads();
   const [hadSelection, setHadSelection] = useState(false);
   if (selection.items.length > 0 && !hadSelection) setHadSelection(true);
   const selectionStatus =
@@ -1090,6 +1099,10 @@ export function MediaFavoritesLibrary({
         openCollectionPicker(available.map((item) => item.record.ref));
       }
     }
+    if (id === "download") {
+      const files = selection.items.flatMap(({ record }) => (record.available ? [downloadItem(record)] : []));
+      void downloads.run(files.length, (start) => downloadMediaSet(files, getIdToken, start));
+    }
     if (id === "clear-selection") clearSelection();
   }
 
@@ -1108,6 +1121,7 @@ export function MediaFavoritesLibrary({
     const actionsDisabled = pendingRemoval || metadataSaving;
     const tileActions = mediaFavoriteTileActions({
       available: record.available,
+      download: record.available ? mediaTileDownload(downloadItem(record)) : null,
       selected: context.selected,
       video: record.ref.backend === "s3",
     });
@@ -1118,6 +1132,8 @@ export function MediaFavoritesLibrary({
         if (id === "open") requestSelection(record);
         else if (id === "quick-look") openQuickLook(record);
         else if (id === "collect") openCollectionPicker([record.ref]);
+        else if (id === "download" || id === "download-web")
+          void downloads.run(1, () => downloadMediaItem(downloadItem(record), getIdToken, id === "download-web"));
       }
     }
     const selectedActions = availableSelectionActions(
@@ -1396,6 +1412,7 @@ export function MediaFavoritesLibrary({
           Category labels use their saved ids until the registry is available.
         </InlineMessage>
       ) : null}
+      {downloads.notice}
       <MediaToolbar
         configuration={toolbar}
         savedViews={{

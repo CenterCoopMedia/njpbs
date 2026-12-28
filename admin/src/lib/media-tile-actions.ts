@@ -66,13 +66,42 @@ export interface MediaTileActionInput {
   uploader?: { uid?: string; name: string } | null;
   /** The host opens Quick Look. */
   quickLook?: boolean;
-  /**
-   * The host saves the file with the item view's download action. webCopy adds the smaller web
-   * copy beside the original, as the item view's Download menu does.
-   */
-  download?: { webCopy: boolean };
+  /** The host saves the file with the item view's download action. */
+  download?: MediaTileDownload;
   /** Public image file address is available to copy. */
   copyFileAddress?: boolean;
+}
+
+/** webCopy adds the smaller web copy beside the original, as the item view's Download menu does. */
+export interface MediaTileDownload {
+  webCopy: boolean;
+}
+
+/** One item's download entries, the same in each list. An item that is not available has none. */
+function tileDownloadActions(download: MediaTileDownload | null | undefined): MediaTileAction[] {
+  if (!download) return [];
+  const original: MediaTileAction = {
+    id: "download",
+    label: download.webCopy ? "Download original" : "Download",
+    icon: "download",
+    group: "open",
+    hidden: false,
+  };
+  return download.webCopy
+    ? [original, { id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false }]
+    : [original];
+}
+
+/** A selection's Download, the same in each list. The bar shows a reason; the menu leaves it out. */
+function selectionDownloadAction(offered: boolean, disabledReason?: string | null): MediaTileAction {
+  return {
+    id: "download",
+    label: "Download",
+    icon: "download",
+    group: "organize",
+    hidden: !offered || Boolean(disabledReason),
+    ...(offered && disabledReason ? { disabledReason } : {}),
+  };
 }
 
 /** The context menu for one card, in menu order, with hidden flags. */
@@ -87,19 +116,8 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
   actions.push({ id: "copy-link", label: "Copy link", icon: "link", group: "open", hidden: false });
   if (input.copyFileAddress && !video)
     actions.push({ id: "copy-file-address", label: "Copy file address", icon: "link", group: "open", hidden: false });
-  if (input.download) {
-    const { webCopy } = input.download;
-    actions.push({
-      id: "download",
-      label: webCopy ? "Download original" : "Download",
-      icon: "download",
-      group: "open",
-      hidden: false,
-    });
-    if (webCopy)
-      actions.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
-  }
   actions.push(
+    ...tileDownloadActions(input.download),
     {
       id: "favorite",
       label: input.favorite ? "Remove from favorites" : "Add to favorites",
@@ -146,6 +164,8 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
 
 export interface MediaFavoriteTileActionInput {
   available: boolean;
+  /** Null for an item that is not available. */
+  download: MediaTileDownload | null;
   selected: boolean;
   video: boolean;
 }
@@ -178,6 +198,7 @@ export function mediaFavoriteTileActions(input: MediaFavoriteTileActionInput): M
       hidden: false,
     },
     { id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false },
+    ...tileDownloadActions(input.download),
     { ...remove, id: "favorite" },
     {
       id: "collect",
@@ -193,6 +214,8 @@ export function mediaFavoriteTileActions(input: MediaFavoriteTileActionInput): M
 
 export interface MediaCollectionTileActionInput {
   available: boolean;
+  /** Null for an item that is not available. */
+  download: MediaTileDownload | null;
   selected: boolean;
   video: boolean;
 }
@@ -205,7 +228,7 @@ const moveToCollection: MediaTileAction = {
   hidden: false,
 };
 
-/** Collection items can be opened, moved or removed, but never added back to their current collection. */
+/** Collection items can be opened, downloaded, moved or removed, but never added back to their current collection. */
 export function mediaCollectionTileActions(input: MediaCollectionTileActionInput): MediaTileAction[] {
   const remove: MediaTileAction = {
     id: "remove-collection",
@@ -232,6 +255,7 @@ export function mediaCollectionTileActions(input: MediaCollectionTileActionInput
       hidden: false,
     },
     { id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false },
+    ...tileDownloadActions(input.download),
     moveToCollection,
     remove,
     select,
@@ -337,7 +361,7 @@ export function mediaSelectionActions({
       group: "organize",
       hidden: surface !== "video" || !canEdit,
     },
-    { id: "download", label: "Download", icon: "download", group: "organize", hidden: !download },
+    selectionDownloadAction(download),
     { id: "clear-selection", label: "Clear selection", icon: "close", group: "organize", hidden: false },
   ];
 }
@@ -373,6 +397,7 @@ export function mediaFavoriteSelectionActions({
       hidden: count < 1 || collectionError !== null,
       ...(collectionError ? { disabledReason: collectionError } : {}),
     },
+    selectionDownloadAction(count > 0, allAvailable ? null : "Unavailable favorites cannot be downloaded."),
     {
       id: "clear-selection",
       label: "Clear selection",
@@ -402,6 +427,7 @@ export function mediaCollectionSelectionActions(count: number, allAvailable: boo
       hidden: count < 1 || capError !== null,
       ...(capError ? { disabledReason: capError } : {}),
     },
+    selectionDownloadAction(count > 0, allAvailable ? null : "Unavailable items cannot be downloaded."),
     {
       id: "clear-selection",
       label: "Clear selection",
