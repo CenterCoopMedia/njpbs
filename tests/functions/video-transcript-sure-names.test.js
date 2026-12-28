@@ -119,9 +119,10 @@ describe('the step', () => {
   });
 
   it('starts for every draft with a close name, because its passage is always one to hear', () => {
-    const { closeNames, knownNames } = draft();
-    expect(passages.passagesToCheck(original, knownNames, closeNames)).toHaveLength(2);
-    expect(passages.passagesToCheck([original[0]], ['Ada Example'], closeNames)).toHaveLength(1);
+    // Too far from the name for the choice by letters, so only the close name chooses it.
+    const closeNames = [change('Sampel', 'Sample')];
+    expect(passages.passagesToCheck(original, ['Sample'], [])).toEqual([]);
+    expect(passages.passagesToCheck(original, ['Sample'], closeNames).map(({ index }) => index)).toEqual([1]);
   });
 
   it('adds a later sure name to the first one', async () => {
