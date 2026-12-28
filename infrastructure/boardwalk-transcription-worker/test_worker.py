@@ -1190,7 +1190,7 @@ class SpeakerBorderTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
         for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the very slightly staged first | A: part',
-                     'A: Do you agree? | unknown: ~ Yes. | A: ~ Good.',
+                     'A: Do you agree? | unknown: ~ Yes. | A: ~ Good.', 'A: Do you agree? | unknown: ~ Yes. | B: ~ Good.',
                      'unknown: this | A: is the part', 'A: this is the | unknown: part'):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), text.replace('~ ', ''))
