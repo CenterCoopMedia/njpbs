@@ -6,7 +6,8 @@
 //   heard it). The second sign is the same last name in text that a person wrote for this video, or from the other method.
 // - A name of a place or an organization ends in an ordinary word ("Sample County"), which proves nothing. There the
 //   whole name must be the same, and "County" alone is never put in.
-// - When two suggestions give the same words different last names, both stay suggestions.
+// - When two suggestions give the same words different last names, both stay suggestions. "Exampel" and "Ada Exampel"
+//   share a word.
 // - The end of the job for the second run starts this step, also when no worker could hear the passages. A draft without
 //   that job has nothing to put in: each passage with a close name is one to hear.
 // - scripts/correct-transcript-names.mjs starts it for the drafts that exist already.
@@ -70,6 +71,14 @@ function isWritten(asset, sign) {
   );
 }
 
+/** Whether two runs of words can be the same place in the text, whole or in part. */
+function canOverlap(one, other) {
+  const [a, b] = [one, other].map((text) => text.split(/\s+/u).map(nameKey));
+  return Array.from({ length: a.length + b.length - 1 }, (_, index) => index - b.length + 1).some((shift) =>
+    a.every((word, index) => index < shift || index >= shift + b.length || word === b[index - shift]),
+  );
+}
+
 /** Divides the suggestions of a draft: `sure` ones have two signs, and the others stay suggestions. */
 function divideNames({ closeNames = [], heardNames = [] }, asset) {
   const signs = (names) => new Set(names.map(({ to }) => signOf(to)));
@@ -78,9 +87,7 @@ function divideNames({ closeNames = [], heardNames = [] }, asset) {
   const isDoubted = (change) =>
     all.some(
       (other) =>
-        nameKey(other.from) === nameKey(change.from) &&
-        isSamePlace(other, change) &&
-        signOf(other.to) !== signOf(change.to),
+        canOverlap(other.from, change.from) && isSamePlace(other, change) && signOf(other.to) !== signOf(change.to),
     );
   const isSure = (others) => (change) => {
     const sign = signOf(change.to);

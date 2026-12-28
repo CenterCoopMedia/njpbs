@@ -9,7 +9,7 @@
 // - A corrected name is text of the machine. `machineText` gives it to learnNames beside the first words, so a person who
 //   keeps a corrected name does not teach it.
 
-const { saysWords } = require("./video-transcript-names");
+const { nameKey, saysWords } = require("./video-transcript-names");
 
 const normalized = (text) => text.trim().replace(/\s+/gu, " ");
 
@@ -97,10 +97,38 @@ const correctSegments = (segments, corrections = []) =>
     ),
   );
 
-/** The marks that still fit after a person changed the text of the passage. The number of equal names decides. */
+/** Pairs of equal words, as [index in a, index in b], in the order of both texts. */
+function equalWords(a, b) {
+  const longest = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      longest[i][j] = a[i] === b[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+  const pairs = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) pairs.push([i++, j++]);
+    else if (longest[i + 1][j] >= longest[i][j + 1]) i++;
+    else j++;
+  }
+  return pairs;
+}
+
+/** The marks that still fit after a person changed the text of the passage: their words stand in both texts. */
 function keptMarks({ correctedNames = [] }, before, after) {
-  const count = (text, name) => [...text.matchAll(wholeNames([name]))].length;
-  return correctedNames.filter(({ to }) => count(before, to) === count(after, to));
+  const words = (text) => [...text.matchAll(/\S+/gu)];
+  const [a, b] = [words(before), words(after)];
+  if (!correctedNames.length || Math.max(a.length, b.length) > 1000) return [];
+  const keys = (list) => list.map(([word]) => nameKey(word));
+  const moved = new Map(equalWords(keys(a), keys(b)));
+  const isIn = (word, { index }) => word && index >= word.index && index < word.index + word[0].length;
+  return correctedNames.flatMap((mark) => {
+    const [old, now] = [before, after].map((text) => [...text.matchAll(wholeNames([mark.to]))]);
+    const places = mark.places.flatMap((place) => {
+      const word = b[moved.get(a.findIndex((entry) => isIn(entry, old[place])))];
+      const kept = now.findIndex((match) => isIn(word, match));
+      return kept < 0 ? [] : [kept];
+    });
+    return places.length ? [{ ...mark, places }] : [];
+  });
 }
 
 /** Whether Boardwalk already corrected these words here. When they are back, a person took the old words back. */
@@ -118,4 +146,4 @@ const machineText = (segments, corrections) =>
 /** Whether a person changed or reviewed the text. A correction by Boardwalk gives a new revision too. */
 const hasPersonEdit = (job) => (job.editRevision ?? 0) !== (job.correctedRevision ?? 0);
 
-module.exports = { correctSegments, keptMarks, wasCorrected, machineText, hasPersonEdit };
+module.exports = { correctSegments, equalWords, keptMarks, wasCorrected, machineText, hasPersonEdit };

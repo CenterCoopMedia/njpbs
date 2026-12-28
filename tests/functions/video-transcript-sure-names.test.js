@@ -49,6 +49,9 @@ describe('the rule for a sure name', () => {
   it('leaves words that two suggestions give different last names', () => {
     const video = { tags: ['Example', 'Sample'] };
     expect(divide([change('Exampel', 'Example')], [change('Exampel', 'Sample', 2)], video)).toEqual([]);
+    // The second run can hear another last name in a part of the same words.
+    expect(divide([change('Ada Exampel', 'Ada Example')], [change('Exampel', 'Sample', 2)], video)).toEqual([]);
+    expect(divide([change('Ada Exampel', 'Ada Example'), change('Ada Sampel', 'Ada Sample')], [], video)).toEqual(['Ada Example', 'Ada Sample']);
     expect(divide([], [change('Exampel', 'Example', 1), change('Exampel', 'Sample', 2)], video)).toEqual(['Example', 'Sample']);
   });
 });
@@ -75,6 +78,15 @@ describe('the corrected text', () => {
     expect(after.text).toBe(expected);
     expect(nle.alignedWords(after)).toBe(true);
     expect(after.words.filter(word => to.includes(word.text.replace(',', ''))).map(word => [word.startSeconds, word.endSeconds])).toEqual(times);
+  });
+
+  it('keeps the other marks when the old words of one come back', () => {
+    const after = correct(passage('Exampel met Example and Exemple there.'), change('Exampel', 'Example'), change('Exemple', 'Example'));
+    expect(after.correctedNames.map(({ places }) => places)).toEqual([[0], [2]]);
+    const kept = text => corrected.keptMarks(after, after.text, text);
+    expect(kept('Exampel met Example and Example there.')).toEqual([{ from: 'Exemple', to: 'Example', places: [1] }]);
+    expect(kept('Example met Example and Exemple here, Example.')).toEqual([{ from: 'Exampel', to: 'Example', places: [0] }]);
+    expect(kept('Nobody met.')).toEqual([]);
   });
 
   it('writes capitals in a passage in capitals, and changes only the named passage', () => {

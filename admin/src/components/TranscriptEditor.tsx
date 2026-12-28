@@ -144,6 +144,30 @@ function replaceName(text: string, { from, to, places }: { from: string; to: str
 }
 const countName = (text: string, name: string) => text.match(wholeName(name))?.length ?? 0;
 
+/** The marks after the old words of one came back. The later equal names move one place. */
+const marksWithout = (corrected: CorrectedName[], undone: CorrectedName) =>
+  corrected.flatMap((entry) =>
+    entry === undone
+      ? []
+      : entry.to !== undone.to
+        ? [entry]
+        : [
+            {
+              ...entry,
+              places: entry.places.map((place) => place - undone.places.filter((gone) => gone < place).length),
+            },
+          ],
+  );
+/** The marks that fit the draft. When a person typed or removed an equal name, the places no longer fit. */
+function fittingMarks(draft: TranscriptSegment, saved?: TranscriptSegment) {
+  const marked = (segment: TranscriptSegment | undefined, name: string) =>
+    (segment?.correctedNames ?? []).filter(({ to }) => to === name).flatMap(({ places }) => places).length;
+  return (draft.correctedNames ?? []).filter(({ to }) => {
+    const undone = marked(saved, to) - marked(draft, to);
+    return countName(draft.text, to) === countName(saved?.text ?? "", to) - undone;
+  });
+}
+
 /** The text with a mark on each name that Boardwalk changed. */
 function markedText(text: string, corrected: CorrectedName[]) {
   const marks = corrected
@@ -530,14 +554,21 @@ export function TranscriptEditor({
     setSelected(new Set());
     setEditMode(mode);
   }
-  /** Puts the known spelling, or the old words, in the text of the passage. Staff still save it. */
-  function putName(passage: number, position: number, change: { from: string; to: string; places?: number[] }) {
+  function changePassage(passage: number, position: number, change: (entry: TranscriptSegment) => TranscriptSegment) {
     begin("text", undefined, passage);
-    setSegments((previous) =>
-      previous.map((entry, index) =>
-        index === position ? { ...entry, text: replaceName(entry.text, change) } : entry,
-      ),
-    );
+    setSegments((previous) => previous.map((entry, index) => (index === position ? change(entry) : entry)));
+  }
+  /** Puts the known spelling in the text of the passage. Staff still save it. */
+  function putKnownName(passage: number, position: number, suggestion: { from: string; to: string }) {
+    changePassage(passage, position, (entry) => ({ ...entry, text: replaceName(entry.text, suggestion) }));
+  }
+  /** Puts the old words back in place of a name that Boardwalk changed. Staff still save them. */
+  function undoName(passage: number, position: number, mark: CorrectedName) {
+    changePassage(passage, position, (entry) => ({
+      ...entry,
+      text: replaceName(entry.text, { from: mark.to, to: mark.from, places: mark.places }),
+      correctedNames: marksWithout(entry.correctedNames ?? [], mark),
+    }));
   }
   function returnToCorrection() {
     const match = matches.findIndex((entry) => entry.id === activePassage);
@@ -807,12 +838,7 @@ export function TranscriptEditor({
             ? "Clip unavailable. Check the viewing copy and current exports."
             : "";
         const canChangeNames = canEdit && !selecting && (editMode === null || editMode === "text");
-        // Another number of equal names means that a person changed them, so the places no longer fit.
-        const correctedNames = canChangeNames
-          ? (segment.correctedNames ?? []).filter(
-              ({ to }) => countName(segment.text, to) === countName(originals[position]?.text ?? "", to),
-            )
-          : [];
+        const correctedNames = canChangeNames ? fittingMarks(segment, originals[position]) : [];
         const flags = [
           segment.speakerUncertain ? "Speaker uncertain" : "",
           segment.overlappingSpeech ? "Overlapping speech" : "",
@@ -939,15 +965,15 @@ export function TranscriptEditor({
                 )}
                 {id === playingId ? <span className="transcript-playing-label">Current passage</span> : null}
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
-                {correctedNames.map(({ from, to, places }) => (
+                {correctedNames.map((mark) => (
                   <Button
-                    key={`${from}/${to}`}
+                    key={`${mark.from}/${mark.to}`}
                     className="transcript-name-suggestion"
                     variant="ghost"
                     disabled={blocked}
-                    onClick={() => putName(id, position, { from: to, to: from, places })}
+                    onClick={() => undoName(id, position, mark)}
                   >
-                    Undo “{to}”, was “{from}”
+                    Undo “{mark.to}”, was “{mark.from}”
                   </Button>
                 ))}
                 {canChangeNames
@@ -959,7 +985,7 @@ export function TranscriptEditor({
                           className="transcript-name-suggestion"
                           variant="ghost"
                           disabled={blocked}
-                          onClick={() => putName(id, position, suggestion)}
+                          onClick={() => putKnownName(id, position, suggestion)}
                         >
                           Change “{suggestion.from}” to “{suggestion.to}”
                         </Button>

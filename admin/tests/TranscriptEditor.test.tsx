@@ -62,6 +62,15 @@ describe("broadcast transcript review", () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
   expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "Example met Exampel and Exampleton.", speaker: "unknown" }] }));
  });
+ it("keeps the other changed names when the old words of one come back", () => {
+  const segment = { ...response.segments![0], text: "Example met Example.", correctedNames: [{ from: "Exampel", to: "Example", places: [0] }, { from: "Exemple", to: "Example", places: [1] }] };
+  setup({ ...response, segments: [segment] });
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exampel”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Exampel met Example.");
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exemple”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Exampel met Exemple.");
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+ });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();
   expect(screen.getByText("Speaker uncertain · Overlapping speech")).toBeInTheDocument();

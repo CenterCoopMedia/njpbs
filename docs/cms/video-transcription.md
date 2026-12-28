@@ -216,7 +216,7 @@ name from `closeNames` or `heardNames` into the text when one of these is true
 2. The other method gives the same last name for this video.
 
 For a place or an organization ("Sample County") the whole name must be the same, because its last word proves nothing.
-When two suggestions give the same words different last names, neither goes in. All others stay buttons.
+When two suggestions share a word of the text and give it different last names, neither goes in. All others stay buttons.
 
 - A draft that a person edited, reviewed, approved, aligned or commented on never changes. The transaction that saves the
   text checks this again.

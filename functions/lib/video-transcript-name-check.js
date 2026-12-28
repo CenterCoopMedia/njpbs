@@ -33,6 +33,7 @@ const {
   textWords,
   wordKey,
 } = require("./video-transcript-name-passages");
+const { equalWords } = require("./video-transcript-corrected-names");
 const { preparationPaused } = require("./video-transcript-processor");
 const { MARKER, USES } = require("./video-transcript-audio-runtime");
 const {
@@ -60,21 +61,6 @@ const ENDED = Symbol("ended");
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 
 const reviewed = (transcript) => transcript.reviewedRevision === (transcript.editRevision ?? 0);
-
-/** Pairs of equal words, as [index in a, index in b], in the order of both texts. */
-function equalWords(a, b) {
-  const longest = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      longest[i][j] = a[i] === b[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
-  const pairs = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (a[i] === b[j]) pairs.push([i++, j++]);
-    else if (longest[i + 1][j] >= longest[i][j + 1]) i++;
-    else j++;
-  }
-  return pairs;
-}
 
 /** Takes "the" from "the VPU". A run without a capital letter stays whole. */
 function withoutSmallWords(words) {
