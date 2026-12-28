@@ -561,18 +561,18 @@ const onTranscriptAudioOwnerWrite = onDocumentWritten(
   },
 );
 const draftTrigger = { region: "us-central1", retry: true, serviceAccount: FUNCTION_SERVICE_ACCOUNT };
-// The first write makes the list of names from every story.
-const namesTrigger = { ...draftTrigger, memory: "512MiB" };
+// The first write makes the list of names from every story, so both of these need more memory.
 const onTranscriptDraftVideoWrite = onDocumentWritten(
-  { ...namesTrigger, document: "mediaSourceAssets/{assetId}" },
+  { ...draftTrigger, document: "mediaSourceAssets/{assetId}", memory: "512MiB" },
   async (event) => {
     const { before, after } = event.data ?? {};
     await draftOnVideoWrite({ ...draftContext(), before, after });
     await updateSiteNames({ firestore: db, kind: "video", before, after });
   },
 );
-const onTranscriptNamesStoryWrite = onDocumentWritten({ ...namesTrigger, document: "cmsPosts/{postId}" }, (event) =>
-  updateSiteNames({ firestore: db, kind: "story", before: event.data?.before, after: event.data?.after }),
+const onTranscriptNamesStoryWrite = onDocumentWritten(
+  { ...draftTrigger, document: "cmsPosts/{postId}", memory: "512MiB" },
+  (event) => updateSiteNames({ firestore: db, kind: "story", before: event.data?.before, after: event.data?.after }),
 );
 const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, document: DRAFT_SWITCH }, () =>
   startDrafts(draftContext()),
