@@ -130,15 +130,22 @@ export const oneLine = (value: string, limit: number) =>
 // "Re:", "Fwd:" and the like, mixed with the tag that a mail system puts on outside mail.
 const SUBJECT_START = /^(?:\s*(?:\p{L}{1,5}\s*:|\[external\]\s*:?))+/iu;
 
-// A mail program that finds the tag before "Re:" adds a second "Re:" in front of the tag.
-const EXTERNAL_TAG = /\bre\s*:\s*(?:\[external\]\s*:?\s*)+(?=re\s*:)|\[external\]\s*:?\s*/gi;
-
 /**
- * Takes the "[EXTERNAL]" tag out of the start of a subject, with the "Re:" that was added because of it.
- * The outside person then gets the subject of the thread. Other brackets and later words stay.
+ * Takes the "[EXTERNAL]" tag out of the start of a subject. Other brackets and later words stay.
+ * A mail program that finds the tag before "Re:" adds a second "Re:" in front of the tag. That one
+ * goes too, so the outside person gets the subject of the thread.
  */
 export const withoutExternalTag = (subject: string) =>
-  subject.replace(SUBJECT_START, (start) => start.replace(EXTERNAL_TAG, "")).trim();
+  subject
+    .replace(SUBJECT_START, (start) =>
+      start
+        // One character for each tag. An outside person can repeat the tag, and a pattern that repeats
+        // the whole tag with its spaces then takes too long. A subject of one line has no NUL.
+        .replace(/\[external\]\s*:?\s*/gi, "\0")
+        .replace(/\bre\s*:\s*\0+(?=re\s*:)/gi, "")
+        .replaceAll("\0", ""),
+    )
+    .trim();
 
 // Cloudflare accepts 2,048 bytes in one header value.
 const REFERENCES_LIMIT = 2_000;

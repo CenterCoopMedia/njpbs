@@ -974,6 +974,8 @@ describe("the subject of an answer", () => {
     ["Re: [External]: RE: [EXTERNAL] Test [2 of 3]", "RE: Test [2 of 3]"],
     ["Re: [EXTERNAL] [EXTERNAL] Re: Test", "Re: Test"],
     ["Re: [EXTERNAL] Fwd: Test", "Re: Fwd: Test"],
+    // A pattern that backtracks does not finish this one.
+    [`Re: ${"[EXTERNAL] ".repeat(80)}Test`, "Re: Test"],
     ["Re: Re: Test", "Re: Re: Test"],
     ["Re: [Schedule] Test", "Re: [Schedule] Test"],
     ["Re: What does [EXTERNAL] mean?", "Re: What does [EXTERNAL] mean?"],
