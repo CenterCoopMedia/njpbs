@@ -506,7 +506,7 @@ export async function requestPublicPublicationReceipt(url: string, access?: Publ
  * Worker. This waits while the static receipt of the answering Worker names the replaced release. Every other
  * answer, also an error, ends the wait, and the probe judges it. The receipt names a generation, so this also holds
  * for a release that builds the live commit again, which the renderer check of the Post readback cannot see. */
-export async function waitForReplacedWorker(
+async function waitForReplacedWorker(
   lease: { predecessorGeneration: number },
   origin: string,
   readReceipt: (url: string) => Promise<string>,

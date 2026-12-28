@@ -27,7 +27,6 @@ import {
   requestCloudflareJson,
   reportActivationFault,
   requestPublicPublicationReceipt,
-  waitForReplacedWorker,
   workerApiPath,
 } from "./activate-public-worker-candidate";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
@@ -360,9 +359,7 @@ async function collectActivationEvidence({
     const probe = new URL(PUBLICATION_PROBE_PATH, selected.origin);
     probe.searchParams.set("candidate", prepared.buildBatchId);
     probe.searchParams.set("version", state.candidate.workerVersionId);
-    const readReceipt = (url: string) => (access ? requestPublication(url, access) : requestPublication(url));
-    await waitForReplacedWorker(state.lease, selected.origin, readReceipt);
-    const body = await readReceipt(probe.toString());
+    const body = await (access ? requestPublication(probe.toString(), access) : requestPublication(probe.toString()));
     if (!publicPublicationReceiptMatchesPreparedArtifact(body, prepared)) {
       reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
       return { action: "reconcile" };
