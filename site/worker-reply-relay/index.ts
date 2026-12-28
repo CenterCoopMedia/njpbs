@@ -18,12 +18,14 @@ import {
   createRelayId,
   dmarcPasses,
   isAutomatic,
+  isMark,
   knownThread,
   messageIds,
   oneLine,
   outgoingAttachments,
   returnedId,
   senderIsVerified,
+  shortList,
   soleAddress,
   threadHeaders,
   topLine,
@@ -173,6 +175,29 @@ interface Copy {
   /** The Message-ID of the copy, when Cloudflare returned one. */
   id: string | undefined;
   thread: Thread;
+  /** The record of the answer that this message follows. */
+  followed?: string;
+}
+
+/**
+ * Names the record of an answer that was sent to an outside person. The address is a part of the name,
+ * so another sender who copies the ID finds nothing, and no answer from staff can lead to this record.
+ */
+const sentAnswer = (outside: string, id: string) => `${outside.toLowerCase()} ${id}`;
+
+// A sender can write any number of IDs, and each one costs a read.
+const MAX_LOOKUPS = 10;
+
+/** The conversation that a message from outside continues. `sender` is proven. */
+async function findFollowed({ headers }: Email, sender: string, station: string, person: Person, env: Env) {
+  const newestFirst = [...messageIds(headers, "in-reply-to"), ...messageIds(headers, "references").reverse()];
+  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+  for (const id of [...new Set(newestFirst)].slice(0, MAX_LOOKUPS)) {
+    const name = sentAnswer(sender, id);
+    const thread = await openThread(env.RELAY_STATE, keys, { station, staff: person.email.toLowerCase(), id: name });
+    if (thread) return { name, thread };
+  }
+  return undefined;
 }
 
 /** The copy that was sent to staff, otherwise the reason to forward the message. */
@@ -191,11 +216,21 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
   const parents = messageIds(email.headers, "in-reply-to");
   const own = messageIds(email.headers, "message-id");
   const mark = createRelayId(person.answers);
-  const thread = {
-    answerTo,
-    mark,
-    known: knownThread([...messageIds(email.headers, "references"), ...parents, ...own]),
-  };
+  const known = knownThread([...messageIds(email.headers, "references"), ...parents, ...own]);
+  // A sender with another Reply-To address starts a new conversation, because the answer goes elsewhere.
+  const followed =
+    answerTo.toLowerCase() === from.address.toLowerCase()
+      ? await findFollowed(email, from.address, station, person, env)
+      : undefined;
+  const earlier = followed?.thread;
+  // The staff inbox holds only the copies and the own answers, so a mail program there needs one of them.
+  const newestHeld = earlier?.inbox.filter((id) => !isMark(id) && !earlier.known.includes(id)).at(-1);
+  const parent = newestHeld ?? parents[0] ?? own[0];
+  // A long list lost its older IDs, so only the known IDs after the newest one in the list are added.
+  const before = earlier?.inbox ?? [];
+  const added = known.slice(known.findLastIndex((id) => before.includes(id)) + 1);
+  const inbox = shortList([...before, ...added, mark], parent);
+  const thread = { answerTo, mark, known, inbox };
   await saveThread(env, station, person, mark, thread);
   const shown = oneLine(from.name, 64).replace(/[<>"]/g, "") || from.address;
   const result = await env.EMAIL.send({
@@ -205,20 +240,28 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
     ...addTopLine(topLine(from.address, station, answerTo), email.text, email.html),
     attachments: outgoingAttachments(email.attachments),
     headers: {
-      ...threadHeaders([...thread.known, mark], parents[0] ?? own[0]),
+      ...threadHeaders(
+        inbox.filter((id) => id === mark || !isMark(id)),
+        parent,
+      ),
       [LOOP_HEADER]: "1",
     },
   });
-  return { id: returnedId(result), thread };
+  return { id: returnedId(result), thread, followed: followed?.name };
 }
 
 /**
  * An answer names the Message-ID of the copy in In-Reply-To, so it leads to the thread too.
  * The copy has left. A failure here is logged and never thrown, because a retry would send it twice.
  */
-async function recordCopy({ id, thread }: Copy, station: string, person: Person, env: Env): Promise<void> {
+async function recordCopy({ id, thread, followed }: Copy, station: string, person: Person, env: Env): Promise<void> {
   if (id) {
-    await saveThread(env, station, person, id, thread).catch(() => log("incoming", "copy-id-not-recorded"));
+    const held = { ...thread, inbox: shortList([...thread.inbox, id]) };
+    // The next message below the same answer then follows this copy.
+    const names = followed ? [id, followed] : [id];
+    await Promise.all(names.map((name) => saveThread(env, station, person, name, held))).catch(() =>
+      log("incoming", "copy-id-not-recorded"),
+    );
   }
   // Enough of a hash to compare with the Message-ID of a copy that arrived.
   const hash = id ? (await digestBytes(new TextEncoder().encode(id))).slice(0, 8) : "none";
@@ -288,24 +331,25 @@ async function findThread({ headers }: Email, station: string, person: Person, e
   const named = parents.length === 1 ? await open(parent) : undefined;
   if (named) return named;
 
-  // Otherwise the mark, or without In-Reply-To any ID that has a record. All must belong to one thread.
+  // Otherwise the marks, or without In-Reply-To any ID that has a record. All must belong to one
+  // conversation, and the record of its newest copy names the marks of the earlier ones.
   const candidates = parent ? marks : references;
   const records = await Promise.all(candidates.map(open));
   const threads = records.filter((record) => record !== undefined);
-  const [thread] = threads;
+  const thread = threads.find(({ mark, inbox }) =>
+    threads.every((other) => other.mark === mark || inbox.includes(other.mark)),
+  );
   const recorded = candidates.filter((_, index) => records[index]);
   if (
     thread &&
     parents.length < 2 &&
-    marks.length < 2 &&
-    threads.every(({ mark }) => mark === thread.mark) &&
     // Another ID belongs to a later message, for example a notice of a mail server.
-    references.every((id) => id === parent || recorded.includes(id) || thread.known.includes(id))
+    references.every((id) => id === parent || [recorded, thread.known, thread.inbox].some((ids) => ids.includes(id)))
   ) {
     return thread;
   }
   const yes = (value: unknown) => (value ? "yes" : "no");
-  const shape = `references=${references.length} mark=${yes(marks.length)} in-reply-to=${yes(parent)} record=${yes(thread)}`;
+  const shape = `references=${references.length} mark=${yes(marks.length)} in-reply-to=${yes(parent)} record=${yes(threads.length)}`;
   log("answer", "no-thread", "none", shape);
   return undefined;
 }
@@ -392,15 +436,18 @@ async function handleAnswer(
   // Mail programs answer the newest message of a thread, which is this answer once it was sent.
   // The record is stored first, so a store that is down causes a retry and not a lost record.
   const [ownId] = messageIds(email.headers, "message-id");
-  if (ownId) await saveThread(env, station, person, ownId, thread);
+  const held = [...messageIds(email.headers, "in-reply-to"), ...(ownId ? [ownId] : [])];
+  const answered = { ...thread, inbox: shortList([...thread.inbox, ...held]) };
+  if (ownId) await saveThread(env, station, person, ownId, answered);
   const counter = sendRecord(env.RELAY_STATE, "person", staff);
   const key = await contentDigest(email, station, thread.mark, email.messageId ?? "", answer.subject);
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;
   if (permission === "busy") throw new Error("njpbs-reply-relay: the same answer is being sent");
+  let sentId: string | undefined;
   try {
-    await env.EMAIL.send(answer);
+    sentId = returnedId(await env.EMAIL.send(answer));
   } catch (error) {
     const code = errorCode(error);
     log("answer", "send-error", code);
@@ -413,6 +460,14 @@ async function handleAnswer(
   }
   // The answer has left. An error here would make the mail server send it again.
   await counter.sent(key).catch(() => log("answer", "sent-not-recorded"));
+  if (sentId) {
+    // The outside person answers below this ID. Without the record, that message starts a new conversation.
+    await saveThread(env, station, person, sentAnswer(thread.answerTo, sentId), {
+      ...answered,
+      known: shortList([...thread.known, sentId]),
+      inbox: shortList([...answered.inbox, sentId]),
+    }).catch(() => log("answer", "answer-id-not-recorded"));
+  }
   return undefined;
 }
 

@@ -69,7 +69,8 @@ Two message IDs of a copy lead to its record, and staff see neither of them:
   programs repeat that list in an answer.
 
 Each record is stored under a hash of the station address, the staff address and one ID. It
-holds the outside person's address, the mark and the message IDs that the outside person knows.
+holds the outside person's address, the mark, the message IDs that the outside person knows, and
+the list of the conversation in the staff inbox that the next section describes.
 Both IDs are new for each copy. The ID that a sender chose is not used, because a second
 sender can repeat it.
 
@@ -78,11 +79,12 @@ before the original message.
 
 1. The record of the ID in `In-Reply-To` decides. The ID names the copy or an earlier answer
    of the staff member. `References` can be missing.
-2. If that ID has no record, the mark decides. An answer with two marks is refused.
-   Every other ID in `References` must be one that the outside person knows. An unknown one
-   belongs to a later message, for example a notice of a mail server.
-3. Without `In-Reply-To`, any ID in `References` that has a record decides. All records must
-   belong to one thread, and the rules for marks and unknown IDs are the same.
+2. If that ID has no record, the mark decides. With several marks, one record must name all the
+   others, so all belong to one conversation, and that newest record decides. Every other ID in
+   `References` must be in this record. An unknown one belongs to a later message, for example a
+   notice of a mail server.
+3. Without `In-Reply-To`, any ID in `References` that has a record decides. The rules for several
+   records and unknown IDs are the same.
 
 In every other case nothing is sent and the staff member gets the reason. The outside
 person gets the thread from the record and not from the answer, so neither the mark nor
@@ -98,6 +100,36 @@ Mail to the answer address is never new mail. Mail from anyone but the staff mem
 refused with a reason that names the public address. Forwarding it would hide a mistake:
 a staff member who answers from another inbox would think that the answer was sent.
 Mail from the staff member to the station address is new mail, as from anyone else.
+
+## How a follow-up stays in the conversation
+
+The outside person answers below the message that the relay sent. The staff inbox does not hold
+that message: it holds the relayed copies and the staff member's own answers. A mail program shows a
+new copy in the same conversation only when the copy names one of those.
+
+1. After an answer was sent, the relay stores a record under the station address, the staff address,
+   the outside address and the ID that `send()` returned.
+2. A message from outside that names this ID in `In-Reply-To` or `References` continues the
+   conversation. `References` of its copy then also has the earlier copies and the staff member's
+   answers, oldest first with the new mark last. `In-Reply-To` has the newest of them.
+3. The relay stores the new copy under the same ID too, so a second message below the same answer
+   follows the first one.
+
+An ID proves nothing about a sender. The record is found only with the proven From address of the
+person who got the answer, at the same station address and for the same staff member. It
+changes only the thread headers of the copy to staff. Everything else about the message is handled
+as for a new one. The outside person never gets these IDs.
+
+A copy starts a new conversation in the staff inbox when the message:
+
+- names no answer of the relay, for example a second message that is sent before staff answered,
+  or one that names only the sender's own previous message
+- has a Reply-To address that differs from From
+- names the answer only behind ten newer IDs, because the relay reads at most ten records for the
+  IDs that a sender wrote
+
+A thread header has at most 2,000 characters. A longer list loses its older IDs after the first one,
+and the ID in `In-Reply-To` stays.
 
 ## What changes in an answer
 
@@ -169,7 +201,8 @@ configure a different inbox for that person.
 
 The `RELAY_STATE` Durable Object keeps the address of the outside person and the message IDs
 of the thread, encrypted with AES-GCM and bound to the hash that names the record, and
-deletes them after 90 days.
+deletes them 90 days after the last write. Only a follow-up below the same answer writes a
+record again.
 It is a Durable Object and not KV because the daily cap needs exact counts and a new
 record must be readable at once.
 
@@ -182,7 +215,7 @@ path, the result, an error code and these two facts only. Keep invocation logs d
   `printf %s '<id>' | sha256sum | cut -c1-8`. `none` means that Cloudflare returned no usable ID.
 - The form of an answer without a thread: the number of IDs in `References`, and yes or no
   for a mark, an `In-Reply-To` and a stored record. `record=yes` means that a record exists,
-  but the answer has two marks, IDs of two threads or an unknown ID.
+  but the answer has IDs of two conversations or an unknown ID.
 
 To change the key, add a new entry to `keys` and set `current` to it. Remove the
 old entry after 90 days, or at once to stop answers to all older messages.

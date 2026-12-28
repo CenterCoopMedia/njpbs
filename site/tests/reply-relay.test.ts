@@ -932,6 +932,204 @@ describe("a conversation with several answers", () => {
     expectInThread(next, [...inbox, back]);
     expect(next.message.headers["In-Reply-To"]).toBe(back.id);
   });
+
+  /** Everything that a staff inbox and the outside person got, in a conversation with names for its IDs. */
+  function table(order = ORDERS["Gmail on the web"]) {
+    const context = start(order);
+    const { send, respond, write } = context;
+    const names = new Map([[QUESTION.id, "Q"]]);
+    const name = (id: string) => {
+      const mark = /^<reply-relay\./.test(id);
+      if (!names.has(id))
+        names.set(id, mark ? `mark${[...names.values()].filter((n) => /^mark/.test(n)).length + 1}` : id);
+      return names.get(id)!;
+    };
+    const shown = ({ headers }: OutgoingMessage) =>
+      `${name(headers["In-Reply-To"])} | ${headers.References.split(" ").map(name).join(" ")}`;
+    const newest = () => shown(send.mock.calls.at(-1)![0]);
+    return {
+      ...context,
+      name,
+      newest,
+      /** The outside person writes. The copy gets the name `copy`. */
+      ask: async (label: string, copy: string, parent?: Mail, references?: string[]) => {
+        const mail = parent ? reply(parent, `<${label}@viewer.example.org>`) : QUESTION;
+        if (references) mail.references = references;
+        names.set(mail.id, label);
+        const received = await write(mail, parent);
+        names.set(received.id, copy);
+        received.references.forEach(name);
+        return { mail, copy: received };
+      },
+      /** The staff member answers. The answer has the name `label`, and `sent` at the outside person. */
+      tell: async (label: string, sent: string, parent: Mail) => {
+        const result = await respond(parent, `<${label}@mail.example.org>`);
+        names.set(result.own.id, label);
+        names.set(result.mail.id, sent);
+        return result;
+      },
+    };
+  }
+
+  it("shows each side a parent that its inbox holds", async () => {
+    const { ask, tell, newest } = table();
+    const first = await ask("Q", "A1");
+    expect(newest()).toBe("Q | Q mark1");
+    const answer1 = await tell("S1", "R1", first.copy);
+    expect(newest()).toBe("Q | Q");
+
+    // Below the answer, as a usual mail program writes it.
+    const next = await ask("F1", "A2", answer1.mail);
+    expect(next.copy.subject).toBe("[EXTERNAL] Re: Schedule");
+    expect(newest()).toBe("S1 | Q A1 S1 R1 F1 mark2");
+    // A second follow-up in a row, and a third one below the answer itself.
+    const more = await ask("F2", "A3", next.mail);
+    expect(newest()).toBe("A2 | Q A1 S1 R1 F1 A2 F2 mark3");
+    await ask("F3", "A4", answer1.mail);
+    expect(newest()).toBe("A3 | Q A1 S1 R1 F1 A2 F2 A3 F3 mark4");
+
+    const answer2 = await tell("S2", "R2", more.copy);
+    expect(newest()).toBe("F2 | Q R1 F1 F2");
+    await ask("F4", "A5", answer2.mail);
+    expect(newest()).toBe("S2 | Q A1 S1 R1 F1 A2 F2 A3 S2 R2 F4 mark5");
+  });
+
+  it("finds the conversation when the outside person names only the answer", async () => {
+    const { ask, tell, newest } = table();
+    const answer1 = await tell("S1", "R1", (await ask("Q", "A1")).copy);
+    const next = await ask("F1", "A2", answer1.mail, [answer1.mail.id]);
+    expect(newest()).toBe("S1 | Q A1 S1 R1 F1 mark2");
+    await tell("S2", "R2", next.copy);
+    expect(newest()).toBe("F1 | R1 F1");
+  });
+
+  it("names the answer that staff wrote below their own answer", async () => {
+    const { ask, tell, newest } = table();
+    const answer1 = await tell("S1", "R1", (await ask("Q", "A1")).copy);
+    const answer2 = await tell("S2", "R2", answer1.own);
+    await ask("F1", "A2", answer2.mail);
+    expect(newest()).toBe("S2 | Q A1 S1 S2 R2 F1 mark2");
+  });
+
+  it.each<[string, { from?: string; to?: string; replyTo?: string }]>([
+    ["another outside address", { from: "mallory@viewer.example.org" }],
+    ["another station address", { to: DESK.station }],
+    ["another Reply-To address", { replyTo: "other@viewer.example.org" }],
+  ])(
+    "starts a new conversation for a copied ID from %s",
+    async (_name, { from = VIEWER, to = STATION, replyTo = "" }) => {
+      const { ask, tell, newest, deliver, name } = table();
+      const answer1 = await tell("S1", "R1", (await ask("Q", "A1")).copy);
+      const copied = reply(answer1.mail, "<x@viewer.example.org>");
+      const text = raw(copied, answer1.mail, from, to);
+      await deliver(replyTo ? text.replace("Subject:", `Reply-To: ${replyTo}\nSubject:`) : text, { from, to });
+      name(copied.id);
+      expect(newest()).toBe("R1 | Q R1 <x@viewer.example.org> mark2");
+    },
+  );
+
+  it("starts a new conversation for the successor of a staff member", async () => {
+    const { ask, tell, newest, env } = table();
+    const answer1 = await tell("S1", "R1", (await ask("Q", "A1")).copy);
+    env.RELAY_ADDRESSES_JSON = JSON.stringify({ [STATION]: { name: "Successor", email: "new@mail.example.org" } });
+    await ask("F1", "A2", answer1.mail);
+    expect(newest()).toBe("R1 | Q R1 F1 mark2");
+  });
+
+  it("reads at most ten records for the IDs that a sender wrote", async () => {
+    const { ask, env, newest } = table();
+    const { idFromName, get } = env.RELAY_STATE;
+    let reads = 0;
+    env.RELAY_STATE = {
+      idFromName,
+      get: (id) => ({
+        fetch: async (request) => {
+          if (((await request.clone().json()) as { operation: string }).operation === "read") reads += 1;
+          return get(id).fetch(request);
+        },
+      }),
+    };
+    const many = Array.from({ length: 60 }, (_, index) => `<n${index}@viewer.example.org>`);
+    await ask("F1", "A1", { ...QUESTION, id: many.at(-1)! }, many);
+    expect(newest()).toMatch(/mark1$/);
+    expect(reads).toBe(10);
+  });
+
+  it.each(Object.entries(ORDERS))("keeps a long thread in the header limit with %s", async (_name, order) => {
+    const { ask, tell, newest, send } = table(order);
+    let last = await tell("S0", "R0", (await ask("Q", "A0")).copy);
+    for (let round = 1; round <= 30; round += 1) {
+      const { mail, copy } = await ask(`F${round}`, `A${round}`, last.mail);
+      const { References } = send.mock.calls.at(-1)![0].headers;
+      expect(References.length).toBeLessThanOrEqual(2_000);
+      expect(newest()).toMatch(
+        new RegExp(`^S${round - 1} \\| Q .*A${round - 1} S${round - 1} R${round - 1} F${round} mark${round + 1}$`),
+      );
+      last = await tell(`S${round}`, `R${round}`, copy);
+      const answer = send.mock.calls.at(-1)![0];
+      expect(answer.headers["In-Reply-To"]).toBe(mail.id);
+      expect(answer.headers.References.length).toBeLessThanOrEqual(2_000);
+      expect(newest()).not.toMatch(/\b(A|S)\d|mark/);
+    }
+  });
+
+  it("keeps the parent when the newer IDs fill the header", async () => {
+    const { ask, tell, newest, send } = table();
+    const answer1 = await tell("S1", "R1", (await ask("Q", "A1")).copy);
+    const long = Array.from({ length: 4 }, (_, index) => `<${index}${"n".repeat(440)}@viewer.example.org>`);
+    await ask("F1", "A2", { ...answer1.mail, id: long.at(-1)! }, [answer1.mail.id, ...long]);
+    expect(newest()).toMatch(/^S1 \| Q S1 .* F1 mark2$/);
+    expect(send.mock.calls.at(-1)![0].headers.References.length).toBeLessThanOrEqual(2_000);
+  });
+
+  const REVERSED = (ids: string[]) => [...ids].reverse();
+  it.each(
+    Object.entries({ ...ORDERS, "the reverse order": REVERSED }).flatMap(([name, order]) =>
+      (["recorded", "unrecorded", "absent"] as const).map((parent) => [name, parent, order] as const),
+    ),
+  )("accepts an answer to a follow-up with two marks in %s, parent %s", async (_name, parent, order) => {
+    const { ask, tell, newest, deliver, send } = table();
+    const first = await ask("Q", "A1");
+    const answer1 = await tell("S1", "R1", first.copy);
+    const next = await ask("F1", "A2", answer1.mail);
+    // A mail program can join the lists of both copies.
+    const mark1 = first.copy.references.at(-1)!;
+    const id = parent === "unrecorded" ? "<rewritten@mx.example.org>" : next.copy.id;
+    const mail = { ...reply({ ...next.copy, id }, "<S2@mail.example.org>") };
+    mail.references = order([mark1, ...mail.references]);
+    const text = raw(mail, { ...next.copy, id }, STAFF, ANSWERS);
+    const sent = send.mock.calls.length;
+    const { refusal } = await deliver(parent === "absent" ? text.replace(/^In-Reply-To: .*\n/m, "") : text, {
+      from: STAFF,
+      to: ANSWERS,
+    });
+    expect(refusal).toBeUndefined();
+    expect(send.mock.calls).toHaveLength(sent + 1);
+    expect(send.mock.calls.at(-1)![0].to).toBe(VIEWER);
+    expect(newest()).toBe("F1 | Q R1 F1");
+  });
+
+  it("sends the answer once when its ID cannot be stored", async () => {
+    const { ask, tell, newest, env, send } = table();
+    const { copy } = await ask("Q", "A1");
+    const { idFromName, get } = env.RELAY_STATE;
+    env.RELAY_STATE = {
+      idFromName,
+      get: (id) => ({
+        fetch: async (request) => {
+          const { operation } = (await request.clone().json()) as { operation: string };
+          const down = operation === "store" && send.mock.calls.length > 1;
+          return down ? new Response(null, { status: 500 }) : get(id).fetch(request);
+        },
+      }),
+    };
+    const answer1 = await tell("S1", "R1", copy);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(logs.join("\n")).toMatch(/path=answer result=answer-id-not-recorded/);
+    env.RELAY_STATE = { idFromName, get };
+    await ask("F1", "A2", answer1.mail);
+    expect(newest()).toBe("R1 | Q R1 F1 mark2");
+  });
 });
 
 describe("the two addresses of a person", () => {
