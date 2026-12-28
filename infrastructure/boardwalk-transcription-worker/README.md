@@ -88,11 +88,17 @@ Only signs and capitals come from the second try, for the words that match. An a
 
 ## Where the speaker changes
 
-The model for speakers misses the border between two words by some 100 ms. The last or first word of a sentence then gets the other speaker: "It is done. She" and "can do things". `settle_borders` moves such a change to the nearest end of a sentence or pause of 0.3 seconds, when at most 2 words lie between.
+The model for speakers misses the border between two words by some 100 ms. The first or last words of a sentence then get the other speaker, or no speaker: "It is done. She" and "can do things". `settle_borders` moves such a change to the nearest end of a sentence or pause of 0.3 seconds, when at most 4 words lie between. The words go to the speaker of the rest of the sentence.
 
-It moves a change only when the sentence clearly goes on there: no sign and no pause before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. It never moves a word over a pause, and it never takes the last word of a speaker's turn. It leaves a change beside a word without a speaker. A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
+It moves a change only when the sentence clearly goes on there: no sign before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. These rules also apply:
 
-First, one or two words without a speaker get the speaker who talks on both sides of them, when there is no pause of 0.3 seconds around them.
+- All words of a speaker move only to the end of a sentence, and only when the part of the sentence beside them is longer. "Thank" and "you." from two speakers stay as they are.
+- Words without a speaker move whenever they reach the end of a sentence. No word loses its speaker.
+- After a pause, the first words of a speaker never move back over it, because they can be an answer.
+
+A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
+
+First, at most 4 words without a speaker get the speaker who talks on both sides of them. They stay without one when a sentence ends beside them with a pause of 0.3 seconds.
 
 The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
 
