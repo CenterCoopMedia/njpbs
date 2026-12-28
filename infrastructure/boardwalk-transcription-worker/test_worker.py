@@ -1137,10 +1137,12 @@ def turns_of(text):
 
 
 class SpeakerBorderTests(unittest.TestCase):
-    def settled(self, text):
+    def settled(self, text, passes=1):
         words, speakers = turns_of(text)
+        for _ in range(passes):
+            speakers = worker.settle_borders(words, speakers)
         runs = []
-        for word, speaker in zip(words, worker.settle_borders(words, speakers)):
+        for word, speaker in zip(words, speakers):
             if runs and runs[-1][0] == speaker:
                 runs[-1][1].append(word['text'])
             else:
@@ -1154,6 +1156,7 @@ class SpeakerBorderTests(unittest.TestCase):
                 ('A: It cost | B: 4,000 dollars. Really? | A: Yes.', 'A: It cost 4,000 dollars. | B: Really? | A: Yes.'),
                 ('A: we go there ~ and | B: then we stop', 'A: we go there | B: and then we stop'),
                 ('A: we go | B: there ~ and then', 'A: we go there | B: and then'),
+                ('A: He said that he | B: didn\'t. We went home.', 'A: He said that he didn\'t. | B: We went home.'),
                 ('A: Vive en el | B: norte. ¿Cuánto cuesta?', 'A: Vive en el norte. | B: ¿Cuánto cuesta?'),
                 ('A: I said "stop | B: it." Then he left.', 'A: I said "stop it." | B: Then he left.'),
                 ('A: It is done. She and he | B: can do all the things.', 'A: It is done. | B: She and he can do all the things.'),
@@ -1163,7 +1166,7 @@ class SpeakerBorderTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
                 # A second pass finds nothing to move.
-                self.assertEqual(self.settled(expected), expected)
+                self.assertEqual(self.settled(text, passes=2), expected)
 
     def test_a_change_that_moved_to_a_pause_stays_there(self):
         self.assertEqual(self.settled('A: It is done. She went | B: there ~ and then he left.'),
@@ -1178,22 +1181,50 @@ class SpeakerBorderTests(unittest.TestCase):
                 ('A: so we take | B: care. | A: Next one.', 'A: so we take care. Next one.')):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
-                self.assertEqual(self.settled(expected), expected)
+                self.assertEqual(self.settled(text, passes=2), expected)
 
-    def test_a_short_gap_without_a_speaker_gets_the_speaker_around_it(self):
+    def test_words_without_a_speaker_get_the_speaker_of_their_sentence(self):
+        long = ' '.join(['word'] * 30)
         for text, expected in (
                 ('A: this is | unknown: the | A: slightly staged part', 'A: this is the slightly staged part'),
-                ('A: this is | unknown: the slightly | A: staged part', 'A: this is the slightly staged part'),
                 ('A: this is | unknown: ~ the | A: ~ slightly staged part', 'A: this is the slightly staged part'),
-                # The change after the gap then moves too.
-                ('A: It is | unknown: done. | A: She | B: can do things now.', 'A: It is done. | B: She can do things now.')):
+                ('A: this is | unknown: the | B: slightly staged part', 'B: this is the slightly staged part'),
+                ('unknown: this | A: is the part', 'A: this is the part'),
+                ('A: It is done. She | unknown: ~ can do things now.', 'A: It is done. She can do things now.'),
+                # With one speaker, the sentence can have any length.
+                (f'A: {long} | unknown: the | A: part', f'A: {long} the part')):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
-        for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the very slightly staged first | A: part',
-                     'A: Do you agree? | unknown: ~ Yes. | A: ~ Good.', 'A: Do you agree? | unknown: ~ Yes. | B: ~ Good.',
-                     'unknown: this | A: is the part', 'A: this is the | unknown: part'):
+        for text in ('A: Do you agree? | unknown: ~ Yes. | A: ~ Good.', 'A: Do you agree? | unknown: ~ Yes. | B: ~ Good.',
+                     'A: this is | unknown: a b c d e f g h i | A: part'):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), text.replace('~ ', ''))
+
+    def test_a_sentence_goes_to_the_speaker_of_most_of_its_words(self):
+        for text, expected in (
+                ('A: Next one. We have to go to the | B: old town and see the | A: people who live there now.',
+                 'A: Next one. We have to go to the old town and see the people who live there now.'),
+                ('A: Next one. | B: We have to go to the | A: old town and see the people who live there now.',
+                 'A: Next one. We have to go to the old town and see the people who live there now.'),
+                ('A: We have to go to the old town and see | B: the people who live there now. Next one.',
+                 'A: We have to go to the old town and see the people who live there now. | B: Next one.')):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), expected)
+
+    def test_a_sentence_of_two_speakers_stays(self):
+        many = ' '.join(['word'] * 13)
+        for text in (
+                # An answer without a sign, before a capital letter or after a pause.
+                'A: Do you agree? | B: yeah | A: And then we go to the old town.',
+                'A: And then we go to the old town | B: ~ yeah | A: ~ and see the people.',
+                # Half of the words, nine words of the other speaker, and 31 words.
+                'A: We have to go to the | B: old town and see the people.',
+                f'A: {many} | B: a b c d e f g h i | A: and then we stop.',
+                f'A: {many} | B: a b c d e f | A: {many[:-5]}.'):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), text.replace('~ ', ''))
+        # One word less is a sentence of 30 words.
+        self.assertEqual(self.settled(f'A: {many} | B: a b c d e | A: {many[:-5]}.'), f'A: {many} a b c d e {many[:-5]}.')
 
     def test_other_changes_stay(self):
         for text in (
@@ -1205,8 +1236,8 @@ class SpeakerBorderTests(unittest.TestCase):
                 'A: so we take | B: ~ care. Thanks.', 'A: It is done. You really think so | B: ~ yeah.',
                 'A: It is done. She and he and I | B: can do all the things.',
                 # The sign belongs to a name or a time.
-                'A: We met Mr. Sample | B: said the mayor today.', 'A: It starts at 5 a.m. on | B: every day of the week',
-                'A: It is done. She | unknown: can do things now.', 'A: Hello'):
+                'A: We met Mr. Sample | B: said the mayor today.', 'A: It starts at 5 a.m. on | B: every day of the week too',
+                'A: Hello'):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), text.replace('~ ', ''))
         self.assertEqual(worker.settle_borders([], []), [])

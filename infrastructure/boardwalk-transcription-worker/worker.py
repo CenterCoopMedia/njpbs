@@ -106,8 +106,15 @@ OVERLAPPING_WORD_SHARE = 0.5
 # at the same word and 10 are missing. With 2 words it is 67 and 12, and with 5 words a real change goes away (69 and 11).
 PAUSE_SECONDS = 0.3
 MAX_MOVED_WORDS = 4
+# A whole sentence goes to the speaker of most of its words: see join_sentences. In 141 drafts, 407 changes of speaker
+# before a small letter became 286. The same listener marked the voices at 53 places with a change inside a sentence. Faults
+# there went from 101 to 74. With at most 6 words of another speaker it is 74 with 307 changes, and with 10 it is 78. With
+# sentences of 20 words it is 82. With 40 it is 73, but one more real change in the 9 clips goes away.
+MAX_JOINED_WORDS = 8
+MAX_SENTENCE_WORDS = 30
 SENTENCE_END = re.compile(r'[.!?…]["\'’”)\]]*$')
-ABBREVIATION = re.compile(r'(?:^|\W)(?:[^\W\d_]|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|Jr|St|Gov|Lt|Sen|Rep|Prof|Rev|Gen|Sgt|Capt|vs)\.$')
+# One letter with a point is an initial, but not after an apostrophe: "didn't." ends a sentence.
+ABBREVIATION = re.compile(r'(?:^|[^\w\'’])(?:[^\W\d_]|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|Jr|St|Gov|Lt|Sen|Rep|Prof|Rev|Gen|Sgt|Capt|vs)\.$')
 COMPLETION_ERROR_CATEGORIES = {
     'Worker request is invalid': 'worker_request_invalid',
     'Transcript result is invalid': 'transcript_result_invalid',
@@ -642,21 +649,28 @@ def runs_on(previous, word):
     return not SENTENCE_END.search(previous['text']) and (first.islower() or first.isdigit())
 
 
-def fill_unknown(words, speakers):
-    """The speakers, where a few words without one get the speaker who talks on both sides of them.
+def join_sentences(words, speakers):
+    """The speakers, where a few words of another speaker, or without one, go to the speaker of most of their sentence.
 
-    A pause at the end of a sentence keeps them apart, because another person can speak there."""
+    A change of speaker also ends the sentence, unless it clearly goes on there with no pause. So an answer such as "Yes."
+    or "yeah" after a pause keeps its speaker. Silence of any length does not keep words without a speaker apart, because the
+    text shows that the sentence goes on. In 141 drafts, 25 of the 212 places with such words had a silence of 2 seconds or
+    more. In all 25 the first word of one sentence had a wrong time."""
     speakers = list(speakers)
-    first = 1
-    while first < len(words):
-        last = first
-        while last < len(words) and speakers[last] == 'unknown':
-            last += 1
-        if 0 < last - first <= MAX_MOVED_WORDS and last < len(words) and speakers[first - 1] == speakers[last] \
-                and not any(pause_between(words[index - 1], words[index]) and ends_sentence(words[index - 1], words[index])
-                            for index in range(first, last + 1)):
-            speakers[first:last] = [speakers[last]] * (last - first)
-        first = last + 1
+    first = 0
+    for last in range(1, len(words) + 1):
+        if last < len(words) and not ends_sentence(words[last - 1], words[last]):
+            before, after = speakers[last - 1], speakers[last]
+            if before == after or runs_on(words[last - 1], words[last]) and (
+                    'unknown' in (before, after) or not pause_between(words[last - 1], words[last])):
+                continue
+        known = [speaker for speaker in speakers[first:last] if speaker != 'unknown']
+        speaker = max(dict.fromkeys(known), key=known.count, default='unknown')
+        most = known.count(speaker)
+        if 2 * most > len(known) and last - first - most <= MAX_JOINED_WORDS \
+                and (most == len(known) or last - first <= MAX_SENTENCE_WORDS):
+            speakers[first:last] = [speaker] * (last - first)
+        first = last
     return speakers
 
 
@@ -673,9 +687,10 @@ def settle_borders(words, speakers):
     """The speakers, with each change inside a sentence moved to the end of a sentence or a pause beside it.
 
     The model for speakers misses the border between two words by some 100 ms, and then the first or last words of a
-    sentence get the other speaker, or none. At most MAX_MOVED_WORDS move, to the speaker of the rest of the sentence. It
-    needs only the words and their speakers, so it also works on a saved transcript."""
-    speakers = fill_unknown(words, speakers)
+    sentence get the other speaker, or none. At most MAX_MOVED_WORDS move, to the speaker of the rest of the sentence. Then
+    join_sentences looks at each whole sentence. Both need only the words and their speakers, so they also work on a saved
+    transcript."""
+    speakers = list(speakers)
     settled = 0  # A change that this pass moved to a later place stays there.
     for index in range(1, len(words)):
         before, after = speakers[index - 1], speakers[index]
@@ -685,10 +700,8 @@ def settle_borders(words, speakers):
         places = []
         for step, mover, taker, longest in ((-1, before, after, part_length(words, speakers, index, 1)),
                                             (1, after, before, part_length(words, speakers, index - 1, -1))):
-            # The first words of a speaker after a pause can be an answer in small letters. Words without a speaker move over
-            # a silence of any length, because the text shows that the sentence goes on. In 141 drafts, 25 of the 212 places
-            # with such words had a silence of 2 seconds or more. In all 25 the first word of one sentence had a wrong time.
-            if taker == 'unknown' or step > 0 and pause and mover != 'unknown':
+            # The first words of a speaker after a pause can be an answer in small letters.
+            if taker == 'unknown' or step > 0 and pause:
                 continue
             for count in range(1, MAX_MOVED_WORDS + 1):
                 place = index + step * count
@@ -698,7 +711,7 @@ def settle_borders(words, speakers):
                 # All words of a speaker, or words before a pause, move only to a longer part of the sentence.
                 some_stay = speakers[stays] == mover
                 if ends_sentence(words[place - 1], words[place]):
-                    fits = some_stay and not pause or mover == 'unknown' or longest > count
+                    fits = some_stay and not pause or longest > count
                 else:
                     fits = some_stay and not pause and pause_between(words[place - 1], words[place])
                 if fits:
@@ -707,7 +720,7 @@ def settle_borders(words, speakers):
         if places:
             place = settled = min(places)[2]
             speakers[min(place, index):max(place, index)] = [after if place < index else before] * abs(place - index)
-    return speakers
+    return join_sentences(words, speakers)
 
 
 def station_words(word, latest):

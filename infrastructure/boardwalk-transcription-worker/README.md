@@ -93,14 +93,16 @@ The model for speakers misses the border between two words by some 100 ms. The f
 It moves a change only when the sentence clearly goes on there: no sign before the change, and no capital letter after it. So "Yes." and "Right." stay with their speaker, and so do names. These rules also apply:
 
 - All words of a speaker move only to the end of a sentence, and only when the part of the sentence beside them is longer. "Thank" and "you." from two speakers stay as they are.
-- Words without a speaker move whenever they reach the end of a sentence. No word loses its speaker.
 - After a pause, the first words of a speaker never move back over it, because they can be an answer.
 - Words before a pause move over it only when the part of the sentence after it is longer.
 - A change that moved to a pause stays there.
 
-A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
+Then `join_sentences` looks at each whole sentence. The sentence goes to the speaker of more than half of its words, when at most 8 other words move and the sentence has at most 30 words. So a few words of another speaker in the middle of a sentence get the right speaker too. These rules apply:
 
-First, at most 4 words without a speaker get the speaker who talks on both sides of them. They stay without one when a sentence ends beside them with a pause of 0.3 seconds.
+- A change of speaker also ends the sentence, when a sign or a capital letter is there, or a pause of 0.3 seconds. A short answer such as "Yes." or "yeah" before "And then" keeps its speaker.
+- Words without a speaker do not count for the half, and silence does not keep them apart from their sentence. When only one speaker is in the sentence, it can have any length. No word loses its speaker.
+
+A short answer that the model writes in small letters inside the sentence of another person, with no pause, can still move ("so we went | right. I agree").
 
 The function reads only the words with their times and their speakers, so it also runs on a saved transcript.
 
