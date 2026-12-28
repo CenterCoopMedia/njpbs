@@ -102,9 +102,10 @@ STATION = re.compile(r'(?<![\w.@#/])njpbs(?!\w|\S*(?:@|\.\w))', re.IGNORECASE)
 # a passage with the mark, so a few such words in a clean passage do not set it.
 OVERLAPPING_WORD_SHARE = 0.5
 # The place where one speaker stops and the next one starts: see settle_borders. The words of one sentence follow each other
-# with almost no time between them.
+# with almost no time between them. A second listener heard 87 changes in 9 clips. With a limit of 4 words, 69 are
+# at the same word and 10 are missing. With 2 words it is 67 and 12, and with 5 words a real change goes away (69 and 11).
 PAUSE_SECONDS = 0.3
-MAX_MOVED_WORDS = 2
+MAX_MOVED_WORDS = 4
 SENTENCE_END = re.compile(r'[.!?…]["\'’”)\]]*$')
 ABBREVIATION = re.compile(r'(?:^|\W)(?:[^\W\d_]|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|Jr|St|Gov|Lt|Sen|Rep|Prof|Rev|Gen|Sgt|Capt|vs)\.$')
 COMPLETION_ERROR_CATEGORIES = {
@@ -634,16 +635,17 @@ def ends_sentence(previous, word):
 
 
 def runs_on(previous, word):
-    """Whether a sentence clearly goes on: no sign and no pause ends it, and the next word has no capital letter.
+    """Whether a sentence clearly goes on: no sign ends it, and the next word has no capital letter.
 
     A short answer such as "Yes." starts with a capital letter, so it stays with its speaker."""
     first = first_letter(word)
-    return not SENTENCE_END.search(previous['text']) and not pause_between(previous, word) \
-        and (first.islower() or first.isdigit())
+    return not SENTENCE_END.search(previous['text']) and (first.islower() or first.isdigit())
 
 
 def fill_unknown(words, speakers):
-    """The speakers, where one or two words without one get the speaker who talks on both sides of them without a pause."""
+    """The speakers, where a few words without one get the speaker who talks on both sides of them.
+
+    A pause at the end of a sentence keeps them apart, because another person can speak there."""
     speakers = list(speakers)
     first = 1
     while first < len(words):
@@ -651,36 +653,59 @@ def fill_unknown(words, speakers):
         while last < len(words) and speakers[last] == 'unknown':
             last += 1
         if 0 < last - first <= MAX_MOVED_WORDS and last < len(words) and speakers[first - 1] == speakers[last] \
-                and not any(pause_between(words[index - 1], words[index]) for index in range(first, last + 1)):
+                and not any(pause_between(words[index - 1], words[index]) and ends_sentence(words[index - 1], words[index])
+                            for index in range(first, last + 1)):
             speakers[first:last] = [speakers[last]] * (last - first)
         first = last + 1
     return speakers
 
 
+def part_length(words, speakers, index, step):
+    """How many words in a row, from the word at `index` in the direction of `step`, have one speaker in one sentence."""
+    end = index + step
+    while 0 <= end < len(words) and speakers[end] == speakers[index] \
+            and not ends_sentence(words[min(end, end - step)], words[max(end, end - step)]):
+        end += step
+    return abs(end - index)
+
+
 def settle_borders(words, speakers):
     """The speakers, with each change inside a sentence moved to the end of a sentence or a pause beside it.
 
-    The model for speakers misses the border between two words by some 100 ms, and then the last or first word of a
-    sentence gets the other speaker. At most MAX_MOVED_WORDS move, never over a pause, and each run of words of one speaker
-    keeps at least one word. It needs only the words and their speakers, so it also works on a saved transcript."""
+    The model for speakers misses the border between two words by some 100 ms, and then the first or last words of a
+    sentence get the other speaker, or none. At most MAX_MOVED_WORDS move, to the speaker of the rest of the sentence. It
+    needs only the words and their speakers, so it also works on a saved transcript."""
     speakers = fill_unknown(words, speakers)
+    settled = 0  # A change that this pass moved to a later place stays there.
     for index in range(1, len(words)):
         before, after = speakers[index - 1], speakers[index]
-        if before == after or 'unknown' in (before, after) or not runs_on(words[index - 1], words[index]):
+        if before == after or index == settled or not runs_on(words[index - 1], words[index]):
             continue
+        pause = pause_between(words[index - 1], words[index])
         places = []
-        for step, speaker in ((-1, before), (1, after)):
+        for step, mover, taker, longest in ((-1, before, after, part_length(words, speakers, index, 1)),
+                                            (1, after, before, part_length(words, speakers, index - 1, -1))):
+            # The first words of a speaker after a pause can be an answer in small letters. Words without a speaker move over
+            # a silence of any length, because the text shows that the sentence goes on. In 141 drafts, 25 of the 212 places
+            # with such words had a silence of 2 seconds or more. In all 25 the first word of one sentence had a wrong time.
+            if taker == 'unknown' or step > 0 and pause and mover != 'unknown':
+                continue
             for count in range(1, MAX_MOVED_WORDS + 1):
                 place = index + step * count
-                # The first word that stays has the same speaker as the words that move, so no answer disappears.
-                stays = place - 1 if step < 0 else place
-                if not 0 <= stays < len(words) or speakers[stays] != speaker:
+                moved, stays = (place, place - 1) if step < 0 else (place - 1, place)
+                if not 0 < place < len(words) or speakers[moved] != mover:
                     break
-                if pause_between(words[place - 1], words[place]) or ends_sentence(words[place - 1], words[place]):
+                # All words of a speaker, or words before a pause, move only to a longer part of the sentence.
+                some_stay = speakers[stays] == mover
+                if ends_sentence(words[place - 1], words[place]):
+                    fits = some_stay and not pause or mover == 'unknown' or longest > count
+                else:
+                    fits = some_stay and not pause and pause_between(words[place - 1], words[place])
+                if fits:
                     places.append((count, abs(words[place]['startSeconds'] - words[index]['startSeconds']), place))
                     break
         if places:
-            place = min(places)[2]
+            place = settled = min(places)[2]
             speakers[min(place, index):max(place, index)] = [after if place < index else before] * abs(place - index)
     return speakers
 
@@ -699,7 +724,7 @@ def station_words(word, latest):
 
 def assign_speakers(words, turns, max_speakers, regular_turns=None,
                     duration_seconds=float('inf')):
-    """Keep word timing and short passages; never infer a voice across silence."""
+    """Keep word timing and short passages. Only the text of one sentence carries a voice across silence: see settle_borders."""
     timed_words = []
     for word in words:
         text = str(word['text']).strip()

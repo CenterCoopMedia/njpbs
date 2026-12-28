@@ -1155,22 +1155,42 @@ class SpeakerBorderTests(unittest.TestCase):
                 ('A: we go there ~ and | B: then we stop', 'A: we go there | B: and then we stop'),
                 ('A: we go | B: there ~ and then', 'A: we go there | B: and then'),
                 ('A: Vive en el | B: norte. ¿Cuánto cuesta?', 'A: Vive en el norte. | B: ¿Cuánto cuesta?'),
-                ('A: I said "stop | B: it." Then he left.', 'A: I said "stop it." | B: Then he left.')):
+                ('A: I said "stop | B: it." Then he left.', 'A: I said "stop it." | B: Then he left.'),
+                ('A: It is done. She and he | B: can do all the things.', 'A: It is done. | B: She and he can do all the things.'),
+                ('unknown: It is done. She | B: can do things now.', 'unknown: It is done. | B: She can do things now.'),
+                # A pause after the first word of a sentence.
+                ('A: It is done. She | B: ~ can do things.', 'A: It is done. | B: She can do things.')):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
                 # A second pass finds nothing to move.
+                self.assertEqual(self.settled(expected), expected)
+
+    def test_a_change_that_moved_to_a_pause_stays_there(self):
+        self.assertEqual(self.settled('A: It is done. She went | B: there ~ and then he left.'),
+                         'A: It is done. She went there | B: and then he left.')
+
+    def test_a_few_words_alone_go_to_the_rest_of_their_sentence(self):
+        for text, expected in (
+                ('A: Is that all? | unknown: Any | B: questions about it?', 'A: Is that all? | B: Any questions about it?'),
+                ('A: Is that all? | unknown: ~ Any | B: ~ questions?', 'A: Is that all? | B: Any questions?'),
+                ('A: we go | unknown: ~ there. | B: Thanks for that.', 'A: we go there. | B: Thanks for that.'),
+                ('A: It is done. | B: She | C: can do things.', 'A: It is done. | C: She can do things.'),
+                ('A: so we take | B: care. | A: Next one.', 'A: so we take care. Next one.')):
+            with self.subTest(text):
+                self.assertEqual(self.settled(text), expected)
                 self.assertEqual(self.settled(expected), expected)
 
     def test_a_short_gap_without_a_speaker_gets_the_speaker_around_it(self):
         for text, expected in (
                 ('A: this is | unknown: the | A: slightly staged part', 'A: this is the slightly staged part'),
                 ('A: this is | unknown: the slightly | A: staged part', 'A: this is the slightly staged part'),
+                ('A: this is | unknown: ~ the | A: ~ slightly staged part', 'A: this is the slightly staged part'),
                 # The change after the gap then moves too.
                 ('A: It is | unknown: done. | A: She | B: can do things now.', 'A: It is done. | B: She can do things now.')):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), expected)
-        for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the slightly staged | A: part',
-                     'A: this is | unknown: ~ the | A: ~ slightly staged part', 'A: this is | unknown: the | A: ~ slightly staged part',
+        for text in ('A: this is | unknown: the | B: slightly staged part', 'A: this is | unknown: the very slightly staged first | A: part',
+                     'A: Do you agree? | unknown: ~ Yes. | A: ~ Good.', 'A: Do you agree? | unknown: ~ Yes. | B: ~ Good.',
                      'unknown: this | A: is the part', 'A: this is the | unknown: part'):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), text.replace('~ ', ''))
@@ -1179,13 +1199,14 @@ class SpeakerBorderTests(unittest.TestCase):
         for text in (
                 'A: Do you agree? | B: Yes. | A: Good.', 'A: you were there | B: Right. | A: and then you left.',
                 'A: so we went | B: Right. I agree.', 'A: Do you agree? Yes | B: I think so.',
-                # The only words of a speaker.
-                'A: so we take | B: care. | A: Next one.', 'A: It is done. | B: She | C: can do things.',
-                # A pause, or more than two words to the end of the sentence.
-                'A: so we take | B: ~ care. Thanks.', 'A: It is done. She and he | B: can do all the things.',
+                # No part of the sentence is longer.
+                'A: It is done. | B: Thank | C: you.',
+                # An answer after a pause, or more than four words to the end of the sentence.
+                'A: so we take | B: ~ care. Thanks.', 'A: It is done. You really think so | B: ~ yeah.',
+                'A: It is done. She and he and I | B: can do all the things.',
                 # The sign belongs to a name or a time.
                 'A: We met Mr. Sample | B: said the mayor today.', 'A: It starts at 5 a.m. on | B: every day of the week',
-                'unknown: It is done. She | B: can do things now.', 'A: Hello'):
+                'A: It is done. She | unknown: can do things now.', 'A: Hello'):
             with self.subTest(text):
                 self.assertEqual(self.settled(text), text.replace('~ ', ''))
         self.assertEqual(worker.settle_borders([], []), [])
