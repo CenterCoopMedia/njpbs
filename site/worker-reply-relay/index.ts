@@ -1,7 +1,8 @@
 // Staff press Reply and the answer leaves from the station address.
 //
-// Each person has two addresses. Mail to the station address becomes a new message to
-// the staff member, sent from the answer address. Mail that cannot be relayed or whose
+// Each person has two addresses with the same name: the station address, and the answer
+// address on a subdomain that has no other mail. Mail to the station address becomes a new
+// message to the staff member, sent from the answer address. Mail that cannot be relayed or whose
 // sender is not proven is forwarded unchanged.
 // Mail to the answer address is an answer: it is checked and sent to the outside person
 // from the station address. Anything that cannot be sent is refused in the SMTP session,
@@ -68,13 +69,18 @@ export interface IncomingMessage {
 export interface Env {
   EMAIL: { send(message: OutgoingMessage): Promise<unknown> };
   RELAY_STATE: StateNamespace;
-  /** {"station@example.org":{"answers":"station@mail.example.org","name":"Staff name","title":"Optional title","email":"person@example.org"}} */
+  /** {"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}} */
   RELAY_ADDRESSES_JSON: string;
   /** {"current":"k1","keys":{"k1":"<32 bytes in base64>"}} */
   RELAY_KEYS_JSON: string;
+  /**
+   * The subdomain of all answer addresses, for example reply.example.org. It must have no other
+   * addresses: a routing rule for the same address would take the answers away from this Worker.
+   */
+  RELAY_ANSWER_DOMAIN: string;
 }
 interface Person {
-  /** The copy to staff comes from this address, and staff answer to it. */
+  /** The copy to staff comes from this address, and staff answer to it. It is never configured. */
   answers: string;
   name: string;
   title?: string;
@@ -139,11 +145,17 @@ const saveThread = (env: Env, station: string, person: Person, id: string, threa
   );
 
 function people(env: Env): Record<string, Person> {
-  const configured = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, Person>;
-  const isAddress = (value: unknown) => typeof value === "string" && /^[^\s@]+@[^\s@]+$/.test(value);
+  const list = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, Omit<Person, "answers">>;
+  const configured: Record<string, Person> = Object.fromEntries(
+    Object.entries(list).map(([station, person]) => [
+      station,
+      { ...person, answers: `${station.split("@")[0]}@${env.RELAY_ANSWER_DOMAIN}` },
+    ]),
+  );
+  const isAddress = (value: unknown) => typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   for (const [station, person] of Object.entries(configured)) {
     if (
-      [station, person?.answers].some((address) => !isAddress(address) || address !== baseAddress(address)) ||
+      [station, person.answers].some((address) => !isAddress(address) || address !== baseAddress(address)) ||
       !person.name?.trim() ||
       !["string", "undefined"].includes(typeof person.title) ||
       !isAddress(person.email)
@@ -151,6 +163,7 @@ function people(env: Env): Record<string, Person> {
       throw new Error("invalid relay address list");
     }
   }
+  // Also refuses a station address on the answer domain, and one name on two station domains.
   const used = Object.entries(configured).flatMap(([station, person]) => [station, person.answers]);
   if (new Set(used).size !== used.length) throw new Error("invalid relay address list");
   return configured;

@@ -13,12 +13,17 @@ preview_urls = false
 
 # Required Worker secrets: RELAY_ADDRESSES_JSON and RELAY_KEYS_JSON.
 
+# The subdomain of all answer addresses. Use one that has no other mail (see README.md).
+# Replace the placeholder before a deploy.
+[vars]
+RELAY_ANSWER_DOMAIN = "reply.example.org"
+
 # Cloudflare refuses every other From address, so a fault in this code cannot
 # send as an address outside the list. Each person needs both
 # addresses: the station address and the answer address. Replace the placeholders before a deploy.
 [[send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["replace-me@example.org", "replace-me@mail.example.org"]
+allowed_sender_addresses = ["replace-me@example.org", "replace-me@reply.example.org"]
 
 [[durable_objects.bindings]]
 name = "RELAY_STATE"
