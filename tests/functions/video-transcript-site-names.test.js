@@ -10,7 +10,7 @@ const close = (text, ...entries) =>
   site.closeNames([{ text }], entries, 'one').map(({ from, to }) => `${from} -> ${to}`);
 
 describe('names of the site that are close to the words of a transcript', () => {
-  const wrote = story('Then we met Gov. Ada Kellmer Jr. and Ben Sample near the bridge at Lower Pinedale.\nEverybody there said that the Oakton Hawks lost again.\nThe people from Oakton County and other Oakton Counties agree with that.');
+  const wrote = story('Then we met Gov. Ada Kellmer Jr. and Ben Sample near the bridge at Lower Pinedale.\nEverybody there said that the Oakton Hawks lost again.\nThe people from Oakton County and other Oakton Counties agree with that.\nThen we met Ben Dole.');
   it.each([
     ['a wrong last name', 'We met Ada Kellmar there.', ['Ada Kellmar -> Ada Kellmer']],
     ['a wrong first name, with a title and "Jr."', 'Then Gov. Adda Kellmer Jr. spoke.', ['Adda Kellmer -> Ada Kellmer']],
@@ -20,6 +20,7 @@ describe('names of the site that are close to the words of a transcript', () => 
     ['a word that people wrote', 'We went to Oakton County and Oakton Counties.', []],
     ['a longer word', 'We drove to Lowermost Pinedale.', []],
     ['a last name without the whole name', 'We met Kellmar there.', []],
+    ['a short last name', 'We met Ben Dole there. Everybody knew Dale.', []],
     ['a last name with the whole name', 'We met Ada Kellmer there. Everybody knew Kellmar.', ['Kellmar -> Kellmer']],
     ['a last name with a close whole name', 'We met Ada Kellmar there. Everybody knew Kellmar.', ['Ada Kellmar -> Ada Kellmer', 'Kellmar -> Kellmer']],
   ])('%s', (_, text, expected) => expect(close(text, wrote)).toEqual(expected));

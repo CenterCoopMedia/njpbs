@@ -168,9 +168,9 @@ the text of every published story and the title, description and tags of every v
 - A full name counts when each different word is close, starts with the same letter, and nobody wrote it on the site.
   "Jets" is no wrong "Mets" when a story has "Jets". A word that a story has without a capital letter is no name.
 - A last name alone counts only when the full name, or a close form of it, is in the transcript or in the text of the
-  video.
+  video, and the word has more than 4 letters.
 
-The list has room for about 1,700 stories and videos. Then the texts that nobody changed for the longest time leave it.
+The list has room for about 1,400 stories and videos. Then the texts that nobody changed for the longest time leave it.
 Until the first story or video changes after the first release, there is no list and there are no such buttons. When the
 list cannot be read, the transcript is saved without them, and Functions log `Names of the site were not read`.
 

@@ -29,8 +29,8 @@ const {
 } = require("./video-transcript-names");
 
 const SITE = "mediaTranscriptNames/site";
-// Firestore refuses a document over 1 MiB. In December 2026 the list had 170 KB for 318 stories and videos, so this is
-// room for about 1,700. The texts that nobody changed for the longest time make room.
+// Firestore refuses a document over 1 MiB. In December 2026 the list had 200 KB for 318 stories and videos, so this is
+// room for about 1,400. The texts that nobody changed for the longest time make room.
 const MAX_BYTES = 900_000;
 // The same limits as nameSuggestions: the letters that can differ in the whole name, and in one word of it.
 const NEAR_NAME = 0.34;
@@ -210,6 +210,8 @@ function closeLastNames(spoken, people, vocabulary) {
   for (const words of spoken) {
     if (words.length !== 1) continue;
     const [said] = words;
+    // One short word is close to too many names.
+    if (said.length <= 4) continue;
     const [best] = people
       .map((name) => name.at(-1))
       .filter((last) => isClose(said, last) && isWrongWord(said, last, vocabulary))
