@@ -142,7 +142,6 @@ function replaceName(text: string, { from, to, places }: { from: string; to: str
   let place = 0;
   return text.replace(wholeName(from), (name) => (!places || places.includes(place++) ? to : name));
 }
-const countName = (text: string, name: string) => text.match(wholeName(name))?.length ?? 0;
 
 /** The marks after the old words of one came back. The later equal names move one place. */
 const marksWithout = (corrected: CorrectedName[], undone: CorrectedName) =>
@@ -158,15 +157,11 @@ const marksWithout = (corrected: CorrectedName[], undone: CorrectedName) =>
             },
           ],
   );
-/** The marks that fit the draft. When a person typed or removed an equal name, the places no longer fit. */
-function fittingMarks(draft: TranscriptSegment, saved?: TranscriptSegment) {
-  const marked = (segment: TranscriptSegment | undefined, name: string) =>
-    (segment?.correctedNames ?? []).filter(({ to }) => to === name).flatMap(({ places }) => places).length;
-  return (draft.correctedNames ?? []).filter(({ to }) => {
-    const undone = marked(saved, to) - marked(draft, to);
-    return countName(draft.text, to) === countName(saved?.text ?? "", to) - undone;
-  });
-}
+/** A passage in the editor. `undoneText` is its text after the last Undo of a changed name. */
+type DraftSegment = TranscriptSegment & { undoneText?: string };
+/** The marks of the passage. After any other change of the text their places can be wrong, so there are none. */
+const fittingMarks = (draft: DraftSegment, saved?: TranscriptSegment) =>
+  draft.text === (draft.undoneText ?? saved?.text) ? (draft.correctedNames ?? []) : [];
 
 /** The text with a mark on each name that Boardwalk changed. */
 function markedText(text: string, corrected: CorrectedName[]) {
@@ -260,7 +255,7 @@ export function TranscriptEditor({
   const [detailsPassage, setDetailsPassage] = useState<number | null>(null);
   const [editMode, setEditMode] = useState<EditMode | null>(null);
   const editing = editMode !== null;
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const [segments, setSegments] = useState<DraftSegment[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [roles, setRoles] = useState<Record<string, string>>({});
   /** Only the captions that staff touched, by passage and place in it. */
@@ -398,7 +393,7 @@ export function TranscriptEditor({
       ...Object.keys(roles),
     ]),
   ].sort((a, b) => (a === "unknown" ? -1 : b === "unknown" ? 1 : Number(a.slice(4)) - Number(b.slice(4))));
-  const displaySegments = editing ? segments : originals;
+  const displaySegments: DraftSegment[] = editing ? segments : originals;
   const displayNames = editing ? names : savedNames;
   const displayRoles = editing ? roles : savedRoles;
   // Keep the active correction mounted when its text or speaker stops matching a filter.
@@ -554,7 +549,7 @@ export function TranscriptEditor({
     setSelected(new Set());
     setEditMode(mode);
   }
-  function changePassage(passage: number, position: number, change: (entry: TranscriptSegment) => TranscriptSegment) {
+  function changePassage(passage: number, position: number, change: (entry: DraftSegment) => DraftSegment) {
     begin("text", undefined, passage);
     setSegments((previous) => previous.map((entry, index) => (index === position ? change(entry) : entry)));
   }
@@ -564,11 +559,10 @@ export function TranscriptEditor({
   }
   /** Puts the old words back in place of a name that Boardwalk changed. Staff still save them. */
   function undoName(passage: number, position: number, mark: CorrectedName) {
-    changePassage(passage, position, (entry) => ({
-      ...entry,
-      text: replaceName(entry.text, { from: mark.to, to: mark.from, places: mark.places }),
-      correctedNames: marksWithout(entry.correctedNames ?? [], mark),
-    }));
+    changePassage(passage, position, (entry) => {
+      const text = replaceName(entry.text, { from: mark.to, to: mark.from, places: mark.places });
+      return { ...entry, text, undoneText: text, correctedNames: marksWithout(entry.correctedNames ?? [], mark) };
+    });
   }
   function returnToCorrection() {
     const match = matches.findIndex((entry) => entry.id === activePassage);

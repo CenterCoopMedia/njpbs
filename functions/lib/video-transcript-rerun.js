@@ -41,8 +41,8 @@ async function readUnedited(get, { firestore, id, asset }) {
 }
 
 /** The old draft, when a new run can take its place. */
-async function readReplaceable(get, { now, ...draft }) {
-  const job = await readUnedited(get, draft);
+async function readReplaceable(get, { now, firestore, id, asset }) {
+  const job = await readUnedited(get, { firestore, id, asset });
   return isUntouched(job, now) ? job : null;
 }
 

@@ -93,12 +93,12 @@ function divideNames({ closeNames = [], heardNames = [] }, asset) {
     const sign = signOf(change.to);
     return Boolean(sign) && (others.has(sign) || isWritten(asset, sign)) && !isDoubted(change);
   };
-  const close = Map.groupBy(closeNames, isSure(signs(heardNames)));
-  const heard = Map.groupBy(heardNames, isSure(signs(closeNames)));
+  const isSureClose = isSure(signs(heardNames));
+  const isSureHeard = isSure(signs(closeNames));
   return {
-    sure: [...(close.get(true) ?? []), ...(heard.get(true) ?? [])],
-    closeNames: close.get(false) ?? [],
-    heardNames: heard.get(false) ?? [],
+    sure: [...closeNames.filter(isSureClose), ...heardNames.filter(isSureHeard)],
+    closeNames: closeNames.filter((change) => !isSureClose(change)),
+    heardNames: heardNames.filter((change) => !isSureHeard(change)),
   };
 }
 
@@ -160,14 +160,22 @@ async function correctNames({ firestore, id, processor, assertBillingEnabled }) 
 }
 
 /** Runs for each write of a second run. Only its end, or a new `correctAt` of the script, reads anything. */
-async function correctNamesOnCheckWrite({ before, after, log = logger, ...args }) {
+async function correctNamesOnCheckWrite({
+  before,
+  after,
+  firestore,
+  id,
+  processor,
+  assertBillingEnabled,
+  log = logger,
+}) {
   if (!after || after.active || (before && !before.active && before.correctAt === after.correctAt)) return false;
   try {
-    return await correctNames(args);
+    return await correctNames({ firestore, id, processor, assertBillingEnabled });
   } catch (error) {
     // The event comes again after a pause of a service. Any other failure would only repeat.
     if (preparationPaused(error)) throw error;
-    log.warn("Transcript names were not corrected", { jobId: args.id, code: error?.code ?? error?.name ?? null });
+    log.warn("Transcript names were not corrected", { jobId: id, code: error?.code ?? error?.name ?? null });
     return false;
   }
 }
