@@ -113,6 +113,9 @@ describe('the same spelling in the rest of the draft', () => {
     ['the first word of a sentence with two', two, [first, first], 'He left. Exampel spoke.', 'He left. Example spoke.'],
     ['the first word of a passage', one, [first], 'Exampel spoke.', null],
     ['a title before the name', one, [first], 'We met Gov. Exampel and J. Exampel.', 'We met Gov. Example and J. Example.'],
+    ['the first word in single quotes', one, [first], "He asked, 'Exampel will go?'", null],
+    ['a possessive before the name', one, [first], "The Samples' Exampel left.", "The Samples' Example left."],
+    ['two new names for one spelling', [change('Exampel', 'Ada Example', 0), change('Exampel', 'Ben Example', 1)], [first, first], 'We saw Exampel.', null],
     ['a sentence that ends in "no"', one, [first], 'He said No. Exampel left.', null],
     ['lower case with one correction', [change('exampel', 'Example', 0)], ['We met exampel here.'], 'An exampel came.', null],
     ['lower case with two in capitals', two, [first, first], 'An exampel came.', null],
@@ -139,14 +142,13 @@ describe('the same spelling in the rest of the draft', () => {
   });
 
   it.each([
-    ['the description', { video: { description: 'With Exampel Hall.' } }], ['the file name', { video: { originalName: 'exampel_hall-02.mxf' } }],
-    ['a tag', { video: { tags: ['exampel hall'] } }], ['a known name', { knownNames: ['Exampel Hall'] }],
+    ['the description', { video: { description: 'With Exampel Hall.' } }], ['a tag', { video: { tags: ['exampel hall'] } }], ['a known name', { knownNames: ['Exampel Hall'] }],
   ])('leaves a longer name from %s', (_, options) => {
     expect(textsAfter([first, "Then Exampel Hall's team met Exampel."], one, options).at(-1)).toBe("Then Exampel Hall's team met Example.");
   });
 
   it.each([
-    ['the description', { video: { description: 'With Ben Exampel.' } }], ['a tag', { video: { tags: ['ben exampel'] } }], ['a known name', { knownNames: ['Ben Exampel'] }],
+    ['the description', { video: { description: 'With Ben Exampel.' } }], ['the file name', { video: { originalName: 'ben_exampel-02.mxf' } }], ['a tag', { video: { tags: ['ben exampel'] } }], ['a known name', { knownNames: ['Ben Exampel'] }],
   ])('leaves a last name that is right for another person from %s', (_, options) => {
     const text = 'Then Ben Exampel met Exampel.';
     expect(textsAfter([first, first, text], two, options).at(-1)).toBe(text);

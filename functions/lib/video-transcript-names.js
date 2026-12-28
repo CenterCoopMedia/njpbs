@@ -200,7 +200,7 @@ function opensSentence(before) {
   const key = word.toLowerCase();
   const isTitle = /^\p{Lu}/u.test(word) && TITLES.has(key) && !LAST_WORDS.has(key);
   const isShortened = /^\.\s*$/u.test(signs) && (isTitle || /^\p{Lu}$/u.test(word));
-  return !word || (!isShortened && /[.!?…:\n"“”‘«¿¡]/u.test(signs));
+  return !word || (!isShortened && /[.!?…:\n"“”‘«¿¡]|(?:^|\s)'$/u.test(signs));
 }
 
 /** Whether both are forms of one ordinary word, such as "funding" and "Fund", or "new" and "News". */

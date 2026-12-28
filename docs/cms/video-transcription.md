@@ -235,8 +235,10 @@ puts the name there too, in the same step. It looks for the same letters as whol
 - One corrected passage is enough for a mention with a capital letter inside a sentence.
 - Two corrected passages are needed for the first word of a sentence and for a passage in capitals.
 - A mention in lower case needs two, and one of them in lower case, because some wrong spellings are ordinary words.
-- The spelling stays when any correction or suggestion of the draft gives it another last name.
-- The spelling stays when people wrote it as a name for the video, or when it is a last name in `knownNames`.
+- The spelling stays when any correction or suggestion of the draft gives it another last name, or when two corrections
+  give it different names, such as "Ada Example" and "Ben Example".
+- The spelling stays when people wrote it as a name for the video or as a word of its file name, or when it is a last
+  name in `knownNames`.
 - A mention stays when the text of the video or `knownNames` has it together with the word beside it, because then it is a
   part of the name of somebody else. It also stays beside another name when the new name has more words than the old one.
 - Two spellings of one name are two rules. A name that this rule put in is no sign for another one.
