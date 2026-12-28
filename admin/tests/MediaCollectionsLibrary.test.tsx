@@ -838,9 +838,11 @@ describe("MediaCollectionsLibrary", () => {
     renderLibrary(`/media/collections/${collectionId}`);
     const mark = await screen.findByRole("checkbox", { name: "Select unavailable collection item" });
     fireEvent.click(mark);
-    expect(document.querySelector(".media-selection-status")).toHaveTextContent("1 selected");
+    // The page has a second status region, for downloads.
+    const statuses = () => screen.getAllByRole("status").map(region => region.textContent);
+    expect(statuses()).toContain("1 selected");
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
-    expect(document.querySelector(".media-selection-status")).toHaveTextContent("No items selected");
+    expect(statuses()).toContain("No items selected");
     await waitFor(() => expect(screen.getByRole("button", { name: "Unavailable item" })).toHaveFocus());
   });
 

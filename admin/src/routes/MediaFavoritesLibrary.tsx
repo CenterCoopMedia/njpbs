@@ -198,6 +198,7 @@ export function MediaFavoritesLibrary({
   const navigate = useNavigate();
   const routeKey = useLocation().key;
   const notice = useSuccessNotice();
+  const downloads = useMediaDownloads();
   const currentNotice = useRef(notice);
   currentNotice.current = notice;
   const currentRoute = useRef(routeKey);
@@ -906,6 +907,7 @@ export function MediaFavoritesLibrary({
             <ImageViewerHeaderActions
               getIdToken={getIdToken}
               asset={record.asset}
+              onDownloadFailure={downloads.report}
               favorite={{
                 name: record.asset.name,
                 favorite: true,
@@ -1067,7 +1069,6 @@ export function MediaFavoritesLibrary({
     count: selection.items.length,
     allAvailable: selection.items.every((item) => item.record.available),
   });
-  const downloads = useMediaDownloads();
   const [hadSelection, setHadSelection] = useState(false);
   if (selection.items.length > 0 && !hadSelection) setHadSelection(true);
   const selectionStatus =
@@ -1676,6 +1677,7 @@ export function MediaFavoritesLibrary({
             return (
               <VideoViewerBody
                 collapseFeedback
+                onDownloadFailure={downloads.report}
                 key={mediaFavoriteKey(record.ref)}
                 principal={principal}
                 asset={record.asset}

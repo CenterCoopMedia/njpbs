@@ -832,7 +832,9 @@ export function MediaCollectionItems({
         kind: item.asset.kind,
         name: item.asset.name,
         facts: imageViewerFacts(item.asset),
-        actions: <ImageViewerHeaderActions getIdToken={getIdToken} asset={item.asset} />,
+        actions: (
+          <ImageViewerHeaderActions getIdToken={getIdToken} asset={item.asset} onDownloadFailure={downloads.report} />
+        ),
       },
     ];
   });
@@ -943,6 +945,7 @@ export function MediaCollectionItems({
           onDirtyChange={setViewerDirty}
           onSavingChange={setViewerSaving}
           onViewerOpenChange={onSubclipViewerOpenChange}
+          onDownloadFailure={downloads.report}
           navigationBlocked={navigationBlocked && !viewerSaving}
           onKeepNavigation={onKeepNavigation}
           onDiscardNavigation={onDiscardNavigation}
@@ -1068,6 +1071,7 @@ export function MediaCollectionItems({
               <>
                 <VideoViewerBody
                   collapseFeedback
+                  onDownloadFailure={downloads.report}
                   key={mediaFullViewerKey(record.ref)}
                   principal={principal}
                   asset={record.asset}

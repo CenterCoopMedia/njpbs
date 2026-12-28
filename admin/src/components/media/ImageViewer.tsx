@@ -31,7 +31,13 @@ import {
   type StepDirection,
 } from "../../lib/media-step";
 import type { MediaAssetSummary, MediaFocalPoint } from "../../lib/functions";
-import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
+import {
+  downloadMediaAsset,
+  hasImageWebCopy,
+  STORAGE_ERROR_MESSAGE,
+  type ImageDownloadVariant,
+  type ReportDownloadFailure,
+} from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
 import "./ImageViewer.css";
 import "./MediaViewerFrame.css";
@@ -54,6 +60,8 @@ export interface ImageViewerProps extends Omit<
   navigationPrompt?: ReactNode;
   /** Back closes the viewer. Off for a viewer opened from a shared link: Back leaves the page. */
   historyLayer?: boolean;
+  /** Takes a storage error that arrives after this view has closed or stepped to another item. */
+  onDownloadFailure?: ReportDownloadFailure;
 }
 
 export interface ImageViewerBodyProps extends Omit<
@@ -66,6 +74,7 @@ export interface ImageViewerBodyProps extends Omit<
   | "onSavingChange"
   | "favoriteControl"
   | "historyLayer"
+  | "onDownloadFailure"
 > {
   comparisonAssets?: readonly MediaAssetSummary[];
   onDirtyChange: (dirty: boolean) => void;
@@ -93,7 +102,13 @@ function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getI
   );
 }
 
-function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
+interface ImageDownloadProps {
+  asset: MediaAssetSummary;
+  getIdToken?: AudioToken;
+  onDownloadFailure?: ReportDownloadFailure;
+}
+
+function LibraryFileDownload({ asset, getIdToken, onDownloadFailure }: ImageDownloadProps) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const mounted = useRef(true);
   useEffect(() => {
@@ -113,6 +128,7 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
         () => mounted.current,
         () => {
           if (mounted.current) setState("error");
+          else onDownloadFailure?.({ name: asset.name, message: STORAGE_ERROR_MESSAGE });
         },
       );
       if (mounted.current) setState("idle");
@@ -164,9 +180,11 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
   );
 }
 
-export function ImageDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
+export function ImageDownload({ asset, getIdToken, onDownloadFailure }: ImageDownloadProps) {
   if (asset.source === "voiceover") return <AudioDownload asset={asset} getIdToken={getIdToken} />;
-  return <LibraryFileDownload key={asset.id} asset={asset} getIdToken={getIdToken} />;
+  return (
+    <LibraryFileDownload key={asset.id} asset={asset} getIdToken={getIdToken} onDownloadFailure={onDownloadFailure} />
+  );
 }
 
 export function ImageViewerBody({
@@ -276,14 +294,11 @@ export function ImageViewerHeaderActions({
   asset,
   getIdToken,
   favorite,
-}: {
-  asset: MediaAssetSummary;
-  getIdToken?: AudioToken;
-  favorite?: MediaPreviewHeaderActionsProps["favorite"];
-}) {
+  onDownloadFailure,
+}: ImageDownloadProps & { favorite?: MediaPreviewHeaderActionsProps["favorite"] }) {
   return (
     <MediaPreviewHeaderActions
-      downloads={<ImageDownload asset={asset} getIdToken={getIdToken} />}
+      downloads={<ImageDownload asset={asset} getIdToken={getIdToken} onDownloadFailure={onDownloadFailure} />}
       favorite={favorite}
       copyLink={mediaPermalink(asset.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), asset.id)}
     />
@@ -303,6 +318,7 @@ export function ImageViewer({
   navigationPrompt,
   favorite,
   historyLayer = false,
+  onDownloadFailure,
   ...bodyProps
 }: ImageViewerProps) {
   const [dirty, setDirty] = useState(false);
@@ -426,7 +442,13 @@ export function ImageViewer({
       variant="media"
       headerFacts={facts}
       headerActions={
-        <ImageViewerHeaderActions getIdToken={bodyProps.getIdToken} key={asset.id} asset={asset} favorite={favorite} />
+        <ImageViewerHeaderActions
+          getIdToken={bodyProps.getIdToken}
+          key={asset.id}
+          asset={asset}
+          favorite={favorite}
+          onDownloadFailure={onDownloadFailure}
+        />
       }
       footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
       onFrameCancel={() => sheetEscape.current?.() ?? false}

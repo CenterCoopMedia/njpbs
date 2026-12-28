@@ -181,6 +181,7 @@ import {
   hasVideoWebCopy,
   mediaTileDownload,
   STORAGE_ERROR_MESSAGE,
+  type ReportDownloadFailure,
   videoDownloadFailure,
   type VideoDownloadAction,
 } from "../lib/media-download";
@@ -290,6 +291,8 @@ export interface VideoPreviewProps {
   onStep?: (asset: SourceMediaAssetSummary) => void;
   /** Viewer-only request guard; downloads and production are not unsaved edits. */
   onBusyChange?: (busy: boolean) => void;
+  /** Takes a storage error that arrives after this view has closed or stepped to another video. */
+  onDownloadFailure?: ReportDownloadFailure;
 }
 
 export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingOrder" | "onStep" | "onClose"> {
@@ -325,6 +328,7 @@ export function VideoViewerBody({
   onDirtyChange,
   onSavingChange,
   onBusyChange,
+  onDownloadFailure,
   navigationBlocked,
   onDiscardNavigation,
   onKeepNavigation,
@@ -948,6 +952,7 @@ export function VideoViewerBody({
         isCurrent: current,
         onStorageError: () => {
           if (current()) setDownloadError(STORAGE_ERROR_MESSAGE);
+          else onDownloadFailure?.({ name: asset.name, message: STORAGE_ERROR_MESSAGE });
         },
         onStart: () => {
           setDownloading(action);
@@ -2946,6 +2951,7 @@ export function SourceMediaLibrary({
           canRequestProduction={source.canRequestProduction}
           canDelete={source.canDelete === true}
           preserveVideoSearchCache
+          onDownloadFailure={downloads.report}
           steppingOrder={viewerOrder}
           onStep={(asset) => {
             viewerStepped.current = true;

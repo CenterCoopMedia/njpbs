@@ -55,7 +55,8 @@ function VisibleNotice({ state }: { state: DownloadState | null }) {
  * files and the download; a set shows the multiple-downloads note when its download calls
  * start(). Downloads that overlap share one tally, so a later one never clears an earlier
  * one's failures; the tally starts over with the next download after all have finished. A storage
- * error can arrive after that, so it then joins the newer tally as one more file.
+ * error can arrive after that, so it then joins the newer tally as one more file. report() adds a
+ * failure from an item view that has closed, so that the list behind it says so.
  */
 export function useMediaDownloads() {
   const tally = useRef({ active: 0, count: 0, started: false, failed: [] as DownloadFailure[] });
@@ -64,32 +65,40 @@ export function useMediaDownloads() {
     const { active, count, started, failed } = tally.current;
     setState({ count, running: active > 0 && started, failed: [...failed] });
   }
+  function addFailure(failure: DownloadFailure, counted: boolean) {
+    if (!counted) {
+      const { active, failed } = tally.current;
+      if (active === 0 && !failed.length) tally.current = { active: 0, count: 0, started: false, failed: [] };
+      tally.current.count += 1;
+    }
+    tally.current.failed.push(failure);
+    show();
+  }
+  const report: ReportDownloadFailure = (failure) => addFailure(failure, false);
   async function run(
     count: number,
     download: (start: () => Promise<void>, report: ReportDownloadFailure) => Promise<readonly DownloadFailure[]>,
   ) {
     if (tally.current.active === 0) tally.current = { active: 0, count: 0, started: false, failed: [] };
     const own = tally.current;
-    function report(failure: DownloadFailure) {
-      if (tally.current !== own) tally.current.count += 1;
-      tally.current.failed.push(failure);
-      show();
-    }
     tally.current.active += 1;
     tally.current.count += count;
     show();
     try {
-      const failed = await download(async () => {
-        tally.current.started = true;
-        show();
-        // Let the note paint before the browser's first download prompt.
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }, report);
+      const failed = await download(
+        async () => {
+          tally.current.started = true;
+          show();
+          // Let the note paint before the browser's first download prompt.
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        },
+        (failure) => addFailure(failure, tally.current === own),
+      );
       tally.current.failed.push(...failed);
     } finally {
       tally.current.active -= 1;
       show();
     }
   }
-  return { notice: <MediaDownloadNotice state={state} />, run };
+  return { notice: <MediaDownloadNotice state={state} />, run, report };
 }

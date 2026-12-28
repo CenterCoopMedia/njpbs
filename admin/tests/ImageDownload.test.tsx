@@ -58,6 +58,29 @@ describe("ImageDownload choices and transport", () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ assetId: "photo-1", variant: "web" });
   });
 
+  it("shows a storage error in the open item view, and reports it to the list once that view has closed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, url: "https://r2.example.test/photo", fileName: "Boardwalk.jpg" })));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const report = vi.fn();
+    const view = render(<ImageViewerHeaderActions asset={{ ...asset, originalAvailable: undefined }} getIdToken={async () => "fixture-token"} onDownloadFailure={report} />);
+    const storageError = (save: number) => {
+      const link = click.mock.instances[save] as unknown as HTMLAnchorElement;
+      const frame = document.querySelector<HTMLIFrameElement>(`iframe[name="${link.target}"]`)!;
+      Object.defineProperty(frame, "contentDocument", { value: null });
+      fireEvent.load(frame);
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    storageError(0);
+    expect(await screen.findByText("The file could not be downloaded")).toBeVisible();
+    expect(report).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    view.unmount();
+    storageError(1);
+    expect(report.mock.calls).toEqual([[{ name: "Boardwalk", message: "Storage did not send the file. Try again." }]]);
+  });
+
   it("shows one choice without a retained original", () => {
     render(<ImageDownload asset={{ ...asset, originalAvailable: undefined }} />);
     // One choice needs no menu: the button is the download.
