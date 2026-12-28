@@ -40,6 +40,7 @@ const {
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
 const { learnNames } = require("./lib/video-transcript-names");
+const { updateSiteNames } = require("./lib/video-transcript-site-names");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const {
   DRAFT_SWITCH,
@@ -560,9 +561,18 @@ const onTranscriptAudioOwnerWrite = onDocumentWritten(
   },
 );
 const draftTrigger = { region: "us-central1", retry: true, serviceAccount: FUNCTION_SERVICE_ACCOUNT };
+// The first write makes the list of names from every story.
+const namesTrigger = { ...draftTrigger, memory: "512MiB" };
 const onTranscriptDraftVideoWrite = onDocumentWritten(
-  { ...draftTrigger, document: "mediaSourceAssets/{assetId}" },
-  (event) => draftOnVideoWrite({ ...draftContext(), before: event.data?.before, after: event.data?.after }),
+  { ...namesTrigger, document: "mediaSourceAssets/{assetId}" },
+  async (event) => {
+    const { before, after } = event.data ?? {};
+    await draftOnVideoWrite({ ...draftContext(), before, after });
+    await updateSiteNames({ firestore: db, kind: "video", before, after });
+  },
+);
+const onTranscriptNamesStoryWrite = onDocumentWritten({ ...namesTrigger, document: "cmsPosts/{postId}" }, (event) =>
+  updateSiteNames({ firestore: db, kind: "story", before: event.data?.before, after: event.data?.after }),
 );
 const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, document: DRAFT_SWITCH }, () =>
   startDrafts(draftContext()),
@@ -588,6 +598,7 @@ module.exports = {
   onTranscriptAudioOwnerWrite,
   onAlignmentAudioOwnerWrite,
   onTranscriptDraftVideoWrite,
+  onTranscriptNamesStoryWrite,
   onTranscriptDraftSwitchWrite,
   createTranscriptHandler,
   processTranscriptTick,

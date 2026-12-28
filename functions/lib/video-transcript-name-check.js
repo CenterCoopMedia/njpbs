@@ -21,6 +21,7 @@ const {
   isOtherWord,
   isPeopleOf,
   nameKey,
+  namesToHear,
 } = require("./video-transcript-names");
 const { MAX_PASSAGES, NEAR_NAME, passagesToCheck, textWords, wordKey } = require("./video-transcript-name-passages");
 const { preparationPaused } = require("./video-transcript-processor");
@@ -156,7 +157,7 @@ async function finish({ firestore, source, id, now, isOwn, release = null }, res
 /** The transcript with the viewing copy of today, or null when nobody needs its names. */
 async function readTranscript({ firestore, source, id }, read = (ref) => ref.get()) {
   const transcript = (await read(firestore.collection(JOBS).doc(id))).data();
-  if (transcript?.phase !== "ready" || !transcript.knownNames?.length || reviewed(transcript)) return null;
+  if (transcript?.phase !== "ready" || !namesToHear(transcript).length || reviewed(transcript)) return null;
   const asset = (await read(firestore.collection("mediaSourceAssets").doc(transcript.assetId))).data();
   return transcriptOnCurrentCopy(asset, transcript, source);
 }
@@ -221,7 +222,11 @@ async function tryNameCheck({ firestore, source, worker, request, processor, now
   let input;
   let passages;
   try {
-    passages = passagesToCheck(await processor.readOriginal(transcript), transcript.knownNames);
+    passages = passagesToCheck(
+      await processor.readOriginal(transcript),
+      namesToHear(transcript),
+      transcript.closeNames,
+    );
     if (!passages.length) return await end({ numbers: { passages: 0 } });
     input =
       keptInput(transcript, request?.sounds) ??
@@ -320,13 +325,15 @@ async function completeNameCheck(args) {
     return { completed: true };
   }
   const segments = await processor.readOriginal(transcript);
-  const passages = new Map(passagesToCheck(segments, transcript.knownNames).map((entry) => [entry.index, entry]));
+  const passages = new Map(
+    passagesToCheck(segments, namesToHear(transcript), transcript.closeNames).map((entry) => [entry.index, entry]),
+  );
   const heard = request.passages.flatMap(({ index, text }) => {
     const passage = passages.get(index);
     // The names can change between the two requests. Then the passage has no result.
     return passage ? heardNames(segments[index].text, text, passage.names).map((name) => ({ index, ...name })) : [];
   });
-  const suggestions = fittingNames(heard, transcript.knownNames, segments);
+  const suggestions = fittingNames(heard, namesToHear(transcript), segments);
   // The worker can lose the job while the storage is read.
   const at = clock();
   const save = (tx) => {

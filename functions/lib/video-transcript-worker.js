@@ -3,6 +3,7 @@
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 
 const { randomUUID, createHash } = require("node:crypto");
+const logger = require("firebase-functions/logger");
 const { sameOriginal } = require("./video-preview-job");
 const { isOtherViewingCopy } = require("./source-media-rendition");
 const { objectKeyWithinSource } = require("./media-sources");
@@ -12,8 +13,9 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { cancelDraft, releaseLocalQueue } = require("./video-transcript-local-queue");
 const { readReplaceable } = require("./video-transcript-rerun");
 const { clearLocalFailures, countLocalFailure } = require("./local-transcript-failures");
-const { NAME_CHECKS, countMonth, queueNameCheck, spelledNames } = require("./video-transcript-names");
+const { NAME_CHECKS, countMonth, namesToHear, queueNameCheck, spelledNames } = require("./video-transcript-names");
 const { passagesToCheck } = require("./video-transcript-name-passages");
+const { readCloseNames } = require("./video-transcript-site-names");
 const JOBS = "mediaSourceTranscriptJobs";
 const WORKERS = "mediaTranscriptWorkers";
 const WORKER_ID = "node-gpu-b";
@@ -574,7 +576,18 @@ async function completeLocalJob(args) {
   }
   await args.assertBillingEnabled();
   const outputs = await args.writeExports(checked.job, segments);
-  const hasPassages = passagesToCheck(segments, checked.job.knownNames ?? []).length > 0;
+  const closeNames = await readCloseNames({ firestore: args.firestore, segments, assetId: checked.job.assetId }).catch(
+    (error) => {
+      // The transcript is done, and the names only help staff.
+      (args.log ?? logger).warn("Names of the site were not read", {
+        jobId: checked.job.id,
+        code: error?.code ?? null,
+      });
+      return [];
+    },
+  );
+  const names = namesToHear({ ...checked.job, closeNames });
+  const hasPassages = passagesToCheck(segments, names, closeNames).length > 0;
   await withLocalLease({
     ...args,
     now: args.clock?.() ?? Date.now(),
@@ -597,7 +610,7 @@ async function completeLocalJob(args) {
         );
       const nameSpelling = spelledNames(asset, segments);
       countMonth(tx, args.firestore, nameSpelling, now);
-      if (hasPassages) queueNameCheck(tx, args.firestore, job, now);
+      if (hasPassages) queueNameCheck(tx, args.firestore, { ...job, closeNames }, now);
       releaseLocalQueue(tx, args.firestore, job);
       tx.update(
         ref,
@@ -609,6 +622,7 @@ async function completeLocalJob(args) {
             outputs,
             totalSegments: segments.length,
             nameSpelling,
+            closeNames,
             ...transcriptQuality(segments, missedSpeechSeconds, loopedWords),
             ...(spokenLanguage && spokenLanguage !== job.languageCode
               ? { languageCode: spokenLanguage, requestedLanguageCode: job.languageCode }

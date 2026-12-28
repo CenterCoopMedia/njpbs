@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "title": "Transcripts suggest the right spelling of more names",
+  "body": "Boardwalk now compares the names in a new free transcript with the names in all published stories and in the titles, descriptions and tags of all videos. When a name is close to one of them, the transcript editor shows a button with the right spelling, also for a video without tags or a description. Nothing changes in the text until you choose the button and save.",
+  "prs": []
+}
