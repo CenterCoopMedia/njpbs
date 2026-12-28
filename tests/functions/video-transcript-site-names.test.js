@@ -21,7 +21,7 @@ describe('names of the site that are close to the words of a transcript', () => 
     ['a longer word', 'We drove to Lowermost Pinedale.', []],
     ['a last name without the whole name', 'We met Kellmar there.', []],
     ['a last name with the whole name', 'We met Ada Kellmer there. Everybody knew Kellmar.', ['Kellmar -> Kellmer']],
-    ['a last name with a close whole name', 'We met Ada Kellmar there. Everybody knew Kellmar.', ['Ada Kellmar -> Ada Kellmer']],
+    ['a last name with a close whole name', 'We met Ada Kellmar there. Everybody knew Kellmar.', ['Ada Kellmar -> Ada Kellmer', 'Kellmar -> Kellmer']],
   ])('%s', (_, text, expected) => expect(close(text, wrote)).toEqual(expected));
 
   it('takes no name with an ordinary word', () => {
@@ -33,9 +33,9 @@ describe('names of the site that are close to the words of a transcript', () => 
     expect(close('We met Kellmar there.', video('A walk', ['Ada Kellmer', 'kellmer']))).toEqual(['Kellmar -> Kellmer']);
   });
 
-  it('names the passage of each place', () => {
-    const passages = ['We met Ada Kellmar.', 'Nobody else.', "It is Ada Kellmar's idea."].map((text) => ({ text }));
-    expect(site.closeNames(passages, [wrote], 'one').map(({ index }) => index)).toEqual([0, 2]);
+  it('names each spelling once, the longest first', () => {
+    expect(close("We met Ada Kellmar. It is Ada Kellmar's idea. Everybody knew Kellmar.", wrote))
+      .toEqual(['Ada Kellmar -> Ada Kellmer', 'Kellmar -> Kellmer']);
   });
 });
 
@@ -63,7 +63,7 @@ describe('the list of the site', () => {
     return { event, changed: await site.updateSiteNames(event) };
   }
   const names = async (text) =>
-    (await site.readCloseNames({ firestore: db, assetId: 'other', segments: [{ text }] })).map(({ to }) => to);
+    (await site.readCloseNames({ firestore: db, assetId: 'other', segments: [{ text }] })).map(({ to }) => to).sort();
 
   it('is made from every published story and video at the first change', async () => {
     expect(await names('We met Ada Kellmar.')).toEqual([]);
@@ -71,7 +71,7 @@ describe('the list of the site', () => {
       db.doc('mediaSourceAssets/old').set(asset('A walk with Dora Winslow'))]);
     await write('story', 'new', post('Finn Tarrant'));
     expect(await names('We met Ada Kellmar, Dora Winslaw, Finn Tarrent, Ben Sampel, Gwen Hollistar and Cleo Marshfeld.'))
-      .toEqual(['Ada Kellmer', 'Dora Winslow', 'Finn Tarrant', 'Ben Sample']);
+      .toEqual(['Ada Kellmer', 'Ben Sample', 'Dora Winslow', 'Finn Tarrant']);
   });
 
   it.each([

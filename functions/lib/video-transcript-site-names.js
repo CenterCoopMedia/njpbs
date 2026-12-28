@@ -9,7 +9,7 @@
 // - The text decides which words are wrong. A word that somebody wrote is right ("Jets" is no wrong "Mets"), and a word
 //   that somebody wrote without a capital letter is no name ("manager"). Each other word must be close and start with
 //   the same letter.
-// - Measured on 141 drafts against 177 stories: 93 full names in 43 videos. None is wrong by reading, and one stays in
+// - Measured on 141 drafts against 177 stories: 94 full names in 43 videos. None is wrong by reading, and one stays in
 //   doubt. The spelling limits of nameSuggestions alone gave 294 more names, and most single words in them were wrong.
 
 const { brotliCompressSync, brotliDecompressSync, constants } = require("node:zlib");
@@ -191,8 +191,6 @@ function closestName(words, vocabulary) {
   return best?.to ?? null;
 }
 
-const hasWords = (text, words) => ` ${wordsOf(text).join(" ")} `.includes(` ${wordsOf(words).join(" ")} `);
-
 /** The full names in the text that are close to a name of the site. */
 function closeFullNames(spoken, vocabulary) {
   const found = new Map();
@@ -222,7 +220,7 @@ function closeLastNames(spoken, people, vocabulary) {
 }
 
 /**
- * The names in the passages that are close to a name of the site, as { index, from, to } with the number of the passage.
+ * The names in the transcript that are close to a name of the site, as { from, to }, once for each spelling.
  * A last name counts only when the whole name, or a close form of it, is in the transcript or in the text of the video.
  */
 function closeNames(segments, entries, assetId) {
@@ -239,12 +237,8 @@ function closeNames(segments, entries, assetId) {
   });
   const all = [...full, ...closeLastNames(spoken, people, vocabulary)].map(([from, to]) => ({ from, to }));
   const known = [...people.map((words) => words.join(" ")), ...corrected];
-  const changes = fittingNames(all, known, segments);
-  return segments.flatMap((segment, index) => {
-    const here = changes.filter(({ from }) => segment.text.includes(from) && hasWords(segment.text, from));
-    const isPart = ({ from }) => here.some((other) => other.from !== from && hasWords(other.from, from));
-    return here.filter((change) => !isPart(change)).map((change) => ({ index, ...change }));
-  });
+  // A longer name goes first, so the editor does not show a part of it too.
+  return fittingNames(all, known, segments).sort((a, b) => b.from.length - a.from.length);
 }
 
 /** The close names of a finished transcript. Without a list there are none. */

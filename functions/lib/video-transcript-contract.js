@@ -580,8 +580,11 @@ function transcriptSummary(job) {
 
 /** Adds the names that the suggestions do not have yet, while staff have not changed the words. */
 function withHeardNames(text, suggestions, heard) {
-  const isNew = ({ from }) => text.includes(from) && !suggestions.some((known) => known.from.includes(from));
-  return [...suggestions, ...heard.filter(isNew).map(({ from, to }) => ({ from, to }))];
+  return heard.reduce(
+    (all, { from, to }) =>
+      text.includes(from) && !all.some((known) => known.from.includes(from)) ? [...all, { from, to }] : all,
+    suggestions,
+  );
 }
 
 function transcriptPage(job, segments, cursor) {
@@ -631,11 +634,7 @@ function transcriptPage(job, segments, cursor) {
         ? []
         : withHeardNames(
             segment.text,
-            withHeardNames(
-              segment.text,
-              nameSuggestions(segment.text, known),
-              close.filter((name) => name.index === place),
-            ),
+            withHeardNames(segment.text, nameSuggestions(segment.text, known), close),
             heard.filter((name) => name.index === place),
           );
       return { ...segment, index: place, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };

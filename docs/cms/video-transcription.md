@@ -163,7 +163,7 @@ the text of every published story and the title, description and tags of every v
   A withdrawn story and a deleted video leave the list. A write that changes no text reads nothing, and any other write
   costs 3 reads and 1 write. When the list is missing, the next change makes it from a full read of the stories and
   videos. Delete the document to make it again.
-- A finished transcript reads the list once and keeps its close names in `closeNames` of the job, with the passage. The
+- A finished transcript reads the list once and keeps its close names in `closeNames` of the job. The
   editor shows the same button for them, and the second run listens for them.
 - A full name counts when each different word is close, starts with the same letter, and nobody wrote it on the site.
   "Jets" is no wrong "Mets" when a story has "Jets". A word that a story has without a capital letter is no name.

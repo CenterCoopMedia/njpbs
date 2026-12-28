@@ -386,16 +386,19 @@ it('hears and shows a name that only the site has', async () => {
     db.doc('cmsPosts/one').set({ publiclyVisible: true, published: { metadata: { title: 'We met Dora Kean' }, blocks: [] } })]);
   await updateSiteNames({ firestore: db, kind: 'story', after: await db.doc('cmsPosts/one').get() });
   // The last names are too far apart for the choice of passages by letters.
-  const segments = [passage('Nothing here.'), passage('We met Dora Kane here.', 0.9, 10)];
+  const segments = [passage('Nothing here.'), passage("It is Dora Kane's idea. Everybody knew Kane.", 0.9, 10)];
   processor.readOriginal.mockResolvedValue(segments);
   await worker.completeLocalJob(args({ jobId: id, leaseToken, engineRevision: worker.LOCAL_ENGINE, segments }, { writeExports: async () => ({ 'segments.json': 'v1' }) }));
   const shown = async () => contract.transcriptPage({ createdAt: '2026-12-01', updatedAt: '2026-12-01', ...await read(db.doc(`${worker.JOBS}/${id}`)) }, segments).segments[1].nameSuggestions;
   expect(await shown()).toEqual([{ from: 'Dora Kane', to: 'Dora Kean' }]);
   const job = await claim();
   expect(job.passages).toEqual([{ index: 1, startSeconds: 10, endSeconds: 20, names: ['Dora Kean'] }]);
-  await check.completeNameCheck(args({ jobId: id, leaseToken: job.leaseToken, passages: [{ index: 1, text: 'We met Dora Kean here.' }] }));
-  expect((await read(db.doc(`${worker.JOBS}/${id}`))).heardNames).toEqual([{ index: 1, from: 'Kane', to: 'Kean' }]);
+  await check.completeNameCheck(args({ jobId: id, leaseToken: job.leaseToken, passages: [{ index: 1, text: "It is Dora Kean's idea. Everybody knew Kean." }] }));
+  expect((await read(db.doc(`${worker.JOBS}/${id}`))).heardNames).toHaveLength(2);
   expect(await shown()).toEqual([{ from: 'Dora Kane', to: 'Dora Kean' }]);
+  // Staff correct the full name first.
+  segments[1].text = "It is Dora Kean's idea. Everybody knew Kane.";
+  expect(await shown()).toEqual([{ from: 'Kane', to: 'Kean' }]);
 });
 
 it('shows the heard names until staff change the words or review the transcript', () => {
