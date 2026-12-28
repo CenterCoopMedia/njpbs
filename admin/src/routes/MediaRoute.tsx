@@ -1266,7 +1266,9 @@ export function MediaLibrarySurface({
       return;
     }
     if (id === "download" || id === "download-web") {
-      void downloads.run(1, () => downloadMediaItem({ asset }, getIdToken, id === "download-web"));
+      void downloads.run(1, (_start, report) =>
+        downloadMediaItem({ asset }, getIdToken, id === "download-web", report),
+      );
       return;
     }
     if (id === "copy-link" || id === "copy-file-address") {
@@ -1355,7 +1357,7 @@ export function MediaLibrarySurface({
     }
     if (id === "download" && collectionAssets.length > 0) {
       const items = collectionAssets.map((asset) => ({ asset }));
-      void downloads.run(items.length, (start) => downloadMediaSet(items, getIdToken, start));
+      void downloads.run(items.length, (start, report) => downloadMediaSet(items, getIdToken, start, report));
     }
     if (
       id === "edit-tags" &&

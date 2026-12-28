@@ -90,13 +90,28 @@ describe("ImageDownload choices and transport", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
     const start = vi.fn(async () => {});
-    expect(await downloadMediaSet(items, async () => "fixture-token", start)).toEqual([]);
+    const report = vi.fn();
+    expect(await downloadMediaSet(items, async () => "fixture-token", start, report)).toEqual([]);
     expect(click).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
-    expect(await downloadMediaSet(items, async () => "fixture-token", start)).toEqual([]);
+    expect(await downloadMediaSet(items, async () => "fixture-token", start, report)).toEqual([]);
     expect(confirm).toHaveBeenCalledTimes(2);
     const links = click.mock.instances as unknown as HTMLAnchorElement[];
     expect(links.map(link => link.href)).toEqual(["clip", "photo-1", "photo-2"].map(id => `https://files.example.test/${id}`));
     expect(new Set(links.map(link => link.target)).size).toBe(3);
+
+    // Only an error page from storage loads in a frame, and the page cannot read it.
+    const frames = links.map(link => document.querySelector<HTMLIFrameElement>(`iframe[name="${link.target}"]`)!);
+    frames.forEach(frame => fireEvent.load(frame));
+    expect(report).not.toHaveBeenCalled();
+    for (const frame of frames.slice(0, 2)) {
+      Object.defineProperty(frame, "contentDocument", { value: null });
+      fireEvent.load(frame);
+    }
+    expect(report.mock.calls).toEqual([
+      [{ name: "Archive clip", message: "Storage did not send the file. Try again." }],
+      [{ name: "Boardwalk", message: "Storage did not send the file. Try again." }],
+    ]);
+    expect(frames.map(frame => frame.isConnected)).toEqual([false, false, true]);
   });
 });

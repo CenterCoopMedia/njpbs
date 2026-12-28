@@ -464,7 +464,7 @@ export function MediaCollectionItems({
     if (id === "move-collection") openMove(selection.items.map((item) => item.item.ref));
     if (id === "download") {
       const files = selection.items.flatMap(({ item }) => (item.available ? [downloadItem(item)] : []));
-      void downloads.run(files.length, (start) => downloadMediaSet(files, getIdToken, start));
+      void downloads.run(files.length, (start, report) => downloadMediaSet(files, getIdToken, start, report));
     }
     if (id === "clear-selection") clearSelection();
   }
@@ -488,7 +488,9 @@ export function MediaCollectionItems({
     if (id === "open") openViewer(item);
     if (id === "quick-look") openQuickLook(item);
     if (id === "download" || id === "download-web")
-      void downloads.run(1, () => downloadMediaItem(downloadItem(item), getIdToken, id === "download-web"));
+      void downloads.run(1, (_start, report) =>
+        downloadMediaItem(downloadItem(item), getIdToken, id === "download-web", report),
+      );
     if (id === "move-collection") openMove([item.ref]);
   }
 

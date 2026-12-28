@@ -180,6 +180,7 @@ import {
   downloadSourceVideo,
   hasVideoWebCopy,
   mediaTileDownload,
+  STORAGE_ERROR_MESSAGE,
   videoDownloadFailure,
   type VideoDownloadAction,
 } from "../lib/media-download";
@@ -945,6 +946,9 @@ export function VideoViewerBody({
     try {
       const result = await downloadSourceVideo(asset, getIdToken, action, {
         isCurrent: current,
+        onStorageError: () => {
+          if (current()) setDownloadError(STORAGE_ERROR_MESSAGE);
+        },
         onStart: () => {
           setDownloading(action);
           setDownloadError("");
@@ -2001,11 +2005,12 @@ export function SourceMediaLibrary({
       if (!actionFocus.current) restoreMediaFocus(gridRef.current, focusSearch);
     },
     onDownload: (assets) =>
-      void downloads.run(assets.length, (start) =>
+      void downloads.run(assets.length, (start, report) =>
         downloadMediaSet(
           assets.map((asset) => ({ surface: "video", asset })),
           getIdToken,
           start,
+          report,
         ),
       ),
   });
@@ -2339,7 +2344,9 @@ export function SourceMediaLibrary({
       return;
     }
     if (id === "download" || id === "download-web") {
-      void downloads.run(1, () => downloadMediaItem({ surface: "video", asset }, getIdToken, id === "download-web"));
+      void downloads.run(1, (_start, report) =>
+        downloadMediaItem({ surface: "video", asset }, getIdToken, id === "download-web", report),
+      );
       return;
     }
     if (id === "uploader") {
