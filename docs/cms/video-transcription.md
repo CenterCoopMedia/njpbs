@@ -236,15 +236,16 @@ puts the name there too, in the same step. It looks for the same letters as whol
 - Two corrected passages are needed for the first word of a sentence and for a passage in capitals.
 - A mention in lower case needs two, and one of them in lower case, because some wrong spellings are ordinary words.
 - The spelling stays when any correction or suggestion of the draft gives it another last name.
+- The spelling stays when people wrote it as a name for the video, or when it is a last name in `knownNames`.
 - A mention stays when the text of the video or `knownNames` has it together with the word beside it, because then it is a
   part of the name of somebody else. It also stays beside another name when the new name has more words than the old one.
 - Two spellings of one name are two rules. A name that this rule put in is no sign for another one.
 
 For the drafts from before this step, and for drafts that are corrected in part, `scripts/correct-transcript-names.mjs
---project <id>` prints counts, and `--apply` marks the drafts for the function. `mentions` counts the same spellings in the
-other passages. The command reads the text of these drafts from the private bucket, so it needs
-`CMS_MEDIA_AWS_RENDITION_BUCKET`, `CMS_MEDIA_AWS_VIDEO_ACCOUNT_ID` and AWS credentials that can read it. It needs the new
-Functions first. No video is heard again.
+--project <id>` prints counts, and `--apply` marks the drafts for the function. `draftsToRepeat` counts the corrected
+drafts where the function has not yet looked for the same spelling in the other passages. The function writes the number
+of these mentions as `mentions` into `mediaTranscriptNameChecks/<transcript id>`, and the command prints their sum. It
+needs the new Functions first. No video is heard again.
 
 ### Does it get better
 

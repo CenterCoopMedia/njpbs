@@ -20,10 +20,12 @@ const { isDeepStrictEqual } = require("node:util");
 const logger = require("firebase-functions/logger");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const {
+  NAME_CHECKS,
   bareWord,
   fittingNames,
   nameKey,
   nameSuggestions,
+  namesIn,
   namesToHear,
   opensSentence,
 } = require("./video-transcript-names");
@@ -137,6 +139,7 @@ function spellingsOf(segments, sure) {
  *   and a passage in capitals need two, because there the capital letter shows no name.
  * - A mention in lower case needs two, and one of them in lower case. Some wrong spellings are ordinary words.
  * - A spelling that has a suggestion or a correction with another last name anywhere in the draft stays.
+ * - A spelling that people wrote as a name for the video, or that is a known last name, can be right, so it stays.
  * - A mention with a word beside it stays when people wrote the two words together: they are the name of somebody else.
  * - A correction with `places` is no sign for the next one, so the same step again finds nothing.
  */
@@ -151,11 +154,14 @@ function repeatedNames(segments, sure, suggestions, asset, knownNames = []) {
   const written = [asset.name, asset.description, asset.credit, asset.originalName, ...asset.tags, ...knownNames].map(
     keysOf,
   );
+  const names = [...[asset.name, asset.description, asset.credit].flatMap(namesIn), ...asset.tags, ...knownNames];
+  const rightNames = new Set(names.flatMap((name) => [keysOf(name), keysOf(signOf(name))]));
   const isWrittenTogether = (...words) =>
     words.every(Boolean) && written.some((text) => text.includes(keysOf(words.join(" "))));
   const taken = changesIn(segments, sure);
   const found = new Map();
   for (const { from: spelling, to, passages, isSmall } of spellings) {
+    if (rightNames.has(keysOf(spelling))) continue;
     if (others.some((other) => canOverlap(other.from, spelling) && signOf(other.to) !== signOf(to))) continue;
     const isProven = passages.size > 1;
     segments.forEach(({ text }, index) => {
@@ -201,6 +207,9 @@ function planNames({ job, asset }, original) {
   };
 }
 
+/** How many mentions got the name of another passage. */
+const countMentions = (corrections) => corrections.reduce((sum, { places = [] }) => sum + places.length, 0);
+
 /** The draft and its video, or null when a person touched it or it has no sure name. */
 async function readDraft(get, { firestore, id }) {
   const saved = (await get(firestore.collection(JOBS).doc(id))).data();
@@ -211,14 +220,16 @@ async function readDraft(get, { firestore, id }) {
   return job && (job.correctedNames?.length || divideNames(job, asset).sure.length) ? { job, asset } : null;
 }
 
-/** Puts the sure names into the draft. Returns whether the text changed. */
+/**
+ * Puts the sure names into the draft, and writes the number of repeated mentions into the document of the second run.
+ * The script takes a draft without that number as one where this step still has to run. Returns whether the text changed.
+ */
 async function correctNames({ firestore, id, processor, assertBillingEnabled }) {
   const read = await readDraft((ref) => ref.get(), { firestore, id });
   if (!read) return false;
   const { job } = read;
   const original = await processor.readOriginal(job);
   const plan = planNames(read, original);
-  if (plan.isDone) return false;
   const { closeNames, heardNames, correctedNames } = plan;
   const segments = correctSegments(original, correctedNames);
   const isChanged = !isDeepStrictEqual(segments, correctSegments(original, job.correctedNames));
@@ -236,11 +247,13 @@ async function correctNames({ firestore, id, processor, assertBillingEnabled }) 
       if (!current) return false;
       if (current.job.editRevision !== job.editRevision || !isDeepStrictEqual(planNames(current, original), plan))
         throw Object.assign(new Error("Transcript names changed"), { code: 10 });
-      tx.update(ref, {
-        closeNames,
-        heardNames,
-        ...(isChanged ? { correctedNames, editedOutputs, editRevision: revision, correctedRevision: revision } : {}),
-      });
+      if (!plan.isDone)
+        tx.update(ref, {
+          closeNames,
+          heardNames,
+          ...(isChanged ? { correctedNames, editedOutputs, editRevision: revision, correctedRevision: revision } : {}),
+        });
+      tx.set(firestore.collection(NAME_CHECKS).doc(id), { mentions: countMentions(correctedNames) }, { merge: true });
       if (isChanged) enqueueVideoSearchShard(tx, firestore, job.assetId, job.sourceId);
       return true;
     });

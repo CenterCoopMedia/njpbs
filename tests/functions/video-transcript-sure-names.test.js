@@ -139,10 +139,17 @@ describe('the same spelling in the rest of the draft', () => {
   });
 
   it.each([
-    ['the description', { video: { description: 'With Ben Exampel.' } }], ['the file name', { video: { originalName: 'ben_exampel-02.mxf' } }],
-    ['a tag', { video: { tags: ['ben exampel'] } }], ['a known name', { knownNames: ['Ben Exampel'] }],
-  ])('leaves the full name of another person from %s', (_, options) => {
-    expect(textsAfter([first, "Then Ben Exampel's team met Exampel."], one, options).at(-1)).toBe("Then Ben Exampel's team met Example.");
+    ['the description', { video: { description: 'With Exampel Hall.' } }], ['the file name', { video: { originalName: 'exampel_hall-02.mxf' } }],
+    ['a tag', { video: { tags: ['exampel hall'] } }], ['a known name', { knownNames: ['Exampel Hall'] }],
+  ])('leaves a longer name from %s', (_, options) => {
+    expect(textsAfter([first, "Then Exampel Hall's team met Exampel."], one, options).at(-1)).toBe("Then Exampel Hall's team met Example.");
+  });
+
+  it.each([
+    ['the description', { video: { description: 'With Ben Exampel.' } }], ['a tag', { video: { tags: ['ben exampel'] } }], ['a known name', { knownNames: ['Ben Exampel'] }],
+  ])('leaves a last name that is right for another person from %s', (_, options) => {
+    const text = 'Then Ben Exampel met Exampel.';
+    expect(textsAfter([first, first, text], two, options).at(-1)).toBe(text);
   });
 
   it('leaves two words of another name together', () => {
@@ -230,17 +237,33 @@ describe('the step', () => {
     expect(processor.edit.mock.calls[0][1].map(({ text }) => text)).toEqual(['We met Ada Example here.', 'Then Ada Example left.']);
 
     await jobRef.set(partly());
-    const readOriginal = processor.readOriginal;
-    const counts = { draftsWithNames: 0, names: 0, toCorrect: 0, draftsToCorrect: 1, draftsWithMentions: 1, mentions: 1 };
-    expect(await correctDrafts({ firestore: db, readOriginal })).toMatchObject(counts);
-    expect(await read(checkRef)).toBeUndefined();
-    expect(await correctDrafts({ firestore: db, readOriginal, apply: true, now })).toMatchObject(counts);
+    await checkRef.set({ active: false });
+    const counts = { draftsWithNames: 0, names: 0, toCorrect: 0, draftsToCorrect: 0, draftsToRepeat: 1, mentions: 0 };
+    expect(await correctDrafts({ firestore: db })).toMatchObject(counts);
+    expect(await read(checkRef)).toEqual({ active: false });
+    expect(await correctDrafts({ firestore: db, apply: true, now })).toMatchObject(counts);
     expect(await read(checkRef)).toMatchObject({ correctAt: now });
     expect(await step()).toBe(true);
     expect(await read(jobRef)).toMatchObject({ editRevision: 2, correctedRevision: 2 });
-    expect(await correctDrafts({ firestore: db, readOriginal })).toMatchObject({ draftsToCorrect: 0, draftsWithMentions: 0, mentions: 0 });
+    expect(await read(checkRef)).toMatchObject({ mentions: 1, correctAt: now });
+    const job = await read(jobRef);
+    expect(await correctDrafts({ firestore: db, apply: true, now: now + 1 })).toMatchObject({ draftsToCorrect: 0, draftsToRepeat: 0, mentions: 1 });
+    expect(await read(checkRef)).toMatchObject({ correctAt: now });
     expect(await step()).toBe(false);
+    expect(await read(jobRef)).toEqual(job);
     expect(processor.edit).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks a corrected draft without another mention as done, and never one that a person edited', async () => {
+    await jobRef.set(partly());
+    expect(await step()).toBe(false);
+    expect(await read(checkRef)).toEqual({ mentions: 0 });
+    expect(await read(jobRef)).toEqual(partly());
+    expect(await correctDrafts({ firestore: db })).toMatchObject({ draftsToRepeat: 0, mentions: 0 });
+    await Promise.all([checkRef.delete(), jobRef.update({ editRevision: 2 })]);
+    expect(await step()).toBe(false);
+    expect(await read(checkRef)).toBeUndefined();
+    expect(await correctDrafts({ firestore: db })).toMatchObject({ draftsToRepeat: 0 });
   });
 
   it('starts for every draft with a close name, because its passage is always one to hear', () => {
@@ -310,16 +333,15 @@ describe('the step', () => {
   });
 
   it('counts first, and marks only the drafts to correct', async () => {
-    const counts = { draftsWithNames: 1, waiting: 0, draftsToCorrect: 1, names: 2, toCorrect: 1, toLeave: 1, draftsWithMentions: 0, mentions: 0 };
-    const { readOriginal } = processor;
-    expect(await correctDrafts({ firestore: db, readOriginal })).toEqual({ ...counts, apply: false });
+    const counts = { draftsWithNames: 1, waiting: 0, draftsToCorrect: 1, names: 2, toCorrect: 1, toLeave: 1, draftsToRepeat: 0, mentions: 0 };
+    expect(await correctDrafts({ firestore: db })).toEqual({ ...counts, apply: false });
     expect(await read(checkRef)).toBeUndefined();
-    expect(await correctDrafts({ firestore: db, readOriginal, apply: true, now })).toEqual({ ...counts, apply: true });
+    expect(await correctDrafts({ firestore: db, apply: true, now })).toEqual({ ...counts, apply: true });
     expect(await read(checkRef)).toEqual({ transcriptId: id, active: false, correctAt: now });
     await step();
-    expect(await correctDrafts({ firestore: db, readOriginal })).toMatchObject({ draftsToCorrect: 0, toCorrect: 0, toLeave: 1 });
+    expect(await correctDrafts({ firestore: db })).toMatchObject({ draftsToCorrect: 0, toCorrect: 0, toLeave: 1 });
     await Promise.all([jobRef.set(draft()), checkRef.set({ active: true })]);
-    expect(await correctDrafts({ firestore: db, readOriginal, apply: true })).toMatchObject({ waiting: 1, draftsToCorrect: 0 });
+    expect(await correctDrafts({ firestore: db, apply: true })).toMatchObject({ waiting: 1, draftsToCorrect: 0 });
     expect(argumentsFor(['--project', 'njpbs-site', '--apply'])).toEqual({ project: 'njpbs-site', apply: true });
     expect(() => argumentsFor(['--project', 'other'])).toThrow('Use --project');
   });
