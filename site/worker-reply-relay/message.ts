@@ -150,11 +150,12 @@ export const withoutExternalTag = (subject: string) =>
 // Cloudflare accepts 2,048 bytes in one header value.
 const REFERENCES_LIMIT = 2_000;
 
-/** Threading headers from a list of message IDs, oldest first. Keeps the first and the newest IDs when long. */
+/** Threading headers from message IDs, oldest first. A long list keeps the first ID, the parent and the newest IDs. */
 export function threadHeaders(ids: string[], parent = ids.at(-1)): Record<string, string> {
   const [first, ...rest] = [...new Set(ids)].filter((id) => /^<[\x21-\x7e]+>$/.test(id) && id.length <= 500);
   if (!first) return {};
-  while (rest.length && [first, ...rest].join(" ").length > REFERENCES_LIMIT) rest.shift();
+  while (rest.length && [first, ...rest].join(" ").length > REFERENCES_LIMIT)
+    rest.splice(rest[0] === parent ? 1 : 0, 1);
   const references = [first, ...rest];
   const inReplyTo = parent && references.includes(parent) ? parent : references[references.length - 1];
   return { "In-Reply-To": inReplyTo, References: references.join(" ") };
@@ -183,11 +184,14 @@ export function returnedId(result: unknown): string | undefined {
   return /^<[^<>\s]+>$/.test(id) ? id : undefined;
 }
 
+/** A list of IDs, oldest first and each one once, that is short enough to send and to store. */
+export const shortList = (ids: string[], parent?: string) => threadHeaders(ids, parent).References?.split(" ") ?? [];
+
+export const isMark = (id: string) => RELAY_ID.test(id);
+
 /** The IDs that the outside person knows, with the newest last, short enough to send. The list can repeat an ID. */
 export const knownThread = (ids: string[]) =>
-  threadHeaders(ids.filter((id, index) => !RELAY_ID.test(id) && ids.lastIndexOf(id) === index)).References?.split(
-    " ",
-  ) ?? [];
+  shortList(ids.filter((id, index) => !isMark(id) && ids.lastIndexOf(id) === index));
 
 /**
  * The IDs in the thread headers of an answer, each one once. Mail programs change the order of
@@ -198,7 +202,7 @@ export function answeredIds(headers: Header[]) {
   return {
     parents: [...new Set(messageIds(headers, "in-reply-to"))],
     references,
-    marks: references.filter((id) => RELAY_ID.test(id)),
+    marks: references.filter(isMark),
   };
 }
 

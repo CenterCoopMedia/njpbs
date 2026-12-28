@@ -20,6 +20,11 @@ export interface Thread {
   mark: string;
   /** The message IDs that the outside person knows, oldest first. */
   known: string[];
+  /**
+   * The conversation as the staff inbox has it, oldest first: the known IDs, each copy and its mark, and
+   * the answers of the staff member. It never goes to the outside person.
+   */
+  inbox: string[];
 }
 export interface RelayKeys {
   current: string;
@@ -51,6 +56,8 @@ export interface StateNamespace {
 }
 
 const encoder = new TextEncoder();
+// Marks an ID of `inbox` in a stored record. An ID without it is one that the outside person knows.
+const INBOX = "inbox:";
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 
@@ -88,7 +95,7 @@ export async function storeThread(namespace: StateNamespace, keys: RelayKeys, th
     { name: "AES-GCM", iv, additionalData: encoder.encode(name) },
     key,
     // No address or message ID holds a space.
-    encoder.encode([thread.answerTo, thread.mark, ...thread.known].join(" ")),
+    encoder.encode([thread.answerTo, thread.mark, ...thread.known, ...thread.inbox.map((id) => INBOX + id)].join(" ")),
   );
   const sealed: Sealed = { keyId: keys.current, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
   await call(namespace, name, { operation: "store", sealed });
@@ -110,8 +117,13 @@ export async function openThread(
       key,
       fromBase64(sealed.data),
     );
-    const [answerTo, mark, ...known] = new TextDecoder().decode(plain).split(" ");
-    return { answerTo, mark, known };
+    const [answerTo, mark, ...ids] = new TextDecoder().decode(plain).split(" ");
+    return {
+      answerTo,
+      mark,
+      known: ids.filter((id) => !id.startsWith(INBOX)),
+      inbox: ids.filter((id) => id.startsWith(INBOX)).map((id) => id.slice(INBOX.length)),
+    };
   } catch {
     return undefined;
   }
