@@ -669,9 +669,9 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   .coverage__filters,
   .coverage__zoom {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .coverage__filters { flex-wrap: wrap; }
 
   .coverage-filter,
   .coverage__zoom button {
@@ -1161,12 +1161,8 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
       scrollbar-width: thin;
     }
     .coverage:fullscreen .coverage-filter { flex: 0 0 auto; }
-    .coverage:fullscreen .coverage__zoom {
-      display: grid;
-      grid-template-columns: repeat(2, var(--target-comfortable)) max-content minmax(0, 1fr);
-      gap: 0.375rem;
-    }
-    .coverage:fullscreen .coverage__zoom button { min-width: 0; }
+    .coverage:fullscreen .coverage__zoom { gap: 0.375rem; }
+    .coverage:fullscreen .coverage__fullscreen { flex: 1 1 auto; }
     .coverage:fullscreen .coverage__grid { grid-template: auto / minmax(0, 1fr); }
     .coverage:fullscreen .coverage__figure { height: 70dvh; }
     .coverage:fullscreen .coverage__figure figcaption { display: none; }
