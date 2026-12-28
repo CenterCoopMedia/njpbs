@@ -12,21 +12,22 @@ import {
   MAX_HTML_LENGTH,
   MAX_MESSAGE_BYTES,
   addTopLine,
+  answeredIds,
   answerCleaner,
   createRelayId,
   dmarcPasses,
   isAutomatic,
+  knownThread,
   messageIds,
   oneLine,
   outgoingAttachments,
-  relayParent,
+  returnedId,
   senderIsVerified,
   soleAddress,
   threadHeaders,
   topLine,
   withoutExternalTag,
   type OutgoingAttachment,
-  type Parent,
 } from "./message";
 import {
   DAILY_CAP,
@@ -37,6 +38,7 @@ import {
   storeThread,
   type RelayKeys,
   type StateNamespace,
+  type Thread,
 } from "./state";
 // The runtime does not start when this file exports a plain value such as a number.
 export { ReplyRelayState } from "./state";
@@ -106,8 +108,8 @@ function errorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" && /^E_[A-Z_]{1,60}$/.test(code) ? code : "none";
 }
-function log(path: "incoming" | "answer", result: string, detail = "none") {
-  console.log(`njpbs-reply-relay: path=${path} result=${result} detail=${detail}`);
+function log(path: "incoming" | "answer", result: string, detail = "none", more = "") {
+  console.log(`njpbs-reply-relay: path=${path} result=${result} detail=${detail}${more && ` ${more}`}`);
 }
 
 const parseMail = (message: IncomingMessage) => PostalMime.parse(message.raw, { forceRfc822Attachments: true });
@@ -128,6 +130,14 @@ async function contentDigest(email: Email | undefined, ...parts: string[]): Prom
   return digest(...parts, email?.text ?? "", email?.html ?? "", ...files.flat());
 }
 
+const saveThread = (env: Env, station: string, person: Person, id: string, thread: Thread) =>
+  storeThread(
+    env.RELAY_STATE,
+    JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys,
+    { station, staff: person.email.toLowerCase(), id },
+    thread,
+  );
+
 function people(env: Env): Record<string, Person> {
   const configured = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, Person>;
   const isAddress = (value: unknown) => typeof value === "string" && /^[^\s@]+@[^\s@]+$/.test(value);
@@ -146,7 +156,14 @@ function people(env: Env): Record<string, Person> {
   return configured;
 }
 
-async function relayToStaff(email: Email, station: string, person: Person, env: Env): Promise<string | undefined> {
+interface Copy {
+  /** The Message-ID of the copy, when Cloudflare returned one. */
+  id: string | undefined;
+  thread: Thread;
+}
+
+/** The copy that was sent to staff, otherwise the reason to forward the message. */
+async function relayToStaff(email: Email, station: string, person: Person, env: Env): Promise<Copy | string> {
   const from = soleAddress(email.headers, "from");
   if (!from) return "sender";
   const answerTo = (soleAddress(email.headers, "reply-to") ?? from).address;
@@ -158,34 +175,48 @@ async function relayToStaff(email: Email, station: string, person: Person, env: 
   if (!senderIsVerified(email.headers, from.address)) return "unverified";
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
 
-  const relayId = createRelayId(person.answers);
-  await storeThread(
-    env.RELAY_STATE,
-    JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys,
-    { station, staff: person.email.toLowerCase(), ids: [relayId] },
-    answerTo,
-  );
-  const shown = oneLine(from.name, 64).replace(/[<>"]/g, "") || from.address;
   const parents = messageIds(email.headers, "in-reply-to");
   const own = messageIds(email.headers, "message-id");
-  await env.EMAIL.send({
+  const mark = createRelayId(person.answers);
+  const thread = {
+    answerTo,
+    mark,
+    known: knownThread([...messageIds(email.headers, "references"), ...parents, ...own]),
+  };
+  await saveThread(env, station, person, mark, thread);
+  const shown = oneLine(from.name, 64).replace(/[<>"]/g, "") || from.address;
+  const result = await env.EMAIL.send({
     to: person.email,
     from: { name: `${shown} via NJ PBS`, email: person.answers },
     subject: oneLine(email.subject ?? "", 900) || "(no subject)",
     ...addTopLine(topLine(from.address, station, answerTo), email.text, email.html),
     attachments: outgoingAttachments(email.attachments),
     headers: {
-      ...threadHeaders([...messageIds(email.headers, "references"), ...parents, ...own, relayId], parents[0] ?? own[0]),
+      ...threadHeaders([...thread.known, mark], parents[0] ?? own[0]),
       [LOOP_HEADER]: "1",
     },
   });
-  return undefined;
+  return { id: returnedId(result), thread };
+}
+
+/**
+ * An answer names the Message-ID of the copy in In-Reply-To, so it leads to the thread too.
+ * The copy has left. A failure here is logged and never thrown, because a retry would send it twice.
+ */
+async function recordCopy({ id, thread }: Copy, station: string, person: Person, env: Env): Promise<void> {
+  if (id) {
+    await saveThread(env, station, person, id, thread).catch(() => log("incoming", "copy-id-not-recorded"));
+  }
+  // Enough of a hash to compare with the Message-ID of a copy that arrived.
+  const hash = id ? (await digestBytes(new TextEncoder().encode(id))).slice(0, 8) : "none";
+  log("incoming", "relayed", "none", `copy=${hash}`);
 }
 
 async function handleIncoming(message: IncomingMessage, station: string, person: Person, env: Env): Promise<void> {
   let email: Email | undefined;
   let reason: string | undefined;
   let detail: string | undefined;
+  let copy: Copy | undefined;
   if (message.rawSize > MAX_MESSAGE_BYTES) reason = "too-large";
   else email = await parseMail(message).catch(() => undefined);
 
@@ -207,15 +238,19 @@ async function handleIncoming(message: IncomingMessage, station: string, person:
 
   try {
     if (email) {
-      reason = isAutomatic(email.headers, message.from) ? "automatic" : await relayToStaff(email, station, person, env);
+      const result = isAutomatic(email.headers, message.from)
+        ? "automatic"
+        : await relayToStaff(email, station, person, env);
+      if (typeof result === "string") reason = result;
+      else copy = result;
     } else reason ??= "unreadable";
   } catch (error) {
     reason = "relay-error";
     detail = errorCode(error);
   }
-  if (!reason) {
+  if (copy) {
     await recordSent();
-    return log("incoming", "relayed");
+    return recordCopy(copy, station, person, env);
   }
   try {
     await message.forward(person.email, new Headers({ [LOOP_HEADER]: "1" }));
@@ -230,19 +265,47 @@ async function handleIncoming(message: IncomingMessage, station: string, person:
 
 type Refusal = keyof typeof REFUSALS;
 
-interface Allowed {
-  answerTo: string;
-  parent: Parent;
+/** The thread of an answer. Without one, the log says which IDs came back. */
+async function findThread({ headers }: Email, station: string, person: Person, env: Env): Promise<Thread | undefined> {
+  const { parents, references, marks } = answeredIds(headers);
+  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
+  const open = (id: string) => openThread(env.RELAY_STATE, keys, { station, staff: person.email.toLowerCase(), id });
+  const [parent] = parents;
+  // In-Reply-To names one message exactly: the copy, or an earlier answer of this person.
+  const named = parents.length === 1 ? await open(parent) : undefined;
+  if (named) return named;
+
+  // Otherwise the mark, or without In-Reply-To any ID that has a record. All must belong to one thread.
+  const candidates = parent ? marks : references;
+  const records = await Promise.all(candidates.map(open));
+  const threads = records.filter((record) => record !== undefined);
+  const [thread] = threads;
+  const recorded = candidates.filter((_, index) => records[index]);
+  if (
+    thread &&
+    parents.length < 2 &&
+    marks.length < 2 &&
+    threads.every(({ mark }) => mark === thread.mark) &&
+    // Another ID belongs to a later message, for example a notice of a mail server.
+    references.every((id) => id === parent || recorded.includes(id) || thread.known.includes(id))
+  ) {
+    return thread;
+  }
+  const yes = (value: unknown) => (value ? "yes" : "no");
+  const shape = `references=${references.length} mark=${yes(marks.length)} in-reply-to=${yes(parent)} record=${yes(thread)}`;
+  log("answer", "no-thread", "none", shape);
+  return undefined;
 }
 
 /** Where the answer goes when every check passes, otherwise the refusal. */
 async function authorize(
   message: IncomingMessage,
-  { headers }: Email,
+  email: Email,
   station: string,
   person: Person,
   env: Env,
-): Promise<Allowed | Refusal> {
+): Promise<Thread | Refusal> {
+  const { headers } = email;
   if (isAutomatic(headers, message.from)) return "automatic";
   const staff = person.email.toLowerCase();
   const from = soleAddress(headers, "from")?.address.toLowerCase();
@@ -252,13 +315,7 @@ async function authorize(
   if (recipients.length !== 1 || recipients[0].address.toLowerCase() !== message.to.trim().toLowerCase()) {
     return "recipients";
   }
-  const parent = relayParent(headers);
-  if (!parent) return "no-thread";
-  // Below the copy, only an earlier answer of this person has a record.
-  const ids = parent.isCopy ? [parent.relayId] : [parent.relayId, parent.id];
-  const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
-  const answerTo = await openThread(env.RELAY_STATE, keys, { station, staff, ids });
-  return answerTo ? { answerTo, parent } : "no-thread";
+  return (await findThread(email, station, person, env)) ?? "no-thread";
 }
 
 /** The text, HTML and files of an answer, with the station signature in place of a marked one. */
@@ -280,7 +337,7 @@ function composeAnswer(
   email: Email,
   station: string,
   person: Person,
-  { answerTo, parent }: Allowed,
+  { answerTo, known }: Thread,
 ): OutgoingMessage | Refusal {
   if ((email.html?.length ?? 0) > MAX_HTML_LENGTH) return "text-too-long";
   if (!email.text?.trim() && !email.html?.trim() && !email.attachments.length) return "empty";
@@ -291,7 +348,7 @@ function composeAnswer(
     from: { name: person.name, email: station },
     subject: clean.plain(withoutExternalTag(oneLine(email.subject ?? "", 900))) || "(no subject)",
     ...answerContent(email, clean, signature),
-    headers: threadHeaders(parent.thread.filter((id) => clean.plain(id) === id)),
+    headers: threadHeaders(known.filter((id) => clean.plain(id) === id)),
   };
 }
 
@@ -308,27 +365,23 @@ async function handleAnswer(
   } catch {
     return "unreadable";
   }
-  const allowed = await authorize(message, email, station, person, env);
-  if (typeof allowed === "string") return allowed;
+  const thread = await authorize(message, email, station, person, env);
+  if (typeof thread === "string") return thread;
   let answer: OutgoingMessage | Refusal;
   try {
-    answer = composeAnswer(email, station, person, allowed);
+    answer = composeAnswer(email, station, person, thread);
   } catch {
     return "unreadable";
   }
   if (typeof answer === "string") return answer;
 
   const staff = person.email.toLowerCase();
-  const { relayId } = allowed.parent;
   // Mail programs answer the newest message of a thread, which is this answer once it was sent.
   // The record is stored first, so a store that is down causes a retry and not a lost record.
   const [ownId] = messageIds(email.headers, "message-id");
-  if (ownId) {
-    const keys = JSON.parse(env.RELAY_KEYS_JSON) as RelayKeys;
-    await storeThread(env.RELAY_STATE, keys, { station, staff, ids: [relayId, ownId] }, allowed.answerTo);
-  }
+  if (ownId) await saveThread(env, station, person, ownId, thread);
   const counter = sendRecord(env.RELAY_STATE, "person", staff);
-  const key = await contentDigest(email, station, relayId, email.messageId ?? "", answer.subject);
+  const key = await contentDigest(email, station, thread.mark, email.messageId ?? "", answer.subject);
   const permission = await counter.reserve(key);
   if (permission === "cap") return "cap";
   if (permission === "duplicate") return undefined;
