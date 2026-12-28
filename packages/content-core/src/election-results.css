@@ -633,6 +633,16 @@
     font-weight: 400;
   }
 }
+/* Large text on a phone: the totals and the update time stand one above the other. */
+@container (max-width: 15rem) {
+  .election-results__panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .election-results__updates {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
 @container (max-width: 620px) {
   .election-results__jumps,
   .election-results__final,

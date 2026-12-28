@@ -964,8 +964,8 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   .coverage-site-button small { margin-top: 0.15rem; color: var(--color-text-quiet); font-size: 0.8125rem; }
 
   .coverage__key {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: 1px;
     margin-top: 1.25rem;
     overflow: hidden;
@@ -974,6 +974,8 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
     background: var(--color-border);
   }
   .coverage__key p {
+    box-sizing: border-box;
+    flex: 1 1 9rem;
     margin: 0;
     padding: 1rem;
     background: var(--color-surface-panel);
@@ -1006,7 +1008,7 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
     font-weight: 800;
     cursor: pointer;
   }
-  .coverage__table-wrap { overflow-x: auto; border-top: 1px solid var(--color-border); }
+  .coverage__table-wrap { position: relative; overflow-x: auto; border-top: 1px solid var(--color-border); }
   .coverage__directory table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
   .coverage__directory caption { padding: 0.8rem 1rem; color: var(--color-text-quiet); text-align: left; }
   .coverage__directory :is(th, td) { padding: 0.75rem 1rem; border-top: 1px solid var(--color-border); text-align: left; white-space: nowrap; }
@@ -1224,8 +1226,8 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
     .coverage-site[data-site-id="coming-yardville"] text { transform: translateY(4px); }
     .coverage-site[data-site-id="coming-barnegat"] text { text-anchor: end; transform: translateX(-34px); }
     .coverage-site[data-site-id="coming-shrewsbury"] text { text-anchor: end; transform: translate(-10px, -24px); }
-    .coverage__site-list,
-    .coverage__key { grid-template-columns: 1fr; }
+    .coverage__site-list { grid-template-columns: 1fr; }
+    .coverage__key p { flex-basis: 100%; }
     .coverage__selected dl div { align-items: baseline; }
   }
 </style>

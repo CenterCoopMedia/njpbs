@@ -621,9 +621,18 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
 
   @media (max-width: 780px) {
     .author-hero__grid {
-      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       gap: 2rem;
       align-items: start;
+    }
+
+    .author-portrait {
+      flex: 0 1 15rem;
+    }
+
+    .author-identity {
+      flex: 1 1 16rem;
     }
 
     .featured-post__link {
@@ -638,7 +647,8 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
 
   @media (max-width: 560px) {
     .author-hero__grid {
-      grid-template-columns: 1fr;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .author-portrait {

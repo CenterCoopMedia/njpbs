@@ -4,7 +4,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(14rem, min(22rem, 65%)) minmax(0, 1fr);
   align-items: center;
   gap: 1.5rem;
   padding: 1rem 9% 1rem 1.5rem;

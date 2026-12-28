@@ -5,6 +5,7 @@
   /* The listing arrives with the script. Each variant keeps the height of two
      program names of two lines from the start, so nothing below it moves. */
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   overflow: hidden;
   color: var(--now-next-primary);
@@ -45,6 +46,10 @@
 
 .now-next__fallback[hidden] {
   display: none;
+}
+
+.now-next__fallback > * {
+  min-width: 0;
 }
 
 .now-next__fallback p {

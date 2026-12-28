@@ -1452,18 +1452,23 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-kids__list li {
-    display: grid;
-    grid-template-columns: 6.6rem minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.8rem;
     padding: 0.78rem 0;
     border-bottom: 1px solid var(--schedule-line);
   }
 
   .schedule-kids__list time {
+    flex: 0 0 6.6rem;
     white-space: nowrap;
     color: var(--color-schedule-time-text);
     font-weight: 750;
     font-variant-numeric: tabular-nums;
+  }
+
+  .schedule-kids__list time + span {
+    flex: 1 1 8rem;
   }
 
   .schedule-kids__list strong {
@@ -1646,7 +1651,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     }
 
     .schedule-search {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.25rem;
     }
 

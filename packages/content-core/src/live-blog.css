@@ -37,7 +37,8 @@
   color: var(--color-text-muted);
 }
 .live-blog__clock {
-  white-space: nowrap;
+  /* The time stays on one line and breaks only when it is wider than its column. */
+  display: inline-block;
 }
 .live-blog__state {
   font-weight: 700;
@@ -671,7 +672,7 @@ body:has([data-nj-decides-announcement]:not([hidden])) [data-live-blog-branding]
   }
   .live-blog__stamp {
     display: grid;
-    grid-template-columns: calc(var(--space-8) * 2) minmax(0, 1fr);
+    grid-template-columns: min(calc(var(--space-8) * 2), 35%) minmax(0, 1fr);
     justify-items: start;
     align-items: center;
     gap: var(--space-1) var(--space-4);

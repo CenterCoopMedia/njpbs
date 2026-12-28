@@ -113,6 +113,7 @@ section.support-appeal--dark .support-appeal__button {
 
 .cms-page__blocks[data-cms-page-blocks] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   padding-block: clamp(2.5rem, 6vw, 5rem);
 }
@@ -246,6 +247,9 @@ section.support-appeal--dark .support-appeal__button {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+.cms-block .cta-row > .btn {
+  min-width: 0;
 }
 
 .cms-page__blocks > .cms-block .card-grid {
