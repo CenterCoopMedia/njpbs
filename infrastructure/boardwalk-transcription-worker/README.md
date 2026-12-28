@@ -95,6 +95,8 @@ It moves a change only when the sentence clearly goes on there: no sign before t
 - All words of a speaker move only to the end of a sentence, and only when the part of the sentence beside them is longer. "Thank" and "you." from two speakers stay as they are.
 - Words without a speaker move whenever they reach the end of a sentence. No word loses its speaker.
 - After a pause, the first words of a speaker never move back over it, because they can be an answer.
+- Words before a pause move over it only when the part of the sentence after it is longer.
+- A change that moved to a pause stays there.
 
 A short answer that the model writes in small letters inside the sentence of another person can still move ("so we went | right. I agree").
 

@@ -676,9 +676,10 @@ def settle_borders(words, speakers):
     sentence get the other speaker, or none. At most MAX_MOVED_WORDS move, to the speaker of the rest of the sentence. It
     needs only the words and their speakers, so it also works on a saved transcript."""
     speakers = fill_unknown(words, speakers)
+    settled = 0  # A change that this pass moved to a later place stays there.
     for index in range(1, len(words)):
         before, after = speakers[index - 1], speakers[index]
-        if before == after or not runs_on(words[index - 1], words[index]):
+        if before == after or index == settled or not runs_on(words[index - 1], words[index]):
             continue
         pause = pause_between(words[index - 1], words[index])
         places = []
@@ -692,17 +693,17 @@ def settle_borders(words, speakers):
                 moved, stays = (place, place - 1) if step < 0 else (place - 1, place)
                 if not 0 < place < len(words) or speakers[moved] != mover:
                     break
-                # All words of a speaker move only to a longer part of the sentence, and never because of a pause.
+                # All words of a speaker, or words before a pause, move only to a longer part of the sentence.
                 some_stay = speakers[stays] == mover
                 if ends_sentence(words[place - 1], words[place]):
-                    fits = some_stay or mover == 'unknown' or longest > count
+                    fits = some_stay and not pause or mover == 'unknown' or longest > count
                 else:
                     fits = some_stay and not pause and pause_between(words[place - 1], words[place])
                 if fits:
                     places.append((count, abs(words[place]['startSeconds'] - words[index]['startSeconds']), place))
                     break
         if places:
-            place = min(places)[2]
+            place = settled = min(places)[2]
             speakers[min(place, index):max(place, index)] = [after if place < index else before] * abs(place - index)
     return speakers
 

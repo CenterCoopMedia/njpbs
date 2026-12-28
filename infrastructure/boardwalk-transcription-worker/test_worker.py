@@ -1165,6 +1165,10 @@ class SpeakerBorderTests(unittest.TestCase):
                 # A second pass finds nothing to move.
                 self.assertEqual(self.settled(expected), expected)
 
+    def test_a_change_that_moved_to_a_pause_stays_there(self):
+        self.assertEqual(self.settled('A: It is done. She went | B: there ~ and then he left.'),
+                         'A: It is done. She went there | B: and then he left.')
+
     def test_a_few_words_alone_go_to_the_rest_of_their_sentence(self):
         for text, expected in (
                 ('A: Is that all? | unknown: Any | B: questions about it?', 'A: Is that all? | B: Any questions about it?'),
@@ -1198,7 +1202,7 @@ class SpeakerBorderTests(unittest.TestCase):
                 # No part of the sentence is longer.
                 'A: It is done. | B: Thank | C: you.',
                 # An answer after a pause, or more than four words to the end of the sentence.
-                'A: so we take | B: ~ care. Thanks.',
+                'A: so we take | B: ~ care. Thanks.', 'A: It is done. You really think so | B: ~ yeah.',
                 'A: It is done. She and he and I | B: can do all the things.',
                 # The sign belongs to a name or a time.
                 'A: We met Mr. Sample | B: said the mayor today.', 'A: It starts at 5 a.m. on | B: every day of the week',
