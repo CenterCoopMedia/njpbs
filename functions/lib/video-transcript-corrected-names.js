@@ -118,12 +118,17 @@ function keptMarks({ correctedNames = [] }, before, after) {
   const [a, b] = [words(before), words(after)];
   if (!correctedNames.length || Math.max(a.length, b.length) > 1000) return [];
   const keys = (list) => list.map(([word]) => nameKey(word));
-  const moved = new Map(equalWords(keys(a), keys(b)));
+  // The start and the end of the texts count as equal words.
+  const moved = new Map([[-1, -1], ...equalWords(keys(a), keys(b)), [a.length, b.length]]);
   const isIn = (word, { index }) => word && index >= word.index && index < word.index + word[0].length;
   return correctedNames.flatMap((mark) => {
     const [old, now] = [before, after].map((text) => [...text.matchAll(wholeNames([mark.to]))]);
     const places = mark.places.flatMap((place) => {
-      const word = b[moved.get(a.findIndex((entry) => isIn(entry, old[place])))];
+      const from = a.findIndex((entry) => isIn(entry, old[place]));
+      const to = moved.get(from);
+      // The same name can also stand where a person typed it. A word beside it tells the two apart.
+      const hasNeighbor = moved.get(from - 1) === to - 1 || moved.get(from + 1) === to + 1;
+      const word = hasNeighbor ? b[to] : undefined;
       const kept = now.findIndex((match) => isIn(word, match));
       return kept < 0 ? [] : [kept];
     });
