@@ -5,6 +5,7 @@ import passages from '../../functions/lib/video-transcript-name-passages.js';
 import contract from '../../functions/lib/video-transcript-contract.js';
 import handlers from '../../functions/video-transcript-worker.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
+import { updateSiteNames } from '../../functions/lib/video-transcript-site-names.js';
 import { clearEmulatorFirestore, isolatedFirestore } from '../helpers/emulator-firestore.js';
 
 const db = isolatedFirestore('transcript-name-check');
@@ -374,6 +375,30 @@ describe('with the sound that the worker still has', () => {
     // The first answer can get lost.
     expect(await complete()).toEqual({ completed: true, keepSound });
   });
+});
+
+it('hears and shows a name that only the site has', async () => {
+  await startCheck();
+  const leaseToken = '12345678-1234-4234-8234-123456789abc';
+  await Promise.all([jobRef.delete(),
+    db.doc(`${worker.JOBS}/${id}`).set(transcript({ phase: 'running', active: true, knownNames: [], workerId: me.id, localLeaseToken: leaseToken, localLeaseUntil: now + 1000, maxSpeakers: 2 })),
+    db.doc(`${worker.WORKERS}/${me.id}`).set({ kind: 'transcription', jobId: id, leaseUntil: now + 1000, rank: 0 }),
+    db.doc('cmsPosts/one').set({ publiclyVisible: true, published: { metadata: { title: 'We met Dora Kean' }, blocks: [] } })]);
+  await updateSiteNames({ firestore: db, kind: 'story', after: await db.doc('cmsPosts/one').get() });
+  // The last names are too far apart for the choice of passages by letters.
+  const segments = [passage('Nothing here.'), passage("It is Dora Kane's idea. Everybody knew Kane.", 0.9, 10)];
+  processor.readOriginal.mockResolvedValue(segments);
+  await worker.completeLocalJob(args({ jobId: id, leaseToken, engineRevision: worker.LOCAL_ENGINE, segments }, { writeExports: async () => ({ 'segments.json': 'v1' }) }));
+  const shown = async () => contract.transcriptPage({ createdAt: '2026-12-01', updatedAt: '2026-12-01', ...await read(db.doc(`${worker.JOBS}/${id}`)) }, segments).segments[1].nameSuggestions;
+  expect(await shown()).toEqual([{ from: 'Dora Kane', to: 'Dora Kean' }]);
+  const job = await claim();
+  expect(job.passages).toEqual([{ index: 1, startSeconds: 10, endSeconds: 20, names: ['Dora Kean'] }]);
+  await check.completeNameCheck(args({ jobId: id, leaseToken: job.leaseToken, passages: [{ index: 1, text: "It is Dora Kean's idea. Everybody knew Kean." }] }));
+  expect((await read(db.doc(`${worker.JOBS}/${id}`))).heardNames).toHaveLength(2);
+  expect(await shown()).toEqual([{ from: 'Dora Kane', to: 'Dora Kean' }]);
+  // Staff correct the full name first.
+  segments[1].text = "It is Dora Kean's idea. Everybody knew Kane.";
+  expect(await shown()).toEqual([{ from: 'Kane', to: 'Kean' }]);
 });
 
 it('shows the heard names until staff change the words or review the transcript', () => {

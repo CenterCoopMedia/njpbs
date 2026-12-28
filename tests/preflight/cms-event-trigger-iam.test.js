@@ -20,7 +20,7 @@ describe("Functions event trigger IAM preflight", () => {
     const events = eventTriggerRequirements(loadFunctionSource("njpbs-site"), number);
     expect(events.filter(event => event.account === media).map(event => event.name).sort()).toEqual([
       "onPrivateVideoAssetWrite", "onPublicVideoCaptionWrite", "onTranscriptDraftSwitchWrite", "onTranscriptDraftVideoWrite",
-      "onVideoSearchAssetWrite", "onVideoSearchShardWrite",
+      "onTranscriptNamesStoryWrite", "onVideoSearchAssetWrite", "onVideoSearchShardWrite",
     ]);
     expect(events.find(event => event.name === "onDatasetRefresh")).toEqual({ name: "onDatasetRefresh", region: "us-central1", account: compute });
     expect(events.every(event => event.account === compute || event.account === media)).toBe(true);

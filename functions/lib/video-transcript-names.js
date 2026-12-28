@@ -439,9 +439,12 @@ function addToMonth(tx, firestore, fields, now) {
   );
 }
 
+/** The names to listen for: those that people typed for the video, and those of the site that its words are close to. */
+const namesToHear = (job) => unique([...(job.knownNames ?? []), ...(job.closeNames ?? []).map(({ to }) => to)]);
+
 /** Asks for a second run over the names of a finished transcript. */
 function queueNameCheck(tx, firestore, job, now) {
-  if (!job.knownNames?.length) return;
+  if (!namesToHear(job).length) return;
   const waiting = { transcriptId: job.id, active: true, phase: "queued", attempt: 0, leaseToken: null, leaseUntil: 0 };
   tx.set(firestore.collection(NAME_CHECKS).doc(job.id), { ...waiting, createdAt: now });
 }
@@ -491,8 +494,13 @@ async function knownNamesFor({ firestore, job, log = logger }) {
 module.exports = {
   NAMES,
   NAME_CHECKS,
+  TITLE_WORDS,
+  bareWord,
   nameKey,
   difference,
+  isClose,
+  isFormOf,
+  isHeadline,
   isPeopleOf,
   isOtherWord,
   unique,
@@ -509,5 +517,6 @@ module.exports = {
   spelledNames,
   countMonth,
   addToMonth,
+  namesToHear,
   queueNameCheck,
 };

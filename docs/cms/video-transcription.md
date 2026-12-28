@@ -120,6 +120,9 @@ this order:
 3. The names that staff typed in the transcript editor for this video, then for videos that share a tag with it, then
    the names that two or more videos have.
 
+When the transcript is finished, Boardwalk also compares its words with the names of the whole site (see "Names from the
+whole site"). Those names are not in `knownNames`.
+
 When the transcript opens, a passage with a name that is close to a known one shows a button, for example "Change “Ada
 Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. Nothing changes without a
 person. The buttons go away when staff mark the transcript as reviewed.
@@ -149,6 +152,29 @@ save writes it again. Browsers cannot read the list.
 When the stories or the list cannot be read, the job keeps the names of the other sources, and Functions log `Known
 names of one source were not read` with the `source`. When the video cannot be read, the job runs without names, and the
 log line is `Known names were not read`.
+
+### Names from the whole site
+
+Many videos have no tags and no description, so the list above is short. `mediaTranscriptNames/site` holds, compressed,
+the text of every published story and the title, description and tags of every video.
+`functions/lib/video-transcript-site-names.js` keeps it and chooses from it:
+
+- `onTranscriptNamesStoryWrite` and `onTranscriptDraftVideoWrite` replace the text of the one story or video that changed.
+  A withdrawn story and a deleted video leave the list. A write that changes no text reads nothing, and any other write
+  costs 3 reads and 1 write. When the list is missing, the next change makes it from a full read of the stories and
+  videos. Delete the document to make it again.
+- A finished transcript reads the list once and keeps its close names in `closeNames` of the job. The
+  editor shows the same button for them, and the second run listens for them.
+- A full name counts when each different word is close, starts with the same letter, and nobody wrote it on the site.
+  "Jets" is no wrong "Mets" when a story has "Jets". A word that a story has without a capital letter is no name.
+- A last name alone counts only when the full name, or a close form of it, is in the transcript or in the text of the
+  video, and the word has more than 4 letters.
+
+The list has room for about 1,400 stories and videos. Then the texts that nobody changed for the longest time leave it.
+Until the first story or video changes after the first release, there is no list and there are no such buttons. When the
+list cannot be read, the transcript is saved without them, and Functions log `Names of the site were not read`.
+
+First release: deploy the Firestore index exemption of `mediaTranscriptNames` (`texts`), then deploy Functions.
 
 ### A second run for the names
 

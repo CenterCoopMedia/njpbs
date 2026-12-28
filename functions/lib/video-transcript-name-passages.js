@@ -42,13 +42,17 @@ function nearNames(text, known) {
   return known.filter((name) => isNear(name) || (name.includes(" ") && isNear(name.split(" ").at(-1))));
 }
 
-/** The passages where the model can have written a name wrong, with the names to listen for. */
-function passagesToCheck(segments, knownNames) {
+/**
+ * The passages where the model can have written a name wrong, with the names to listen for. `closeNames` has the
+ * spellings in the text that are close to a name of the site.
+ */
+function passagesToCheck(segments, knownNames, closeNames = []) {
   // The worker refuses a very long name, and nobody says one.
   const known = knownNames.filter((name) => nameKey(name) && name.length <= MAX_NAME_CHARACTERS);
   if (!known.length) return [];
   const found = segments.flatMap((segment, index) => {
-    const near = nearNames(segment.text, known);
+    const close = closeNames.filter(({ from }) => segment.text.includes(from)).map(({ to }) => to);
+    const near = unique([...close, ...nearNames(segment.text, known)]);
     const parts = new Set(namesIn(segment.text).flatMap((name) => name.split(" ").map(nameKey)));
     const isUnsure = ({ text, confidence }) => confidence < UNSURE && parts.has(wordKey(text));
     if (!near.length && !segment.words?.some(isUnsure)) return [];

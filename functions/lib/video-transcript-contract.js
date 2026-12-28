@@ -9,7 +9,7 @@ const { parseSourceMediaRendition } = require("./source-media-rendition");
 const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { captionCues, editCaptions, numberedCaptions } = require("./video-caption-cues");
 const { captionPlace, parseCaptionEdits } = require("./caption-edits");
-const { fittingNames, nameSuggestions } = require("./video-transcript-names");
+const { fittingNames, nameSuggestions, namesToHear } = require("./video-transcript-names");
 const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
@@ -578,10 +578,13 @@ function transcriptSummary(job) {
   };
 }
 
-/** Adds the names of the second run that the spelling alone did not show, while staff have not changed the words. */
+/** Adds the names that the suggestions do not have yet, while staff have not changed the words. */
 function withHeardNames(text, suggestions, heard) {
-  const isNew = ({ from }) => text.includes(from) && !suggestions.some((known) => known.from.includes(from));
-  return [...suggestions, ...heard.filter(isNew).map(({ from, to }) => ({ from, to }))];
+  return heard.reduce(
+    (all, { from, to }) =>
+      text.includes(from) && !all.some((known) => known.from.includes(from)) ? [...all, { from, to }] : all,
+    suggestions,
+  );
 }
 
 function transcriptPage(job, segments, cursor) {
@@ -612,8 +615,9 @@ function transcriptPage(job, segments, cursor) {
   const known = job.knownNames ?? [];
   // The marks end when a person has checked the transcript.
   const isReviewed = job.reviewedRevision === (job.editRevision ?? 0);
-  // The rule for a name can change after the second run, so it also decides here.
-  const heard = isReviewed ? [] : fittingNames(job.heardNames ?? [], known, segments);
+  // The rule for a name can change after the transcript is made, so it also decides here.
+  const fitting = (changes = []) => (isReviewed ? [] : fittingNames(changes, namesToHear(job), segments));
+  const [close, heard] = [fitting(job.closeNames), fitting(job.heardNames)];
   return {
     ...transcriptSummary(job),
     captionVersion: captions,
@@ -630,7 +634,7 @@ function transcriptPage(job, segments, cursor) {
         ? []
         : withHeardNames(
             segment.text,
-            nameSuggestions(segment.text, known),
+            withHeardNames(segment.text, nameSuggestions(segment.text, known), close),
             heard.filter((name) => name.index === place),
           );
       return { ...segment, index: place, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
