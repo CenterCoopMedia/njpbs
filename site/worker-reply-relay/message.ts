@@ -130,9 +130,15 @@ export const oneLine = (value: string, limit: number) =>
 // "Re:", "Fwd:" and the like, mixed with the tag that a mail system puts on outside mail.
 const SUBJECT_START = /^(?:\s*(?:\p{L}{1,5}\s*:|\[external\]\s*:?))+/iu;
 
-/** Takes the "[EXTERNAL]" tag out of the start of a subject. Other brackets and later words stay. */
+// A mail program that finds the tag before "Re:" adds a second "Re:" in front of the tag.
+const EXTERNAL_TAG = /\bre\s*:\s*(?:\[external\]\s*:?\s*)+(?=re\s*:)|\[external\]\s*:?\s*/gi;
+
+/**
+ * Takes the "[EXTERNAL]" tag out of the start of a subject, with the "Re:" that was added because of it.
+ * The outside person then gets the subject of the thread. Other brackets and later words stay.
+ */
 export const withoutExternalTag = (subject: string) =>
-  subject.replace(SUBJECT_START, (start) => start.replace(/\[external\]\s*:?\s*/gi, "")).trim();
+  subject.replace(SUBJECT_START, (start) => start.replace(EXTERNAL_TAG, "")).trim();
 
 // Cloudflare accepts 2,048 bytes in one header value.
 const REFERENCES_LIMIT = 2_000;

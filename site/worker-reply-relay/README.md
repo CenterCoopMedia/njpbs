@@ -7,8 +7,8 @@ as" setup. This is a test version. It is separate from the
 
 ## What happens to a message
 
-Each person has two addresses, for example `station@example.org` and
-`station@mail.example.org`. The second one is the answer address. Outside people see
+Each person has two addresses with the same name, for example `station@example.org` and
+`station@reply.example.org`. The second one is the answer address. Outside people see
 only the first.
 
 1. Mail to the station address reaches the Worker. The staff member gets a new
@@ -20,9 +20,22 @@ only the first.
    cleans the subject and signature as described below, and sends the answer to the
    outside person from the station address under the configured name.
 
-The answer address is on a subdomain. When staff mark a relayed copy as spam, the
-complaint counts against the subdomain and not against the station domain. The address
-also tells the two directions apart.
+The address tells the two directions apart.
+
+## Why the answer addresses have their own subdomain
+
+The Worker makes each answer address from the name of the station address and one setting,
+`RELAY_ANSWER_DOMAIN`. That subdomain must have no other mail.
+
+- Cloudflare delivers mail for an address by one literal routing rule, and a catch-all rule
+  exists only for the main domain of a zone. If the subdomain also had normal addresses, one
+  name could need two rules: one that forwards to a person and one for this Worker. The answers
+  would then go to that person. On a subdomain with answer addresses only, no name has a
+  second use.
+- When staff mark a relayed copy as spam, the complaint counts against this subdomain. The
+  station domain and other sending subdomains keep their own reputation.
+- The Worker refuses a list in which two people would get the same answer address, or in which
+  a station address is on the answer domain. It cannot see the routing rules of the zone.
 
 An answer goes to the sender's Reply-To address when the message has exactly one,
 as in any mail program. The top line then shows that address too.
@@ -90,7 +103,9 @@ Mail from the staff member to the station address is new mail, as from anyone el
 
 Removed:
 
-- The tag `[EXTERNAL]` at the start of the subject, also after `Re:` or `Fwd:`.
+- The tag `[EXTERNAL]` at the start of the subject, also after `Re:` or `Fwd:`. In
+  `Re: [EXTERNAL] Re: Test` the first `Re:` goes too. A mail program added it because the tag hid
+  the other one, and mail programs can start a new thread when the subject changes.
   Other brackets and the same word later in the subject stay.
 - The signature that Gmail adds. Only a block that Gmail marked in the HTML part
   is removed (`class="gmail_signature"` or `data-smartmail="gmail_signature"`),
@@ -188,19 +203,20 @@ old entry after 90 days, or at once to stop answers to all older messages.
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| `RELAY_ADDRESSES_JSON` | Secret | `{"station@example.org":{"answers":"station@mail.example.org","name":"Staff name","title":"Optional title","email":"person@example.org"}}` |
+| `RELAY_ADDRESSES_JSON` | Secret | `{"station@example.org":{"name":"Staff name","title":"Optional title","email":"person@example.org"}}` |
 | `RELAY_KEYS_JSON` | Secret | `{"current":"k1","keys":{"k1":"<32 random bytes in base64>"}}` |
+| `RELAY_ANSWER_DOMAIN` | Variable in the Wrangler file | The subdomain of the answer addresses, for example `reply.example.org` |
 | `EMAIL` | Send binding | `allowed_sender_addresses` lists each station address and each answer address |
 
 The zone also needs:
 
 - The station domain and the subdomain of the answer addresses, both set up in Email
-  Sending, on a Workers Paid plan.
+  Sending, on a Workers Paid plan. Cloudflare counts each as its own sending domain.
 - Email Routing for both, so that mail to the subdomain arrives.
 - Each staff inbox as a verified destination address. Forwarding needs it, and
   mail to verified addresses is free and outside the daily sending limit.
 - One routing rule for each station address and one for each answer address, all to
-  this Worker.
+  this Worker. The subdomain gets no other rule.
 
 A day with 100 relayed messages and 50 answers uses 50 paid sends, about 1,100 in a
 month with 22 working days. The plan includes 3,000 a month, then $0.35 for each 1,000.

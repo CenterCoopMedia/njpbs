@@ -7,7 +7,7 @@ import { MAX_MESSAGE_BYTES } from "../worker-reply-relay/message";
 import { DAILY_CAP, THREAD_LIFETIME_MS } from "../worker-reply-relay/state";
 
 const STATION = "news@station.example.org";
-const ANSWERS = "news@mail.station.example.org";
+const ANSWERS = "news@reply.station.example.org";
 const STAFF = "private.person@mail.example.org";
 const VIEWER = "jose@viewer.example.org";
 
@@ -56,15 +56,16 @@ function setup() {
   const state = fakeState();
   /** The Message-ID of each sent message, in the form that Cloudflare documents. */
   const sentIds: string[] = [];
-  const send = vi.fn<(message: OutgoingMessage) => Promise<unknown>>(async () => {
-    sentIds.push(`<aB3xK9mP2qR5sT8uV0wX1yZ4cD6fG7hJ${sentIds.length}@mail.station.example.org>`);
+  const send = vi.fn<(message: OutgoingMessage) => Promise<unknown>>(async ({ from }) => {
+    sentIds.push(`<aB3xK9mP2qR5sT8uV0wX1yZ4cD6fG7hJ${sentIds.length}@${from.email.split("@")[1]}>`);
     return { messageId: sentIds.at(-1) };
   });
   const env: Env = {
     EMAIL: { send },
     RELAY_STATE: state.namespace,
-    RELAY_ADDRESSES_JSON: JSON.stringify({ [STATION]: { answers: ANSWERS, name: "Staff Name", email: STAFF } }),
+    RELAY_ADDRESSES_JSON: JSON.stringify({ [STATION]: { name: "Staff Name", email: STAFF } }),
     RELAY_KEYS_JSON: JSON.stringify({ current: "k1", keys: { k1: newKey() } }),
+    RELAY_ANSWER_DOMAIN: "reply.station.example.org",
   };
   const deliver = async (
     raw: string,
@@ -119,7 +120,7 @@ describe("mail to a station address", () => {
       headers: {
         "In-Reply-To": "<earlier-answer@station.example.org>",
         References: expect.stringMatching(
-          /^<question-1@viewer\.example\.org> <earlier-answer@station\.example\.org> <question-2@viewer\.example\.org> <reply-relay\.[a-z2-7]{32}@mail\.station\.example\.org>$/,
+          /^<question-1@viewer\.example\.org> <earlier-answer@station\.example\.org> <question-2@viewer\.example\.org> <reply-relay\.[a-z2-7]{32}@reply\.station\.example\.org>$/,
         ),
       },
     });
@@ -436,7 +437,7 @@ describe("an answer from staff", () => {
 
     const list = env.RELAY_ADDRESSES_JSON;
     env.RELAY_ADDRESSES_JSON = JSON.stringify({
-      [STATION]: { answers: ANSWERS, name: "Successor", email: "new@mail.example.org" },
+      [STATION]: { name: "Successor", email: "new@mail.example.org" },
     });
     expect((await answer(raw, token)).refusal).toMatch(/only takes answers/);
     env.RELAY_ADDRESSES_JSON = list;
@@ -455,7 +456,7 @@ describe("an answer from staff", () => {
     env.RELAY_KEYS_JSON = JSON.stringify({ current: "k2", keys: { ...keys, k2: newKey() } });
     // Some mail programs change the case of an address.
     const raw = fixture("gmail-answer").replace("<news@mail", "<News@mail");
-    await answer(raw, token, { to: "News@mail.station.example.org" });
+    await answer(raw, token, { to: "News@reply.station.example.org" });
     expect(send).toHaveBeenCalledOnce();
     env.RELAY_KEYS_JSON = JSON.stringify({ current: "k2", keys: { k2: newKey() } });
     expect((await answer(fixture("gmail-answer"), token)).refusal).toMatch(/not sent to anyone/);
@@ -524,7 +525,7 @@ describe("the message that an answer belongs to", () => {
   /** The same message ID, DMARC pass and thread headers, from a different person. */
   const SECOND = fixture("viewer-message").replaceAll("jose@", "mallory@");
   const THREAD =
-    "<question-1@viewer.example.org> <question-2@viewer.example.org> <reply-relay.TOKEN@mail.station.example.org>";
+    "<question-1@viewer.example.org> <question-2@viewer.example.org> <reply-relay.TOKEN@reply.station.example.org>";
 
   it("stays the same when a second person repeats the message ID", async () => {
     const { relay, answer, send } = setup();
@@ -539,7 +540,7 @@ describe("the message that an answer belongs to", () => {
     const { relay, answer, send, deliver, newestToken } = setup();
     const first = await relay();
     // Even a sender who knows the relay's ID of another message gets only their own answer.
-    const known = `<reply-relay.${first}@mail.station.example.org>`;
+    const known = `<reply-relay.${first}@reply.station.example.org>`;
     const forged = SECOND.replace(
       /^References: .*$/m,
       `References: ${known} <copy@x.example.org> <y@x.example.org>`,
@@ -640,9 +641,9 @@ describe("the message that an answer belongs to", () => {
   it("belongs to one station address", async () => {
     const { relay, answer, send, env } = setup();
     const token = await relay();
-    const desk = "desk@mail.station.example.org";
+    const desk = "desk@reply.station.example.org";
     const list = JSON.parse(env.RELAY_ADDRESSES_JSON) as Record<string, object>;
-    list["desk@station.example.org"] = { ...list[STATION], answers: desk };
+    list["desk@station.example.org"] = { ...list[STATION] };
     env.RELAY_ADDRESSES_JSON = JSON.stringify(list);
     const raw = ANSWER.replace(`<${ANSWERS}>\nContent`, `<${desk}>\nContent`);
     expect((await answer(raw, token, { to: desk })).refusal).toMatch(/not sent to anyone/);
@@ -652,8 +653,8 @@ describe("the message that an answer belongs to", () => {
 
 describe("the form in which an answer comes back", () => {
   const ORIGINAL = "<question-1@viewer.example.org> <question-2@viewer.example.org>";
-  const MARK = "<reply-relay.TOKEN@mail.station.example.org>";
-  const OTHER_MARK = "<reply-relay.OTHER-MARK@mail.station.example.org>";
+  const MARK = "<reply-relay.TOKEN@reply.station.example.org>";
+  const OTHER_MARK = "<reply-relay.OTHER-MARK@reply.station.example.org>";
   const OWN = "<answer-1@mail.example.org>";
   const written = (references: string, inReplyTo: string, id = "next") =>
     fixture("gmail-answer")
@@ -766,11 +767,11 @@ describe("the form in which an answer comes back", () => {
   it("is refused with the ID of a copy that another staff member received", async () => {
     const { relay, answer, send, sentIds, env } = setup();
     const token = await relay();
-    const desk = "desk@mail.station.example.org";
+    const desk = "desk@reply.station.example.org";
     const colleague = "colleague@mail.example.org";
     env.RELAY_ADDRESSES_JSON = JSON.stringify({
       ...JSON.parse(env.RELAY_ADDRESSES_JSON),
-      "desk@station.example.org": { answers: desk, name: "Colleague", email: colleague },
+      "desk@station.example.org": { name: "Colleague", email: colleague },
     });
     const raw = written("", sentIds[0])
       .replaceAll(STAFF, colleague)
@@ -781,9 +782,9 @@ describe("the form in which an answer comes back", () => {
 
   it("is accepted when Cloudflare returns the ID without angle brackets, and the log has its hash", async () => {
     const { relay, answer, send } = setup();
-    send.mockResolvedValueOnce({ messageId: "bare-id@mail.station.example.org" });
+    send.mockResolvedValueOnce({ messageId: "bare-id@reply.station.example.org" });
     const token = await relay();
-    const id = "<bare-id@mail.station.example.org>";
+    const id = "<bare-id@reply.station.example.org>";
     const hash = createHash("sha256").update(id).digest("hex").slice(0, 8);
     expect(logs).toEqual([`njpbs-reply-relay: path=incoming result=relayed detail=none copy=${hash}`]);
     expect((await answer(written("", id), token)).refusal).toBeUndefined();
@@ -818,6 +819,121 @@ describe("the form in which an answer comes back", () => {
   });
 });
 
+describe("a conversation with several answers", () => {
+  const DESK = { station: "desk@station.example.org", answers: "desk@reply.station.example.org" };
+  const COLLEAGUE = "colleague@mail.example.org";
+  const ORDERS = {
+    "Gmail on the web": (ids: string[]) => ids,
+    // The app put the mark before the message IDs.
+    "the Gmail app": (ids: string[]) =>
+      [...ids].sort((a, b) => +b.includes("reply-relay.") - +a.includes("reply-relay.")),
+  };
+  type Mail = { id: string; subject: string; references: string[] };
+  const replySubject = (subject: string) => (/^re:/i.test(subject) ? subject : `Re: ${subject}`);
+
+  /** What a mail program writes when a person presses Reply below `parent`. */
+  const reply = (parent: Mail, id: string, order = ORDERS["Gmail on the web"]): Mail => ({
+    id,
+    subject: replySubject(parent.subject),
+    references: order([...parent.references, parent.id]),
+  });
+  const raw = (mail: Mail, parent: Mail | undefined, from: string, to: string, quoted = "") =>
+    [
+      `Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=${from.split("@")[1]}`,
+      "MIME-Version: 1.0",
+      ...(parent ? [`References: ${mail.references.join(" ")}`, `In-Reply-To: ${parent.id}`] : []),
+      `From: Person <${from}>`,
+      `Message-ID: ${mail.id}`,
+      `Subject: ${mail.subject}`,
+      `To: ${to}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "",
+      `<div dir="ltr">Text of ${mail.id.slice(1, 6)}</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Sun, ${to} wrote:<br></div><blockquote class="gmail_quote">${quoted}</blockquote></div>`,
+    ].join("\n");
+
+  function start(order: (ids: string[]) => string[]) {
+    const context = setup();
+    const { env, deliver, send, sentIds } = context;
+    env.RELAY_ADDRESSES_JSON = JSON.stringify({
+      ...JSON.parse(env.RELAY_ADDRESSES_JSON),
+      [DESK.station]: { name: "Colleague", email: COLLEAGUE },
+    });
+    /** The message that the relay sent last, as it stands in the inbox that received it. */
+    const received = (tag = "") => {
+      const message = send.mock.calls.at(-1)![0];
+      const references = message.headers.References.split(" ");
+      return { message, mail: { id: sentIds.at(-1)!, subject: tag + message.subject, references } };
+    };
+    /** The outside person writes, and the copy arrives with the tag that a mail system adds. */
+    const write = async (mail: Mail, parent?: Mail, to = STATION) => {
+      const { forward, refusal } = await deliver(raw(mail, parent, VIEWER, to), { to });
+      expect([refusal, forward.mock.calls.length]).toEqual([undefined, 0]);
+      return received("[EXTERNAL] ").mail;
+    };
+    const respond = async (parent: Mail, id: string, { from = STAFF, to = ANSWERS } = {}) => {
+      const mail = reply(parent, id, order);
+      const quoted = `<div>[NJ PBS mail: from ${VIEWER} to ${STATION}.]</div>${from} ${to}`;
+      expect((await deliver(raw(mail, parent, from, to, quoted), { from, to })).refusal).toBeUndefined();
+      return { own: mail, ...received() };
+    };
+    return { ...context, write, respond };
+  }
+
+  /** Mail programs group by the message IDs and by the subject without one "Re:". */
+  const expectInThread = ({ message, mail }: { message: OutgoingMessage; mail: Mail }, inbox: Mail[]) => {
+    const ids = inbox.map(({ id }) => id);
+    expect(message.to).toBe(VIEWER);
+    expect(mail.subject).toBe(`Re: ${QUESTION.subject}`);
+    expect(ids).toContain(message.headers["In-Reply-To"]);
+    expect(ids).toEqual(expect.arrayContaining(mail.references));
+    expect(JSON.stringify(message)).not.toMatch(/reply-relay\.|@mail\.example\.org|@reply\.station|NJ PBS mail/);
+  };
+  const QUESTION: Mail = { id: "<q1@viewer.example.org>", subject: "Schedule", references: [] };
+
+  it.each(Object.entries(ORDERS))("stays one thread for the outside person with %s", async (_name, order) => {
+    const { write, respond } = start(order);
+    const inbox = [QUESTION];
+    const firstCopy = await write(QUESTION);
+    let last = await respond(firstCopy, "<s1@mail.example.org>");
+    expectInThread(last, inbox);
+    for (const round of [2, 3]) {
+      inbox.push(last.mail);
+      const back = reply(last.mail, `<q${round}@viewer.example.org>`);
+      const copy = await write(back, last.mail);
+      inbox.push(back);
+      const previous = last.own;
+      last = await respond(copy, `<s${round}@mail.example.org>`);
+      expectInThread(last, inbox);
+      expect(last.message.headers["In-Reply-To"]).toBe(back.id);
+      // Reply can also stand below the own earlier answer, although a newer message arrived.
+      expectInThread(await respond(previous, `<late${round}@mail.example.org>`), inbox);
+    }
+    // Two answers in a row, without a message in between.
+    expectInThread(await respond(last.own, "<s4@mail.example.org>"), inbox);
+  });
+
+  it.each(Object.entries(ORDERS))("takes a second staff member in with %s", async (_name, order) => {
+    const { write, respond } = start(order);
+    const colleague = { from: COLLEAGUE, to: DESK.answers };
+    // The question goes to both station addresses.
+    const copy = await write(QUESTION);
+    const colleagueCopy = await write(QUESTION, undefined, DESK.station);
+    const first = await respond(copy, "<s1@mail.example.org>");
+    const second = await respond(colleagueCopy, "<c1@mail.example.org>", colleague);
+    const inbox = [QUESTION, first.mail, second.mail];
+    expectInThread(first, inbox);
+    expectInThread(second, inbox);
+    expect([first, second].map(({ message }) => message.from.email)).toEqual([STATION, DESK.station]);
+    // The outside person answers the first staff member and adds the second address.
+    const back = reply(first.mail, "<q2@viewer.example.org>");
+    await write(back, first.mail);
+    const nextCopy = await write(back, first.mail, DESK.station);
+    const next = await respond(nextCopy, "<c2@mail.example.org>", colleague);
+    expectInThread(next, [...inbox, back]);
+    expect(next.message.headers["In-Reply-To"]).toBe(back.id);
+  });
+});
+
 describe("the two addresses of a person", () => {
   it("make a message from staff to the station address new mail, also with the headers of an answer", async () => {
     const { relay, answer, send } = setup();
@@ -835,13 +951,17 @@ describe("the two addresses of a person", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["no answer address", undefined],
-    ["the same address twice", STATION],
-    ["an answer address with a tag", "news+tag@mail.station.example.org"],
-  ])("ask for a retry when the list has %s", async (_name, answers) => {
+  it.each<[string, string | undefined, string[]]>([
+    ["no answer domain", undefined, [STATION]],
+    ["a station address on the answer domain", "station.example.org", [STATION]],
+    ["one name on two station domains", "reply.station.example.org", [STATION, "news@other.example.org"]],
+    ["a station address with a tag", "reply.station.example.org", ["news+tag@station.example.org"]],
+  ])("ask for a retry when the settings have %s", async (_name, domain, stations) => {
     const { deliver, env, send } = setup();
-    env.RELAY_ADDRESSES_JSON = JSON.stringify({ [STATION]: { answers, name: "Staff Name", email: STAFF } });
+    env.RELAY_ANSWER_DOMAIN = domain as string;
+    env.RELAY_ADDRESSES_JSON = JSON.stringify(
+      Object.fromEntries(stations.map((station) => [station, { name: "Staff Name", email: STAFF }])),
+    );
     await expect(deliver(fixture("viewer-message"))).rejects.toThrow("invalid relay address list");
     expect(send).not.toHaveBeenCalled();
   });
@@ -851,7 +971,10 @@ describe("the subject of an answer", () => {
   it.each([
     ["Re: [EXTERNAL] Test", "Re: Test"],
     ["[EXTERNAL] Re: Test", "Re: Test"],
-    ["Re: [External]: RE: [EXTERNAL] Test [2 of 3]", "Re: RE: Test [2 of 3]"],
+    ["Re: [External]: RE: [EXTERNAL] Test [2 of 3]", "RE: Test [2 of 3]"],
+    ["Re: [EXTERNAL] [EXTERNAL] Re: Test", "Re: Test"],
+    ["Re: [EXTERNAL] Fwd: Test", "Re: Fwd: Test"],
+    ["Re: Re: Test", "Re: Re: Test"],
     ["Re: [Schedule] Test", "Re: [Schedule] Test"],
     ["Re: What does [EXTERNAL] mean?", "Re: What does [EXTERNAL] mean?"],
     ["[EXTERNAL]", "(no subject)"],
@@ -875,7 +998,7 @@ describe("the signature of an answer", () => {
   const sendHtml = async (html: string, { title, logo = false }: { title?: string; logo?: boolean } = {}) => {
     const { relay, answer, send, env } = setup();
     env.RELAY_ADDRESSES_JSON = JSON.stringify({
-      [STATION]: { answers: ANSWERS, name: "Staff Name", title, email: STAFF },
+      [STATION]: { name: "Staff Name", title, email: STAFF },
     });
     const file = (id: string) =>
       `--mix\nContent-Type: image/png; name="${id}.png"\nContent-Disposition: inline; filename="${id}.png"\nContent-ID: <${id}>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgo=\n`;

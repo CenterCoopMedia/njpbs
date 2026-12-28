@@ -73,13 +73,13 @@
     "reply-relay": {
       "supplier": "RELAY_ADDRESSES_JSON and RELAY_KEYS_JSON Worker secrets, and the bindings in site/worker-reply-relay/wrangler.toml",
       "scope": "Reply relay Worker, test version",
-      "deployStep": "Replace the two placeholder addresses in the Wrangler file, set both secrets and complete the zone settings in site/worker-reply-relay/README.md before the separately authorized Worker deployment."
+      "deployStep": "Replace the answer domain and the two placeholder addresses in the Wrangler file, set both secrets and complete the zone settings in site/worker-reply-relay/README.md before the separately authorized Worker deployment."
     }
   },
   "inputs": [
     {
       "suppliers": ["reply-relay"],
-      "names": ["EMAIL", "RELAY_ADDRESSES_JSON", "RELAY_KEYS_JSON", "RELAY_STATE"]
+      "names": ["EMAIL", "RELAY_ADDRESSES_JSON", "RELAY_ANSWER_DOMAIN", "RELAY_KEYS_JSON", "RELAY_STATE"]
     },
     {
       "suppliers": ["process-environment"],
