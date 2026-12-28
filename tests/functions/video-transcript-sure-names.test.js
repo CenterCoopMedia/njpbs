@@ -191,6 +191,22 @@ describe('Undo of a repeated name', () => {
   });
 });
 
+describe('the buttons of a passage with a repeated name', () => {
+  const rows = [passage('We met Exampel here.'), passage('Exampel said that Exampel left.', 10)];
+  const { correctedNames } = sure.planNames({ job: { correctedNames: [change('Exampel', 'Example', 0)] }, asset: asset() }, rows);
+  const suggestionsIn = segments => contract.transcriptPage({ id, totalSegments: 2, correctedNames, knownNames: ['Ada Example'] }, segments).segments[1].nameSuggestions;
+
+  it('keeps the button for a mention that stays wrong, until a person takes the old words back', () => {
+    const segments = corrected.correctSegments(rows, correctedNames);
+    expect(segments[1].text).toBe('Exampel said that Example left.');
+    // One word at the start of a sentence gives no close name by itself.
+    const more = segments.map(segment => ({ ...segment, text: segment.text.replace('Exampel said', 'Ada Exampel said') }));
+    expect(suggestionsIn(more)).toEqual([{ from: 'Ada Exampel', to: 'Ada Example' }]);
+    const undone = contract.applyTranscriptEdit({ correctedNames, speakerNames: {} }, segments, { segments: [{ index: 1, text: rows[1].text }], speakerNames: {} }).segments;
+    expect(suggestionsIn(undone)).toBeUndefined();
+  });
+});
+
 let processor;
 const original = [passage('We met Ada Exampel here.'), passage('Then Sampel spoke.', 10)];
 const draft = fields => ({ id, assetId: 'one', sourceId: 'video-library', sourceObjectKey: 'objects/one.mxf', sourceObjectVersionId: 'v1', automatic: true,

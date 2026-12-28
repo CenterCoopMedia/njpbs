@@ -152,10 +152,14 @@ function keptMarks({ correctedNames = [] }, before, after) {
   });
 }
 
-/** Whether Boardwalk already corrected these words here. When they are back, a person took the old words back. */
-const wasCorrected = (corrections = [], place, { from }) =>
-  corrections.some(
-    (correction) => (correction.index === undefined || correction.index === place) && saysWords(from, correction.from),
+/**
+ * Whether Boardwalk already corrected these words here. When they are back, a person took the old words back. A
+ * correction with `places` leaves other equal words in the passage. While its mark is there, those are the words.
+ */
+const wasCorrected = (corrections = [], place, { from }, marks = []) =>
+  forPassage(corrections, place).some(
+    (correction) =>
+      saysWords(from, correction.from) && !(correction.places && marks.some((mark) => mark.from === correction.from)),
   );
 
 /** Every word that the machine wrote in each passage, before and after its own corrections. */
