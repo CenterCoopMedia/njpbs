@@ -106,7 +106,15 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
     if (state === "busy") return;
     setState("busy");
     try {
-      await downloadMediaAsset(asset, getIdToken, variant, () => mounted.current);
+      await downloadMediaAsset(
+        asset,
+        getIdToken,
+        variant,
+        () => mounted.current,
+        () => {
+          if (mounted.current) setState("error");
+        },
+      );
       if (mounted.current) setState("idle");
     } catch {
       if (mounted.current) setState("error");

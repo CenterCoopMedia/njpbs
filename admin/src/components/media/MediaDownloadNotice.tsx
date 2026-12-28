@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { InlineMessage } from "../ui/Primitives";
-import { MULTIPLE_DOWNLOADS_NOTE, type DownloadFailure } from "../../lib/media-download";
+import { MULTIPLE_DOWNLOADS_NOTE, type DownloadFailure, type ReportDownloadFailure } from "../../lib/media-download";
 
 interface DownloadState {
   count: number;
@@ -54,7 +54,8 @@ function VisibleNotice({ state }: { state: DownloadState | null }) {
  * A media list's downloads, from an item's menu or the selection. run() takes the number of
  * files and the download; a set shows the multiple-downloads note when its download calls
  * start(). Downloads that overlap share one tally, so a later one never clears an earlier
- * one's failures; the tally starts over with the next download after all have finished.
+ * one's failures; the tally starts over with the next download after all have finished. A storage
+ * error can arrive after that, so it then joins the newer tally as one more file.
  */
 export function useMediaDownloads() {
   const tally = useRef({ active: 0, count: 0, started: false, failed: [] as DownloadFailure[] });
@@ -63,8 +64,17 @@ export function useMediaDownloads() {
     const { active, count, started, failed } = tally.current;
     setState({ count, running: active > 0 && started, failed: [...failed] });
   }
-  async function run(count: number, download: (start: () => Promise<void>) => Promise<readonly DownloadFailure[]>) {
+  async function run(
+    count: number,
+    download: (start: () => Promise<void>, report: ReportDownloadFailure) => Promise<readonly DownloadFailure[]>,
+  ) {
     if (tally.current.active === 0) tally.current = { active: 0, count: 0, started: false, failed: [] };
+    const own = tally.current;
+    function report(failure: DownloadFailure) {
+      if (tally.current !== own) tally.current.count += 1;
+      tally.current.failed.push(failure);
+      show();
+    }
     tally.current.active += 1;
     tally.current.count += count;
     show();
@@ -74,7 +84,7 @@ export function useMediaDownloads() {
         show();
         // Let the note paint before the browser's first download prompt.
         await new Promise((resolve) => requestAnimationFrame(resolve));
-      });
+      }, report);
       tally.current.failed.push(...failed);
     } finally {
       tally.current.active -= 1;

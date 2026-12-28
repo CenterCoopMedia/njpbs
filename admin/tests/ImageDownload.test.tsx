@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageDownload, ImageViewerHeaderActions } from "../src/components/media/ImageViewer";
 import type { MediaAssetSummary } from "../src/lib/functions";
+import { downloadMediaSet, type MediaDownloadItem } from "../src/lib/media-download";
+import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 
 const asset: MediaAssetSummary = {
   id: "photo-1", name: "Boardwalk", originalName: "Boardwalk.jpg", category: "news", categories: ["news"],
@@ -36,7 +38,7 @@ describe("ImageDownload choices and transport", () => {
     const link = click.mock.instances[0] as unknown as HTMLAnchorElement;
     expect(link.href).toBe(url);
     expect(link.download).toBe(fileName);
-    expect(link.target).toBe("");
+    expect(document.querySelector(`iframe[hidden][name="${link.target}"]`)).not.toBeNull();
   });
 
   it("keeps a failed original visible and allows an explicit web retry without a silent fallback", async () => {
@@ -71,5 +73,45 @@ describe("ImageDownload choices and transport", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(click).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("saves a mixed set in its order, each file in its own frame, after one prompt for the video credit", async () => {
+    const video = {
+      id: "clip", sourceId: "archive", name: "Archive clip", originalName: "clip.mp4", credit: "Example credit",
+    } as SourceMediaAssetSummary;
+    const items: MediaDownloadItem[] = [{ surface: "video", asset: video }, { asset }, { asset: { ...asset, id: "photo-2" } }];
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => {
+      const { assetId, action } = JSON.parse(init.body as string) as { assetId: string; action?: string };
+      const url = `https://files.example.test/${assetId}`;
+      return Response.json(action
+        ? { success: true, access: { action, url, credit: "Example credit" } }
+        : { success: true, url, fileName: `${assetId}.jpg` });
+    }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    const start = vi.fn(async () => {});
+    const report = vi.fn();
+    expect(await downloadMediaSet(items, async () => "fixture-token", start, report)).toEqual([]);
+    expect(click).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(await downloadMediaSet(items, async () => "fixture-token", start, report)).toEqual([]);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    const links = click.mock.instances as unknown as HTMLAnchorElement[];
+    expect(links.map(link => link.href)).toEqual(["clip", "photo-1", "photo-2"].map(id => `https://files.example.test/${id}`));
+    expect(new Set(links.map(link => link.target)).size).toBe(3);
+
+    // Only an error page from storage loads in a frame, and the page cannot read it.
+    const frames = links.map(link => document.querySelector<HTMLIFrameElement>(`iframe[name="${link.target}"]`)!);
+    frames.forEach(frame => fireEvent.load(frame));
+    expect(report).not.toHaveBeenCalled();
+    for (const frame of frames.slice(0, 2)) {
+      Object.defineProperty(frame, "contentDocument", { value: null });
+      fireEvent.load(frame);
+    }
+    expect(report.mock.calls).toEqual([
+      [{ name: "Archive clip", message: "Storage did not send the file. Try again." }],
+      [{ name: "Boardwalk", message: "Storage did not send the file. Try again." }],
+    ]);
+    expect(frames.map(frame => frame.isConnected)).toEqual([false, false, true]);
   });
 });

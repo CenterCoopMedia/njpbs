@@ -13,6 +13,7 @@ import { CollectionDestinationDialog } from "../components/media/CollectionDesti
 import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { MediaRow, MediaRowHeader, mediaRowLayout } from "../components/media/MediaRow";
 import { SelectionBar } from "../components/media/SelectionBar";
+import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaTile } from "../components/media/MediaTile";
 import {
   MediaToolbar,
@@ -36,6 +37,7 @@ import {
 } from "../lib/media-collections";
 import { MEDIA_CARD_FIELD_LABELS, MEDIA_CARD_FIELD_ORDER, MEDIA_WIDE_COLUMNS, listColumns } from "../lib/media-display";
 import { selectionAnnouncement } from "../lib/media-filters";
+import { downloadMediaItem, downloadMediaSet, mediaTileDownload, type MediaDownloadItem } from "../lib/media-download";
 import { quickLookImage, quickLookPoster } from "../lib/media-quick-look";
 import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from "../lib/media-query";
 import {
@@ -141,6 +143,12 @@ function isAvailable(item: MediaCollectionItem): item is AvailableCollectionItem
   return item.available;
 }
 
+function downloadItem(item: AvailableCollectionItem): MediaDownloadItem {
+  return isS3Item(item)
+    ? { surface: "video", asset: item.asset }
+    : { surface: "images", asset: item.asset as MediaAssetSummary };
+}
+
 function changesMembership(id: MediaTileActionId): boolean {
   return id === "remove-collection" || id === "move-collection";
 }
@@ -220,6 +228,7 @@ export function MediaCollectionItems({
     selection.items.length,
     selection.items.every((selected) => selected.item.available),
   ).filter((action) => canRemove || !changesMembership(action.id));
+  const downloads = useMediaDownloads();
   const actionsDisabled = removalPending || viewerDirty || viewerSaving;
 
   function writeOpened(ref: MediaAssetRef | null) {
@@ -453,12 +462,17 @@ export function MediaCollectionItems({
   function onSelectionAction(id: MediaTileActionId) {
     if (id === "remove-collection") void removeMany(selection.items.map((item) => item.item.ref));
     if (id === "move-collection") openMove(selection.items.map((item) => item.item.ref));
+    if (id === "download") {
+      const files = selection.items.flatMap(({ item }) => (item.available ? [downloadItem(item)] : []));
+      void downloads.run(files.length, (start, report) => downloadMediaSet(files, getIdToken, start, report));
+    }
     if (id === "clear-selection") clearSelection();
   }
 
   function tileActions(item: MediaCollectionItem, selected: boolean): MediaTileAction[] {
     const actions = mediaCollectionTileActions({
       available: item.available,
+      download: item.available ? mediaTileDownload(downloadItem(item)) : null,
       selected,
       video: item.ref.backend === "s3",
     });
@@ -473,6 +487,10 @@ export function MediaCollectionItems({
     if (!item.available) return;
     if (id === "open") openViewer(item);
     if (id === "quick-look") openQuickLook(item);
+    if (id === "download" || id === "download-web")
+      void downloads.run(1, (_start, report) =>
+        downloadMediaItem(downloadItem(item), getIdToken, id === "download-web", report),
+      );
     if (id === "move-collection") openMove([item.ref]);
   }
 
@@ -857,6 +875,7 @@ export function MediaCollectionItems({
           <Button onClick={() => setSourceAttempt((value) => value + 1)}>Try again</Button>
         </InlineMessage>
       ) : null}
+      {downloads.notice}
       {/* Saved subclips sort with the files, so the toolbar also shows when a page has only subclips. */}
       <MediaToolbar configuration={toolbar} />
       {gridItems.length || !subclips.length ? (
