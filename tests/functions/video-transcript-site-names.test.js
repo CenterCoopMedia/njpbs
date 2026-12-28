@@ -39,9 +39,13 @@ describe('names of the site that are close to the words of a transcript', () => 
   });
 });
 
-const post = (body, publiclyVisible = true) => ({ publiclyVisible,
+const prose = (...content) => ({ type: 'prose', visible: true, data: { content: { type: 'doc', content: [{ type: 'paragraph', content }] } } });
+const words = (text, ...marks) => ({ type: 'text', text, marks: marks.map((type) => ({ type })) });
+// A part of the name has its own format, and readers do not see the second block.
+const post = (name, publiclyVisible = true) => ({ publiclyVisible,
   published: { metadata: { title: 'A day at the river', credits: [{ name: 'Ben Sample' }] },
-    blocks: [{ type: 'prose', data: { html: `<p>We met <b>${body}</b>&nbsp;there.</p>`, align: 'left', url: 'https://example.org/A B' } }] } });
+    blocks: [prose(words(`We met ${name.split(' ')[0]} `), words(name.split(' ')[1], 'bold'), words(' there.')),
+      { ...prose(words('We met Gwen Hollister there.')), visible: false }] } });
 const asset = (name, lifecycle = 'active') => ({ sourceId: 'video-library', objectKey: 'objects/one.mxf', objectVersionId: 'v1',
   sizeBytes: 100, lifecycle, name, originalName: 'one.mxf', nameSort: 'one', updatedAtSort: '2026-12-15T12:00:00Z',
   mimeType: 'application/mxf', kind: 'video', version: 1, preview: 'download_only', rightsStatus: 'complete', tags: [] });
@@ -66,7 +70,7 @@ describe('the list of the site', () => {
     await Promise.all([db.doc('cmsPosts/old').set(post('Ada Kellmer')), db.doc('cmsPosts/draft').set(post('Cleo Marshfield', false)),
       db.doc('mediaSourceAssets/old').set(asset('A walk with Dora Winslow'))]);
     await write('story', 'new', post('Finn Tarrant'));
-    expect(await names('We met Ada Kellmar, Dora Winslaw, Finn Tarrent, Ben Sampel and Cleo Marshfeld.'))
+    expect(await names('We met Ada Kellmar, Dora Winslaw, Finn Tarrent, Ben Sampel, Gwen Hollistar and Cleo Marshfeld.'))
       .toEqual(['Ada Kellmer', 'Dora Winslow', 'Finn Tarrant', 'Ben Sample']);
   });
 

@@ -14,6 +14,7 @@
 
 const { brotliCompressSync, brotliDecompressSync, constants } = require("node:zlib");
 const { parseSourceMediaAsset } = require("./source-media-contract");
+const { storyText } = require("./story-text");
 const {
   TITLE_WORDS,
   bareWord,
@@ -37,31 +38,14 @@ const NEAR_WORD = 0.5;
 
 const SMALL_WORDS = new Set("a an the and of for in on at to new".split(" "));
 const SUFFIXES = new Set("jr sr ii iii iv junior senior".split(" "));
-const NOT_TEXT = /url|href|id$|type|style|html_class/i;
-
-const plain = (html) =>
-  html
-    .replace(/<[^>]+>|&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&[lr]squo;|&#39;/g, "’")
-    .replace(/&\w+;/g, " ");
-
-/** The strings of the blocks that a reader can see. One lowercase word is a setting, such as "left". */
-function blockTexts(value) {
-  if (typeof value === "string") return /\s|^\p{Lu}/u.test(value) ? [value] : [];
-  if (Array.isArray(value)) return value.flatMap(blockTexts);
-  if (!value || typeof value !== "object") return [];
-  return Object.entries(value).flatMap(([key, child]) => (NOT_TEXT.test(key) ? [] : blockTexts(child)));
-}
-
 /** What people wrote in a published story, or null when readers cannot see it. */
 function storyEntry(snapshot) {
   const post = snapshot?.data();
   if (!post?.publiclyVisible || !post.published) return null;
   const { title, excerpt, summary, credits } = post.published.metadata ?? {};
   const authors = Array.isArray(credits) ? credits.map((credit) => credit.displayName ?? credit.name) : [];
-  const text = [title, excerpt, summary, ...authors, ...blockTexts(post.published.blocks)].filter(Boolean).join("\n");
-  return { text: plain(text), tags: [] };
+  const text = [title, excerpt, summary, ...authors, storyText(post.published.blocks ?? [])].filter(Boolean).join("\n");
+  return { text, tags: [] };
 }
 
 /** What people wrote about a video, or null when it is deleted. */
