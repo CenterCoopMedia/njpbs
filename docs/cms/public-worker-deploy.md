@@ -66,6 +66,13 @@ does not answer. Passages that search leaves out give a warning with their
 count. The receipt, provider version, privacy and lease checks still hold the record open, and so do
 a withdrawn Post that is still served and an answer that a cache may keep.
 
+After the deployment write, an edge can still run the replaced Worker for some
+seconds. The CMS refuses the candidate receipt probe of that Worker (HTTP 503).
+The activation command therefore first reads `/_publication.json?cms-context=code`
+again while it names the replaced generation. `public_worker_switch_wait` logs
+the start and the end of that wait. The reconciler does not wait: it answers
+`reconcile`, and its next pass reads again.
+
 Read public receipt and provider active version before and after ordinary-route
 proof. Matching source alone cannot establish exact generation/context/body.
 Reconciliation uses the original operation and lease; it never clears an

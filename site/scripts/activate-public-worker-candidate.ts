@@ -502,6 +502,40 @@ export async function requestPublicPublicationReceipt(url: string, access?: Publ
   return body;
 }
 
+/** Right after the switch an edge can still run the replaced Worker, and the CMS refuses the receipt probe of that
+ * Worker. This waits while the static receipt of the answering Worker names the replaced release. Every other
+ * answer, also an error, ends the wait, and the probe judges it. The receipt names a generation, so this also holds
+ * for a release that builds the live commit again, which the renderer check of the Post readback cannot see. */
+async function waitForReplacedWorker(
+  lease: { predecessorGeneration: number },
+  origin: string,
+  readReceipt: (url: string) => Promise<string>,
+): Promise<void> {
+  const url = `${origin}${PUBLICATION_PROBE_PATH}?cms-context=code`;
+  const replacedAnswers = async () => {
+    try {
+      return JSON.parse(await readReceipt(url)).generation === lease.predecessorGeneration;
+    } catch {
+      return false;
+    }
+  };
+  const report = (state: string) =>
+    console.error(
+      JSON.stringify({
+        event: "public_worker_switch_wait",
+        state,
+        replacedGeneration: lease.predecessorGeneration,
+        waitedMs: Date.now() - started,
+      }),
+    );
+  const started = Date.now();
+  if (!(await replacedAnswers())) return;
+  report("started");
+  do await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+  while (await replacedAnswers());
+  report("ended");
+}
+
 async function settleWithFallback({
   firestore,
   lease,
@@ -811,7 +845,9 @@ async function activateOnce({
     probe.searchParams.set("candidate", prepared.buildBatchId);
     probe.searchParams.set("version", candidate.workerVersionId);
     try {
-      const body = await (access ? requestPublication(probe.toString(), access) : requestPublication(probe.toString()));
+      const readReceipt = (url: string) => (access ? requestPublication(url, access) : requestPublication(url));
+      await waitForReplacedWorker(lease, selected.origin, readReceipt);
+      const body = await readReceipt(probe.toString());
       if (!publicPublicationReceiptMatchesPreparedArtifact(body, prepared)) {
         reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
         evidence = { action: "reconcile" };

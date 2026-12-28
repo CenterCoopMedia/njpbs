@@ -639,6 +639,42 @@ describe("public Worker activation operator", () => {
     expect(fixture.settleOutcomeFn.mock.calls[0][0].evidence).toEqual({ action: "reconcile" });
   });
 
+  it("waits for the replaced Worker before the probe, also when the release builds the live commit again", async () => {
+    const codeUrl = "https://njpbs.org/_publication.json?cms-context=code";
+    const probeUrl = `https://njpbs.org/_publication.json?candidate=${prepared.buildBatchId}&version=${VERSION_ID}`;
+    const replaced = JSON.stringify({ ...JSON.parse(publicationBytes), generation: 9 });
+    const activate = async (codeAnswers: (string | Error)[]) => {
+      const requestPublication = vi.fn(async (url: string) => {
+        const answer = url === codeUrl ? codeAnswers.shift()! : publicationBytes;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+      const fixture = operator({
+        requestPublication,
+        acquireLeaseFn: vi.fn(async () => acquired({ lease: { ...lease(), predecessorCommitSha: COMMIT_SHA } })),
+      });
+      const running = runPublicWorkerActivationOperator(fixture.input);
+      await vi.runAllTimersAsync();
+      expect((await running).outcome).toBe("deployed");
+      return requestPublication.mock.calls.map(([url]) => url);
+    };
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await activate([replaced, replaced, publicationBytes])).toEqual([codeUrl, codeUrl, codeUrl, probeUrl]);
+      expect(log.mock.calls.map(([line]) => JSON.parse(line))).toEqual([
+        { event: "public_worker_switch_wait", state: "started", replacedGeneration: 9, waitedMs: 0 },
+        { event: "public_worker_switch_wait", state: "ended", replacedGeneration: 9, waitedMs: 2_000 },
+      ]);
+      // Any other answer goes to the probe at once.
+      expect(await activate([new Error("HTTP 404")])).toEqual([codeUrl, probeUrl]);
+      expect(await activate([replaced.replace("9", "8")])).toEqual([codeUrl, probeUrl]);
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("fences an exact version when the public receipt does not match", async () => {
     const fixture = operator({
       requestPublication: vi.fn(async () => `${publicationBytes}changed`),
