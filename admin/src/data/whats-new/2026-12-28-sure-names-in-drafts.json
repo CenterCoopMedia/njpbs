@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "title": "Automatic drafts correct names by themselves",
+  "body": "When two signs agree on the spelling of a name, Boardwalk now puts it into the automatic draft transcript. For example, the last name is in the video's description, and Boardwalk also heard it. The transcript editor underlines a name that Boardwalk changed and shows the old words on a button that puts them back. A draft that a person edited, reviewed or commented on does not change, and less certain names still wait for your choice.",
+  "prs": []
+}

@@ -250,4 +250,4 @@ async function readCloseNames({ firestore, segments, assetId }) {
   return list.exists ? closeNames(segments, unpack(list), assetId) : [];
 }
 
-module.exports = { SITE, storyEntry, videoEntry, updateSiteNames, closeNames, readCloseNames };
+module.exports = { SITE, coreWords, storyEntry, videoEntry, updateSiteNames, closeNames, readCloseNames };

@@ -10,6 +10,7 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 const { captionCues, editCaptions, numberedCaptions } = require("./video-caption-cues");
 const { captionPlace, parseCaptionEdits } = require("./caption-edits");
 const { fittingNames, nameSuggestions, namesToHear } = require("./video-transcript-names");
+const { keptMarks, wasCorrected } = require("./video-transcript-corrected-names");
 const { captionScc, captionTtml } = require("./caption-broadcast-formats");
 
 const ENGINE_REVISION = "aws-transcribe-standard-batch-v1";
@@ -131,6 +132,9 @@ function applyTranscriptEdit(job, segments, request) {
       if (patch.text !== edited[patch.index].text) {
         delete edited[patch.index].words;
         delete edited[patch.index].captionEdits;
+        const marks = keptMarks(edited[patch.index], edited[patch.index].text, patch.text);
+        delete edited[patch.index].correctedNames;
+        if (marks.length) edited[patch.index].correctedNames = marks;
       }
       edited[patch.index].text = patch.text;
     }
@@ -628,7 +632,7 @@ function transcriptPage(job, segments, cursor) {
         ...Object.keys(job.speakerRoles ?? {}),
       ]),
     ],
-    segments: segments.slice(offset, end).map((segment, index) => {
+    segments: segments.slice(offset, end).map(({ correctedNames, ...segment }, index) => {
       const place = offset + index;
       const suggestions = isReviewed
         ? []
@@ -636,8 +640,13 @@ function transcriptPage(job, segments, cursor) {
             segment.text,
             withHeardNames(segment.text, nameSuggestions(segment.text, known), close),
             heard.filter((name) => name.index === place),
-          );
-      return { ...segment, index: place, ...(suggestions.length ? { nameSuggestions: suggestions } : {}) };
+          ).filter((name) => !wasCorrected(job.correctedNames, place, name));
+      return {
+        ...segment,
+        index: place,
+        ...(suggestions.length ? { nameSuggestions: suggestions } : {}),
+        ...(correctedNames && !isReviewed ? { correctedNames } : {}),
+      };
     }),
     captions: pageCaptions(segments, offset, end),
     nextCursor:

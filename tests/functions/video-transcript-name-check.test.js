@@ -45,6 +45,12 @@ describe('the passages for the second run', () => {
     expect([names[0], names.length]).toEqual(['Ada Example', 15]);
   });
 
+  it('takes a short last name alone near a word that stands there as a name', () => {
+    const near = text => passages.passagesToCheck([passage(text)], ['Dora Pou', 'Tom Zean']).length;
+    expect(['We asked Poe about it.', 'We asked Zane about it.', 'We asked Zeen about it.'].map(near)).toEqual([1, 1, 1]);
+    expect(['We put it there.', 'Put it there.', 'We asked Pou about it.', 'We asked Kim about it.'].map(near)).toEqual([0, 0, 0, 0]);
+  });
+
   it('takes 100 passages at most, those with a close name first', () => {
     const rows = Array.from({ length: 150 }, (_, index) => index < 120 ? passage('We asked the VBZ about it.', 0.5) : passage('We met Ada Exampel here.'));
     const indexes = chosen(rows);
@@ -79,6 +85,14 @@ describe('the names that the second run heard', () => {
     ['los samplanos dicen que no', 'los Sample que no', []],
     ['We asked Wendy about it.', 'We asked WXYZ about it.', []],
   ])('%s', (text, heard, expected) => expect(check.heardNames(text, heard, known)).toEqual(expected));
+});
+
+it('hears a short last name alone in place of a name, and not of an ordinary word', () => {
+  const heard = (text, again) => check.heardNames(text, again, ['Dora Pou', 'Tom Zean']);
+  expect(heard('We asked Poe about it.', 'We asked Pou about it.')).toEqual([{ from: 'Poe', to: 'Pou' }]);
+  expect(heard('We asked Zane about it.', 'We asked Zean about it.')).toEqual([{ from: 'Zane', to: 'Zean' }]);
+  expect(heard('We put it there.', 'We Pou it there.')).toEqual([]);
+  expect(heard('They are zen about it.', 'They are Zean about it.')).toEqual([]);
 });
 
 const asset = { sourceId: source.id, lifecycle: 'active', objectKey: 'original.mp4', objectVersionId: 'v1', sizeBytes: 100,

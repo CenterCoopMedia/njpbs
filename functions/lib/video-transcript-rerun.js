@@ -10,24 +10,28 @@
 //   that fails changes nothing.
 
 const { mediaComments } = require("./media-feedback");
+const { hasPersonEdit } = require("./video-transcript-corrected-names");
 
 const JOBS = "mediaSourceTranscriptJobs";
 
-/** Whether this is a finished automatic draft that nobody edited, reviewed, approved, aligned or saves now. */
-const isUntouched = (job, now) =>
+/** Whether this is a finished automatic draft that nobody edited, reviewed, approved or aligned. */
+const isUnedited = (job) =>
   job?.automatic === true &&
   job.phase === "ready" &&
-  !job.editRevision &&
+  !hasPersonEdit(job) &&
   job.reviewedRevision == null &&
   !job.captionApproval &&
-  !job.alignmentRequestId &&
-  !Object.values(job.exportWriteLeases ?? {}).some((until) => until > now);
+  !job.alignmentRequestId;
 
-/** The old draft, when a new run can take its place. A comment names a passage of the old text, so it keeps the draft. */
-async function readReplaceable(get, { firestore, id, asset, now }) {
+/** Whether nobody exports the draft now either. */
+const isUntouched = (job, now) =>
+  isUnedited(job) && !Object.values(job.exportWriteLeases ?? {}).some((until) => until > now);
+
+/** The draft of this file while no person worked on it. A comment names a passage of the text, so it counts as work. */
+async function readUnedited(get, { firestore, id, asset }) {
   const job = (await get(firestore.collection(JOBS).doc(id))).data();
   if (
-    !isUntouched(job, now) ||
+    !isUnedited(job) ||
     job.sourceObjectKey !== asset.objectKey ||
     job.sourceObjectVersionId !== asset.objectVersionId
   )
@@ -36,4 +40,10 @@ async function readReplaceable(get, { firestore, id, asset, now }) {
   return (await get(comments.where("passage.transcriptId", "==", id).limit(1))).empty ? job : null;
 }
 
-module.exports = { isUntouched, readReplaceable };
+/** The old draft, when a new run can take its place. */
+async function readReplaceable(get, { now, firestore, id, asset }) {
+  const job = await readUnedited(get, { firestore, id, asset });
+  return isUntouched(job, now) ? job : null;
+}
+
+module.exports = { JOBS, isUntouched, readUnedited, readReplaceable };

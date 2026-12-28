@@ -47,6 +47,47 @@ describe("broadcast transcript review", () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
   expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "We met Ada Example and Ada Exampelton.", speaker: "unknown" }] }));
  });
+ it("marks a name that Boardwalk changed, and gives the old words back with one click", async () => {
+  const segment = { ...response.segments![0], text: "Example met Example and Exampleton.", correctedNames: [{ from: "Exampel", to: "Example", places: [1] }] };
+  const view = setup({ ...response, segments: [segment] });
+  const marks = () => [...document.querySelectorAll("mark")].map((mark) => mark.previousSibling?.textContent);
+  expect(marks()).toEqual(["Example met "]);
+  view.rerender(<TranscriptEditor {...view.props} canEdit={false} />);
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+  view.rerender(<TranscriptEditor {...view.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exampel”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Example met Exampel and Exampleton.");
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+  expect(view.props.onSave).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
+  expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "Example met Exampel and Exampleton.", speaker: "unknown" }] }));
+ });
+ it("keeps the other changed names when the old words of one come back", () => {
+  const segment = { ...response.segments![0], text: "Example met Example.", correctedNames: [{ from: "Exampel", to: "Example", places: [0] }, { from: "Exemple", to: "Example", places: [1] }] };
+  setup({ ...response, segments: [segment] });
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exampel”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Exampel met Example.");
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exemple”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Exampel met Exemple.");
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+ });
+ it("offers no Undo after a person changed the text of the passage", () => {
+  const segment = { ...response.segments![0], text: "Example met Example.", correctedNames: [{ from: "Exampel", to: "Example", places: [0] }, { from: "Exemple", to: "Example", places: [1] }] };
+  setup({ ...response, segments: [segment] });
+  fireEvent.click(screen.getByRole("button", { name: "Edit transcript" }));
+  const type = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Passage 1" }), { target: { value } });
+  const undos = () => screen.queryAllByRole("button", { name: /Undo “/ }).length;
+  expect(undos()).toBe(2);
+  // The same number of equal names, in other places.
+  type("Someone met Example. Example arrived.");
+  expect(undos()).toBe(0);
+  type("Example met Example.");
+  expect(undos()).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exampel”" }));
+  expect(undos()).toBe(1);
+  type("Example met Example.");
+  expect(undos()).toBe(0);
+ });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();
   expect(screen.getByText("Speaker uncertain · Overlapping speech")).toBeInTheDocument();

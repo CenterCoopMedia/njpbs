@@ -1,0 +1,183 @@
+"use strict";
+
+// Puts a name into an automatic draft when two independent signs support it. Few people accept the suggestions by hand.
+//
+// - The first sign is the suggestion itself: `closeNames` (a name of the site is close) or `heardNames` (the second run
+//   heard it). The second sign is the same last name in text that a person wrote for this video, or from the other method.
+// - A name of a place or an organization ends in an ordinary word ("Sample County"), which proves nothing. There the
+//   whole name must be the same, and "County" alone is never put in.
+// - When two suggestions give the same words different last names, both stay suggestions. "Exampel" and "Ada Exampel"
+//   share a word.
+// - The end of the job for the second run starts this step, also when no worker could hear the passages. A draft without
+//   that job has nothing to put in: each passage with a close name is one to hear.
+// - scripts/correct-transcript-names.mjs starts it for the drafts that exist already.
+// - The transaction that saves the text checks again that no person touched the draft. The corrected text is a new
+//   revision, so an open editor, an export and the search see that the text changed.
+// - The suggestions that were put in leave the job, so the same step again finds nothing.
+
+const { isDeepStrictEqual } = require("node:util");
+const logger = require("firebase-functions/logger");
+const { parseSourceMediaAsset } = require("./source-media-contract");
+const { bareWord, fittingNames, nameKey, namesToHear } = require("./video-transcript-names");
+const { coreWords } = require("./video-transcript-site-names");
+const { correctSegments } = require("./video-transcript-corrected-names");
+const { JOBS, readUnedited } = require("./video-transcript-rerun");
+const { preparationPaused } = require("./video-transcript-processor");
+const { enqueueVideoSearchShard } = require("./video-search-outbox");
+
+// The last words of names that are not people.
+const ORDINARY_LAST_WORDS = new Set(
+  (
+    "county township borough city town village state states district ward beach park shore island river lake bay creek " +
+    "bridge tunnel turnpike parkway highway avenue street road boulevard square plaza station airport center centre hall " +
+    "school university college academy institute hospital church library museum theater theatre committee commission " +
+    "council board department authority agency association foundation union party court company corporation group news"
+  ).split(" "),
+);
+
+const lettersOf = (text) => text.match(/[\p{L}\p{M}'’]+/gu) ?? [];
+const wordKeys = (words) =>
+  words.map((word) =>
+    bareWord(word)
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^\p{L}]/gu, ""),
+  );
+
+/** The words that must be the same in both signs: the last name of a person, or the whole name of a place. */
+function signOf(name) {
+  const words = coreWords(name);
+  const last = wordKeys(lettersOf(words.at(-1) ?? "")).filter(Boolean);
+  if (!last.length) return null;
+  if (!ORDINARY_LAST_WORDS.has(last.at(-1))) return last.join(" ");
+  return words.length > 1 ? wordKeys(lettersOf(words.join(" "))).join(" ") : null;
+}
+
+/** Whether a person wrote these words for the video. In a file name and a tag, a name can have no capital letter. */
+function isWritten(asset, sign) {
+  const wanted = sign.split(" ");
+  const has = (text, needsCapital) => {
+    const words = lettersOf(text ?? "");
+    const keys = wordKeys(words);
+    return words.some((_, start) =>
+      wanted.every(
+        (key, offset) => keys[start + offset] === key && (!needsCapital || /\p{Lu}/u.test(words[start + offset])),
+      ),
+    );
+  };
+  return (
+    [asset.name, asset.description, asset.credit].some((text) => has(text, true)) ||
+    [asset.originalName, ...asset.tags].some((text) => has(text, false))
+  );
+}
+
+/** Whether two runs of words can be the same place in the text, whole or in part. */
+function canOverlap(one, other) {
+  const [a, b] = [one, other].map((text) => text.split(/\s+/u).map(nameKey));
+  return Array.from({ length: a.length + b.length - 1 }, (_, index) => index - b.length + 1).some((shift) =>
+    a.every((word, index) => index < shift || index >= shift + b.length || word === b[index - shift]),
+  );
+}
+
+/** Divides the suggestions of a draft: `sure` ones have two signs, and the others stay suggestions. */
+function divideNames({ closeNames = [], heardNames = [] }, asset) {
+  const signs = (names) => new Set(names.map(({ to }) => signOf(to)));
+  const all = [...closeNames, ...heardNames];
+  const isSamePlace = (a, b) => a.index === undefined || b.index === undefined || a.index === b.index;
+  const isDoubted = (change) =>
+    all.some(
+      (other) =>
+        canOverlap(other.from, change.from) && isSamePlace(other, change) && signOf(other.to) !== signOf(change.to),
+    );
+  const isSure = (others) => (change) => {
+    const sign = signOf(change.to);
+    return Boolean(sign) && (others.has(sign) || isWritten(asset, sign)) && !isDoubted(change);
+  };
+  const isSureClose = isSure(signs(heardNames));
+  const isSureHeard = isSure(signs(closeNames));
+  return {
+    sure: [...closeNames.filter(isSureClose), ...heardNames.filter(isSureHeard)],
+    closeNames: closeNames.filter((change) => !isSureClose(change)),
+    heardNames: heardNames.filter((change) => !isSureHeard(change)),
+  };
+}
+
+/** The draft with its divided suggestions, or null when a person touched it or no suggestion has two signs. */
+async function readSureNames(get, { firestore, id }) {
+  const saved = (await get(firestore.collection(JOBS).doc(id))).data();
+  if (!saved?.automatic) return null;
+  const snapshot = await get(firestore.collection("mediaSourceAssets").doc(saved.assetId));
+  const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
+  const job = asset && (await readUnedited(get, { firestore, id, asset }));
+  const names = job && divideNames(job, asset);
+  return names?.sure.length ? { job, names } : null;
+}
+
+/** Puts the sure names into the draft. Returns whether the text changed. */
+async function correctNames({ firestore, id, processor, assertBillingEnabled }) {
+  const read = await readSureNames((ref) => ref.get(), { firestore, id });
+  if (!read) return false;
+  const { job, names } = read;
+  const original = await processor.readOriginal(job);
+  // The rule for a name can be newer than the suggestion.
+  const fitting = fittingNames(names.sure, namesToHear(job), original);
+  const correctedNames = [...(job.correctedNames ?? []), ...fitting];
+  const segments = correctSegments(original, correctedNames);
+  const isChanged = !isDeepStrictEqual(segments, correctSegments(original, job.correctedNames));
+  let editedOutputs = null;
+  if (isChanged) {
+    await assertBillingEnabled();
+    editedOutputs = await processor.edit(job, segments, job.speakerNames ?? {});
+  }
+  const ref = firestore.collection(JOBS).doc(id);
+  const revision = (job.editRevision ?? 0) + 1;
+  let isSaved;
+  try {
+    isSaved = await firestore.runTransaction(async (tx) => {
+      const current = await readSureNames((query) => tx.get(query), { firestore, id });
+      if (!current) return false;
+      if (!isDeepStrictEqual(current.names, names) || current.job.editRevision !== job.editRevision)
+        throw Object.assign(new Error("Transcript names changed"), { code: 10 });
+      tx.update(ref, {
+        closeNames: names.closeNames,
+        heardNames: names.heardNames,
+        ...(isChanged ? { correctedNames, editedOutputs, editRevision: revision, correctedRevision: revision } : {}),
+      });
+      if (isChanged) enqueueVideoSearchShard(tx, firestore, job.assetId, job.sourceId);
+      return true;
+    });
+  } catch (error) {
+    // The answer can get lost after the save. Then the draft needs the new files.
+    const current = (await ref.get()).data();
+    if (isChanged && current?.editedOutputs?.["segments.json"] !== editedOutputs["segments.json"])
+      await processor.discardEdit(job, editedOutputs);
+    throw error;
+  }
+  if (!isChanged) return false;
+  if (!isSaved) await processor.discardEdit(job, editedOutputs);
+  else if (job.editedOutputs) await processor.retireEdit(job, job.editedOutputs);
+  return isSaved;
+}
+
+/** Runs for each write of a second run. Only its end, or a new `correctAt` of the script, reads anything. */
+async function correctNamesOnCheckWrite({
+  before,
+  after,
+  firestore,
+  id,
+  processor,
+  assertBillingEnabled,
+  log = logger,
+}) {
+  if (!after || after.active || (before && !before.active && before.correctAt === after.correctAt)) return false;
+  try {
+    return await correctNames({ firestore, id, processor, assertBillingEnabled });
+  } catch (error) {
+    // The event comes again after a pause of a service. Any other failure would only repeat.
+    if (preparationPaused(error)) throw error;
+    log.warn("Transcript names were not corrected", { jobId: id, code: error?.code ?? error?.name ?? null });
+    return false;
+  }
+}
+
+module.exports = { divideNames, readSureNames, correctNames, correctNamesOnCheckWrite };

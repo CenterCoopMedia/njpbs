@@ -15,6 +15,7 @@ import { HttpError } from "../lib/functions";
 import {
   captionsApproved,
   videoTime,
+  type CorrectedName,
   type TranscriptAlignment,
   type TranscriptEdits,
   type TranscriptResponse,
@@ -132,10 +133,54 @@ function alignmentStatus(
   }
 }
 
-/** Changes the whole name only, so "Sampel" stays in "Sampelton". */
-function replaceName(text: string, from: string, to: string) {
-  const name = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "gu"), () => to);
+/** Finds the whole name only, so "Sampel" stays in "Sampelton". */
+function wholeName(name: string) {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+}
+/** `places` limits the change to some of the equal names, counted from 0. */
+function replaceName(text: string, { from, to, places }: { from: string; to: string; places?: number[] }) {
+  let place = 0;
+  return text.replace(wholeName(from), (name) => (!places || places.includes(place++) ? to : name));
+}
+
+/** The marks after the old words of one came back. The later equal names move one place. */
+const marksWithout = (corrected: CorrectedName[], undone: CorrectedName) =>
+  corrected.flatMap((entry) =>
+    entry === undone
+      ? []
+      : entry.to !== undone.to
+        ? [entry]
+        : [
+            {
+              ...entry,
+              places: entry.places.map((place) => place - undone.places.filter((gone) => gone < place).length),
+            },
+          ],
+  );
+/** A passage in the editor. `undoneText` is its text after the last Undo of a changed name. */
+type DraftSegment = TranscriptSegment & { undoneText?: string };
+/** The marks of the passage. After any other change of the text their places can be wrong, so there are none. */
+const fittingMarks = (draft: DraftSegment, saved?: TranscriptSegment) =>
+  draft.text === (draft.undoneText ?? saved?.text) ? (draft.correctedNames ?? []) : [];
+
+/** The text with a mark on each name that Boardwalk changed. */
+function markedText(text: string, corrected: CorrectedName[]) {
+  const marks = corrected
+    .flatMap(({ to, places }) =>
+      [...text.matchAll(wholeName(to))]
+        .filter((_, place) => places.includes(place))
+        .map(({ index }) => ({ start: index, end: index + to.length })),
+    )
+    .sort((a, b) => a.start - b.start);
+  return [
+    ...marks.map(({ start, end }, index) => (
+      <Fragment key={start}>
+        {text.slice(marks[index - 1]?.end ?? 0, start)}
+        <mark className="transcript-corrected-name">{text.slice(start, end)}</mark>
+      </Fragment>
+    )),
+    text.slice(marks.at(-1)?.end ?? 0),
+  ];
 }
 
 export function TranscriptEditor({
@@ -210,7 +255,7 @@ export function TranscriptEditor({
   const [detailsPassage, setDetailsPassage] = useState<number | null>(null);
   const [editMode, setEditMode] = useState<EditMode | null>(null);
   const editing = editMode !== null;
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const [segments, setSegments] = useState<DraftSegment[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [roles, setRoles] = useState<Record<string, string>>({});
   /** Only the captions that staff touched, by passage and place in it. */
@@ -348,7 +393,7 @@ export function TranscriptEditor({
       ...Object.keys(roles),
     ]),
   ].sort((a, b) => (a === "unknown" ? -1 : b === "unknown" ? 1 : Number(a.slice(4)) - Number(b.slice(4))));
-  const displaySegments = editing ? segments : originals;
+  const displaySegments: DraftSegment[] = editing ? segments : originals;
   const displayNames = editing ? names : savedNames;
   const displayRoles = editing ? roles : savedRoles;
   // Keep the active correction mounted when its text or speaker stops matching a filter.
@@ -504,14 +549,20 @@ export function TranscriptEditor({
     setSelected(new Set());
     setEditMode(mode);
   }
-  /** Puts the known spelling in the text of the passage. Staff still save it. */
-  function putKnownName(passage: number, position: number, { from, to }: { from: string; to: string }) {
+  function changePassage(passage: number, position: number, change: (entry: DraftSegment) => DraftSegment) {
     begin("text", undefined, passage);
-    setSegments((previous) =>
-      previous.map((entry, index) =>
-        index === position ? { ...entry, text: replaceName(entry.text, from, to) } : entry,
-      ),
-    );
+    setSegments((previous) => previous.map((entry, index) => (index === position ? change(entry) : entry)));
+  }
+  /** Puts the known spelling in the text of the passage. Staff still save it. */
+  function putKnownName(passage: number, position: number, suggestion: { from: string; to: string }) {
+    changePassage(passage, position, (entry) => ({ ...entry, text: replaceName(entry.text, suggestion) }));
+  }
+  /** Puts the old words back in place of a name that Boardwalk changed. Staff still save them. */
+  function undoName(passage: number, position: number, mark: CorrectedName) {
+    changePassage(passage, position, (entry) => {
+      const text = replaceName(entry.text, { from: mark.to, to: mark.from, places: mark.places });
+      return { ...entry, text, undoneText: text, correctedNames: marksWithout(entry.correctedNames ?? [], mark) };
+    });
   }
   function returnToCorrection() {
     const match = matches.findIndex((entry) => entry.id === activePassage);
@@ -780,6 +831,8 @@ export function TranscriptEditor({
           : !clipAvailable
             ? "Clip unavailable. Check the viewing copy and current exports."
             : "";
+        const canChangeNames = canEdit && !selecting && (editMode === null || editMode === "text");
+        const correctedNames = canChangeNames ? fittingMarks(segment, originals[position]) : [];
         const flags = [
           segment.speakerUncertain ? "Speaker uncertain" : "",
           segment.overlappingSpeech ? "Overlapping speech" : "",
@@ -897,7 +950,7 @@ export function TranscriptEditor({
                   </div>
                 ) : (
                   <p className="transcript-passage-text">
-                    {segment.text}
+                    {correctedNames.length ? markedText(segment.text, correctedNames) : segment.text}
                     {editMode === "text" &&
                     changedSegments.some((entry) => entry.index === (segment.index ?? position)) ? (
                       <span className="transcript-draft-flag"> Unsaved correction</span>
@@ -906,9 +959,20 @@ export function TranscriptEditor({
                 )}
                 {id === playingId ? <span className="transcript-playing-label">Current passage</span> : null}
                 {flags ? <span className="transcript-passage-flags">{flags}</span> : null}
-                {canEdit && !selecting && (editMode === null || editMode === "text")
+                {correctedNames.map((mark) => (
+                  <Button
+                    key={`${mark.from}/${mark.to}`}
+                    className="transcript-name-suggestion"
+                    variant="ghost"
+                    disabled={blocked}
+                    onClick={() => undoName(id, position, mark)}
+                  >
+                    Undo “{mark.to}”, was “{mark.from}”
+                  </Button>
+                ))}
+                {canChangeNames
                   ? segment.nameSuggestions
-                      ?.filter(({ from, to }) => replaceName(segment.text, from, to) !== segment.text)
+                      ?.filter((suggestion) => replaceName(segment.text, suggestion) !== segment.text)
                       .map((suggestion) => (
                         <Button
                           key={suggestion.from}

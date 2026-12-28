@@ -236,6 +236,12 @@
 .transcript-workspace .transcript-draft-flag {
   color: var(--cms-brand);
 }
+.transcript-workspace .transcript-corrected-name {
+  background: none;
+  color: inherit;
+  text-decoration: underline dotted var(--cms-brand);
+  text-underline-offset: 0.2em;
+}
 .transcript-workspace .transcript-passage-details {
   margin-block-start: var(--cms-space-2);
 }

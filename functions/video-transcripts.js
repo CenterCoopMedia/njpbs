@@ -40,7 +40,9 @@ const {
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
 const { learnNames } = require("./lib/video-transcript-names");
+const { machineText } = require("./lib/video-transcript-corrected-names");
 const { updateSiteNames } = require("./lib/video-transcript-site-names");
+const { correctNamesOnCheckWrite } = require("./lib/video-transcript-sure-names");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const {
   DRAFT_SWITCH,
@@ -230,7 +232,7 @@ async function editCachedTranscript({
   if (job.editedOutputs) await processor.retireEdit(job, job.editedOutputs);
   if (!request.captions) {
     try {
-      const before = await processor.readOriginal(job);
+      const before = machineText(await processor.readOriginal(job), updated.correctedNames);
       await learnNames({ firestore, job: updated, before, after: content.segments });
     } catch (error) {
       // The save is done. The next save of this transcript teaches the same names.
@@ -574,6 +576,22 @@ const onTranscriptNamesStoryWrite = onDocumentWritten(
   { ...draftTrigger, document: "cmsPosts/{postId}", memory: "512MiB" },
   (event) => updateSiteNames({ firestore: db, kind: "story", before: event.data?.before, after: event.data?.after }),
 );
+// The step holds a whole transcript a few times, so it needs more memory.
+const onTranscriptNameCheckWrite = onDocumentWritten(
+  { ...draftTrigger, document: "mediaTranscriptNameChecks/{jobId}", memory: "512MiB", maxInstances: 2, concurrency: 1 },
+  async (event) => {
+    const config = transcriptConfig();
+    if (!config.enabled || !configured(config)) return;
+    await correctNamesOnCheckWrite({
+      firestore: db,
+      id: event.params.jobId,
+      before: event.data?.before?.data(),
+      after: event.data?.after?.data(),
+      processor: createVideoTranscriptProcessor(config, { firestore: db }),
+      assertBillingEnabled: () => assertBillingEnabled(db),
+    });
+  },
+);
 const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, document: DRAFT_SWITCH }, () =>
   startDrafts(draftContext()),
 );
@@ -599,6 +617,7 @@ module.exports = {
   onAlignmentAudioOwnerWrite,
   onTranscriptDraftVideoWrite,
   onTranscriptNamesStoryWrite,
+  onTranscriptNameCheckWrite,
   onTranscriptDraftSwitchWrite,
   createTranscriptHandler,
   processTranscriptTick,

@@ -1,6 +1,7 @@
 "use strict";
 
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
+const { hasPersonEdit } = require("./video-transcript-corrected-names");
 
 const { processingChanges, requesterName } = require("./video-processing-status");
 const { randomUUID } = require("node:crypto");
@@ -165,7 +166,7 @@ async function listLegacyOutstandingIds(tx, firestore) {
 
 /** Staff may make a doubtful transcript again while no person has reviewed, edited or approved it. */
 const canMakeAgain = (job) =>
-  job.doubtful === true && !job.editRevision && job.reviewedRevision == null && !job.captionApproval;
+  job.doubtful === true && !hasPersonEdit(job) && job.reviewedRevision == null && !job.captionApproval;
 
 /**
  * The ready local transcript that answers a request, or null. A request for a new attempt passes over the transcripts
