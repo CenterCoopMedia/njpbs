@@ -482,6 +482,10 @@ const legalLinks: LayoutLink[] = [
       window.addEventListener("resize", refit);
       window.addEventListener("load", refit);
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+      // Larger text sends no resize event. The Donate button shows in both header
+      // layouts and grows with the text, so its size tells when to check again.
+      var donate = inner.querySelector(".donate");
+      if (donate && window.ResizeObserver) new ResizeObserver(fit).observe(donate);
     })();
   </script>
 
