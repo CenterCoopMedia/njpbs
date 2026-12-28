@@ -229,6 +229,7 @@ lazyExport("onAlignmentAudioOwnerWrite", "./video-transcripts");
 lazyExport("onTranscriptDraftVideoWrite", "./video-transcripts");
 lazyExport("onTranscriptDraftSwitchWrite", "./video-transcripts");
 lazyExport("onTranscriptNamesStoryWrite", "./video-transcripts");
+lazyExport("onTranscriptNameCheckWrite", "./video-transcripts");
 lazyExport("videoTranscriptWorkerClaim", "./video-transcript-worker");
 lazyExport("videoTranscriptWorkerHeartbeat", "./video-transcript-worker");
 lazyExport("videoTranscriptWorkerComplete", "./video-transcript-worker");

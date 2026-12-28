@@ -1,0 +1,121 @@
+"use strict";
+
+// The names that Boardwalk itself corrected in the text of an automatic draft: see video-transcript-sure-names.js.
+//
+// - `correctedNames` of the job has each correction as { from, to }, with `index` when it is for one passage only. A new
+//   correction starts from the words of the machine again, so the same corrections always give the same text.
+// - `correctedNames` of a passage also says which of the equal names in its text are corrections (`places`), because the
+//   passage can have had the right name too. The editor marks these places and gives the old words back.
+// - A corrected name is text of the machine. `machineText` gives it to learnNames beside the first words, so a person who
+//   keeps a corrected name does not teach it.
+
+const { saysWords } = require("./video-transcript-names");
+
+const normalized = (text) => text.trim().replace(/\s+/gu, " ");
+
+/** Finds whole names only, so "Sampel" stays in "Sampelton". A longer name goes first. */
+function wholeNames(names) {
+  const choices = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${choices.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+}
+
+/** The changes to the text as { from, to, start, end }. A passage in capitals gets the name in capitals. */
+function findChanges(text, corrections) {
+  const isCapitals = !/\p{Ll}/u.test(text);
+  return [...text.matchAll(wholeNames(corrections.map(({ from }) => from)))].flatMap((match) => {
+    const { from, to } = corrections.find((correction) => correction.from === match[0]);
+    const name = isCapitals ? to.toUpperCase() : to;
+    return name === from ? [] : [{ from, to: name, start: match.index, end: match.index + from.length }];
+  });
+}
+
+/** The timed words with the changes. The first and the last time of each name stay as they are. */
+function changeWords(words, changes) {
+  const changed = [...words];
+  let end = -1;
+  const spans = words.map(({ text }) => {
+    const start = end + 1;
+    end = start + text.trim().length;
+    return { start, end };
+  });
+  // From the end, so the places before a change stay right.
+  for (const change of changes.toReversed()) {
+    const first = spans.findIndex((span) => span.end > change.start);
+    const last = spans.findIndex((span) => span.end >= change.end);
+    const said = changed.slice(first, last + 1);
+    const text = said.map((word) => word.text.trim()).join(" ");
+    const offset = change.start - spans[first].start;
+    const parts = (text.slice(0, offset) + change.to + text.slice(offset + change.end - change.start)).split(" ");
+    const count = Math.min(said.length, parts.length);
+    const named = said.slice(0, count).map((word, index) => ({ ...word, text: parts[index] }));
+    named[count - 1].text = parts.slice(count - 1).join(" ");
+    named[count - 1].endSeconds = said.at(-1).endSeconds;
+    changed.splice(first, said.length, ...named);
+  }
+  return changed;
+}
+
+function correctPassage(segment, corrections) {
+  const changes = corrections.length ? findChanges(segment.text, corrections) : [];
+  if (!changes.length) return segment;
+  let text = "";
+  let end = 0;
+  const starts = changes.map((change) => {
+    text += segment.text.slice(end, change.start);
+    end = change.end;
+    text += change.to;
+    return text.length - change.to.length;
+  });
+  text += segment.text.slice(end);
+  const correctedNames = new Map();
+  changes.forEach(({ from, to }, index) => {
+    const place = [...text.matchAll(wholeNames([to]))].findIndex((match) => match.index === starts[index]);
+    const id = JSON.stringify([from, to]);
+    const entry = correctedNames.get(id) ?? { from, to, places: [] };
+    if (place >= 0) entry.places.push(place);
+    correctedNames.set(id, entry);
+  });
+  const spoken = segment.words && normalized(segment.words.map((word) => word.text.trim()).join(" "));
+  // Without the same words as the text, the times already count for nothing.
+  const isTimed = spoken !== undefined && spoken === normalized(segment.text);
+  return {
+    ...segment,
+    text,
+    ...(isTimed ? { words: changeWords(segment.words, findChanges(spoken, corrections)) } : {}),
+    correctedNames: [...correctedNames.values()],
+  };
+}
+
+/** The words of the machine with the corrections. */
+const correctSegments = (segments, corrections = []) =>
+  segments.map((segment, place) =>
+    correctPassage(
+      segment,
+      corrections.filter(({ index }) => index === undefined || index === place),
+    ),
+  );
+
+/** The marks that still fit after a person changed the text of the passage. The number of equal names decides. */
+function keptMarks({ correctedNames = [] }, before, after) {
+  const count = (text, name) => [...text.matchAll(wholeNames([name]))].length;
+  return correctedNames.filter(({ to }) => count(before, to) === count(after, to));
+}
+
+/** Whether Boardwalk already corrected these words here. When they are back, a person took the old words back. */
+const wasCorrected = (corrections = [], place, { from }) =>
+  corrections.some(
+    (correction) => (correction.index === undefined || correction.index === place) && saysWords(from, correction.from),
+  );
+
+/** Every word that the machine wrote in each passage, before and after its own corrections. */
+const machineText = (segments, corrections) =>
+  correctSegments(segments, corrections).map((segment, index) =>
+    segment === segments[index] ? segment : { ...segment, text: `${segments[index].text}\n${segment.text}` },
+  );
+
+/** Whether a person changed or reviewed the text. A correction by Boardwalk gives a new revision too. */
+const hasPersonEdit = (job) => (job.editRevision ?? 0) !== (job.correctedRevision ?? 0);
+
+module.exports = { correctSegments, keptMarks, wasCorrected, machineText, hasPersonEdit };

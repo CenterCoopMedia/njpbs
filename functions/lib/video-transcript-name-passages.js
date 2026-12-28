@@ -14,12 +14,19 @@ const MAX_NAME_CHARACTERS = 80;
 // In the 9 recordings these limits found each passage with a wrong name, in 20% of the speech.
 const NEAR_NAME = 0.25;
 const UNSURE = 0.6;
+// One wrong letter is a large part of a last name such as "Pou" or "Kean". There a word counts only with the capital
+// letter of a name, so "put" and "keen" stay ordinary words.
+const SHORT_NAME = 4;
+const NEAR_SHORT_NAME = 0.5;
 
 const textWords = (text) => text.split(/\s+/u).filter((word) => nameKey(word));
 const wordKey = (word) => nameKey(word.replace(/['’]s(?=[^\p{L}\p{N}]*$)/u, ""));
 
+const isShortName = (name) => nameKey(name).length > 2 && nameKey(name).length <= SHORT_NAME;
+
 /** The names that a run of words in the passage is close to, whatever its capitals and spaces. */
 function nearNames(text, known) {
+  const named = namesIn(text).filter((name) => !name.includes(" "));
   const spoken = textWords(text);
   const keys = spoken.map(wordKey);
   const right = new Set(known.flatMap((name) => [name, ...name.split(" ")]).map(nameKey));
@@ -39,7 +46,17 @@ function nearNames(text, known) {
       });
     });
   };
-  return known.filter((name) => isNear(name) || (name.includes(" ") && isNear(name.split(" ").at(-1))));
+  const isNearShort = (last) =>
+    isShortName(last) &&
+    named.some(
+      (word) =>
+        nameKey(word)[0] === nameKey(last)[0] &&
+        !right.has(nameKey(word)) &&
+        difference(word, last) <= NEAR_SHORT_NAME &&
+        !isOtherWord(word, last),
+    );
+  const isNearLast = (last) => isNear(last) || isNearShort(last);
+  return known.filter((name) => isNear(name) || (name.includes(" ") && isNearLast(name.split(" ").at(-1))));
 }
 
 /**
@@ -67,4 +84,4 @@ function passagesToCheck(segments, knownNames, closeNames = []) {
     .sort((a, b) => a.index - b.index);
 }
 
-module.exports = { MAX_PASSAGES, NEAR_NAME, passagesToCheck, textWords, wordKey };
+module.exports = { MAX_PASSAGES, NEAR_NAME, isShortName, passagesToCheck, textWords, wordKey };

@@ -22,6 +22,11 @@ export interface TranscriptSettings {
   maxSpeakers: number;
   transcriptId?: string;
 }
+export interface CorrectedName {
+  from: string;
+  to: string;
+  places: number[];
+}
 export interface TranscriptSegment {
   index?: number;
   speaker: string;
@@ -34,6 +39,8 @@ export interface TranscriptSegment {
   overlappingSpeech?: boolean;
   /** Names that are close to a known name. The text stays as it is until staff change it. */
   nameSuggestions?: { from: string; to: string }[];
+  /** Names that Boardwalk changed in an automatic draft. `places` counts the same names in the text from 0. */
+  correctedNames?: CorrectedName[];
   /** The captions that the server makes from this passage. */
   captions?: TranscriptCaption[];
 }

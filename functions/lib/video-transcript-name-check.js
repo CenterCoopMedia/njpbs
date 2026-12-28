@@ -4,7 +4,8 @@
 //
 // - A list of names can make the model lose whole sentences, so the transcript itself is made without one. Here the
 //   model gets the names and hears only the passages that can have a wrong name. Its text is not kept.
-// - The result is a list of suggestions beside those of nameSuggestions. It never changes the text.
+// - The result is a list of suggestions beside those of nameSuggestions. The end of this job puts the ones with a second
+//   sign into an automatic draft: see video-transcript-sure-names.js.
 // - The transcript is saved before this job exists, so staff never wait for it. A worker gets this job only when no
 //   transcription and no word alignment is open, and loses it when one opens.
 // - A transcript without a passage to hear gets no job.
@@ -21,9 +22,17 @@ const {
   isOtherWord,
   isPeopleOf,
   nameKey,
+  namesIn,
   namesToHear,
 } = require("./video-transcript-names");
-const { MAX_PASSAGES, NEAR_NAME, passagesToCheck, textWords, wordKey } = require("./video-transcript-name-passages");
+const {
+  MAX_PASSAGES,
+  NEAR_NAME,
+  isShortName,
+  passagesToCheck,
+  textWords,
+  wordKey,
+} = require("./video-transcript-name-passages");
 const { preparationPaused } = require("./video-transcript-processor");
 const { MARKER, USES } = require("./video-transcript-audio-runtime");
 const {
@@ -94,12 +103,21 @@ function heardNames(text, heard, names) {
   for (const name of names) {
     const parts = textWords(name).map(nameKey);
     // People often say only the last name.
-    for (const wanted of [parts, ...(parts.at(-1)?.length > 3 ? [parts.slice(-1)] : [])])
+    for (const wanted of [parts, ...(parts.at(-1)?.length > 2 ? [parts.slice(-1)] : [])])
       b.forEach((_, start) => {
         if (wanted.length && wanted.every((part, offset) => b[start + offset] === part))
           wanted.forEach((_part, offset) => inName.add(start + offset));
       });
   }
+  // A short last name such as "Pou" alone counts only in place of a word that stands there as a name, or an ordinary
+  // word would become one.
+  const named = new Set(namesIn(text).flatMap((name) => name.split(" ").map(nameKey)));
+  const whole = new Set(names.map(nameKey));
+  const mayStand = (run, to) =>
+    to.length > 1 ||
+    !isShortName(wordKey(to[0])) ||
+    whole.has(wordKey(to[0])) ||
+    run.some((word) => named.has(wordKey(word)));
   const found = [];
   let [i, j] = [0, 0];
   for (const [nextA, nextB] of [...equalWords(a, b), [a.length, b.length]]) {
@@ -112,7 +130,8 @@ function heardNames(text, heard, names) {
       const bare = (run) => run.join(" ").replace(/^[^\p{L}\p{N}]+|(?:['’]s)?[^\p{L}\p{N}]*$/gu, "");
       const place = isNear ? run : withoutSmallWords(from);
       const isOther = isPeopleOf(run.join(" "), to.join(" ")) || isOtherWord(place.join(" "), to.join(" "));
-      if (!isOther && (isNear || from.length <= MAX_CHANGED_WORDS)) found.push({ from: bare(place), to: bare(to) });
+      if (!isOther && mayStand(place, to) && (isNear || from.length <= MAX_CHANGED_WORDS))
+        found.push({ from: bare(place), to: bare(to) });
     }
     [i, j] = [nextA + 1, nextB + 1];
   }

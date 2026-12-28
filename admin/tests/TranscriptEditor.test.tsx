@@ -47,6 +47,21 @@ describe("broadcast transcript review", () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
   expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "We met Ada Example and Ada Exampelton.", speaker: "unknown" }] }));
  });
+ it("marks a name that Boardwalk changed, and gives the old words back with one click", async () => {
+  const segment = { ...response.segments![0], text: "Example met Example and Exampleton.", correctedNames: [{ from: "Exampel", to: "Example", places: [1] }] };
+  const view = setup({ ...response, segments: [segment] });
+  const marks = () => [...document.querySelectorAll("mark")].map((mark) => mark.previousSibling?.textContent);
+  expect(marks()).toEqual(["Example met "]);
+  view.rerender(<TranscriptEditor {...view.props} canEdit={false} />);
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+  view.rerender(<TranscriptEditor {...view.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Undo “Example”, was “Exampel”" }));
+  expect(screen.getByRole("textbox", { name: "Passage 1" })).toHaveValue("Example met Exampel and Exampleton.");
+  expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument();
+  expect(view.props.onSave).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save transcript" })); });
+  expect(view.props.onSave).toHaveBeenCalledWith(expect.objectContaining({ segments: [{ index: 0, text: "Example met Exampel and Exampleton.", speaker: "unknown" }] }));
+ });
  it("keeps unknown voices unassigned and saves named-speaker roles with changed passages", async () => {
   const { props } = setup();
   expect(screen.getByText("Speaker uncertain · Overlapping speech")).toBeInTheDocument();

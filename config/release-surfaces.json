@@ -759,6 +759,10 @@
           "module": "functions/video-transcripts.js"
         },
         {
+          "name": "onTranscriptNameCheckWrite",
+          "module": "functions/video-transcripts.js"
+        },
+        {
           "name": "onTranscriptNamesStoryWrite",
           "module": "functions/video-transcripts.js"
         },

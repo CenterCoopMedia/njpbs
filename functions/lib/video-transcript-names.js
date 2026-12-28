@@ -7,7 +7,8 @@
 // - The video itself and the published stories are read when a worker claims the job. Nothing copies them, so a changed
 //   title or a withdrawn story counts at once.
 // - NAMES holds what staff typed in the transcript editor: one row for each video, replaced at each save.
-// - A suggestion never changes the text. Staff choose it and save it.
+// - A suggestion with two independent signs goes into an automatic draft: see video-transcript-sure-names.js. Staff choose
+//   and save the others.
 
 const logger = require("firebase-functions/logger");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -505,6 +506,7 @@ module.exports = {
   isOtherWord,
   unique,
   namesIn,
+  saysWords,
   speakerName,
   taughtNames,
   learnNames,

@@ -13,6 +13,7 @@ const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { transcriptConfig } = require("./video-transcripts");
 const { TRANSCRIPT_JOBS, getTranscriptJob, assertTranscriptRevision } = require("./lib/video-transcript-job");
 const { passageId } = require("./lib/video-search-words");
+const { hasPersonEdit } = require("./lib/video-transcript-corrected-names");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 
 const MAX_VARIANTS = 32;
@@ -63,10 +64,9 @@ function preferredJobs(rows) {
     .filter((job) => job.phase === "ready")
     .sort((a, b) => {
       const reviewed = (job) => job.reviewedRevision != null && job.reviewedRevision === (job.editRevision ?? 0);
-      const corrected = (job) => (job.editRevision ?? 0) > 0;
       return (
         Number(reviewed(b)) - Number(reviewed(a)) ||
-        Number(corrected(b)) - Number(corrected(a)) ||
+        Number(hasPersonEdit(b)) - Number(hasPersonEdit(a)) ||
         String(b.editedAt ?? b.createdAt ?? "").localeCompare(String(a.editedAt ?? a.createdAt ?? "")) ||
         a.id.localeCompare(b.id)
       );

@@ -124,8 +124,9 @@ When the transcript is finished, Boardwalk also compares its words with the name
 whole site"). Those names are not in `knownNames`.
 
 When the transcript opens, a passage with a name that is close to a known one shows a button, for example "Change “Ada
-Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. Nothing changes without a
-person. The buttons go away when staff mark the transcript as reviewed.
+Exampel” to “Ada Example”". The button puts the spelling in the text, and staff save it. The buttons go away when staff
+mark the transcript as reviewed. In an automatic draft, Boardwalk puts in the names that it is sure of (see "Names that
+go into the draft").
 
 Some words are no wrong spelling, here and in the second run, however close their letters are: the people of a place
 ("New Yorkers", "cubanos"), another form of an ordinary word ("funding" and "Fund"), and a word without the capitals of
@@ -200,6 +201,35 @@ The first release needs the Firestore index of `mediaTranscriptNameChecks` (`act
 the workers. An older worker works with the new Functions and never gets this job. The new worker says `names` when it
 asks for a job, and older Functions refuse that word, so never update a worker first, and put the older worker back before
 older Functions. The same order holds for the kept sounds: the worker README says how a worker keeps and deletes them.
+
+In the choice of the passages, a last name of 3 or 4 letters ("Pou") may differ in half of its letters. In exchange, the
+word in the text must have the capital letter of a name inside a sentence, so "put" never becomes a name. The same holds
+when the second run hears such a last name alone.
+
+### Names that go into the draft
+
+When the job for the second run of an automatic draft ends, also without a result, `onTranscriptNameCheckWrite` puts a
+name from `closeNames` or `heardNames` into the text when one of these is true
+(`functions/lib/video-transcript-sure-names.js`):
+
+1. A person wrote the last name for this video: in its name, file name, description, credit or tags.
+2. The other method gives the same last name for this video.
+
+For a place or an organization ("Sample County") the whole name must be the same, because its last word proves nothing.
+When two suggestions give the same words different last names, neither goes in. All others stay buttons.
+
+- A draft that a person edited, reviewed, approved, aligned or commented on never changes. The transaction that saves the
+  text checks this again.
+- Only the words of the name change. Times and speakers stay, and a passage in capitals gets the name in capitals.
+- The corrected text is a new revision in `editedOutputs`. `correctedRevision` tells it from the edit of a person, so a new
+  run can still replace the draft. `correctedNames` keeps the old words, and `outputs` keeps the text of the machine.
+- The editor underlines the name and shows a button such as "Undo “Example”, was “Exampel”". Staff save the old words like
+  any other change, and the same suggestion does not come back.
+- A corrected name is text of the machine. A person who saves the transcript does not teach it to
+  `mediaTranscriptNames/list`.
+
+For the drafts from before this step, `scripts/correct-transcript-names.mjs --project <id>` prints counts, and `--apply`
+marks the drafts for the function. It needs the new Functions first. No video is heard again.
 
 ### Does it get better
 
