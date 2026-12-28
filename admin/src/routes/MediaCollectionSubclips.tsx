@@ -9,6 +9,7 @@ import {
 } from "../lib/media-collections";
 import type { SourceMediaAssetSummary } from "../lib/source-media";
 import { formatMediaDuration } from "../lib/media-format";
+import type { ReportDownloadFailure } from "../lib/media-download";
 
 import { VideoPoster, VideoPreview } from "./SourceMediaLibrary";
 import { failureMessage } from "../lib/upload-failure";
@@ -30,6 +31,7 @@ export function MediaCollectionSubclips({
   navigationBlocked,
   onKeepNavigation,
   onDiscardNavigation,
+  onDownloadFailure,
 }: {
   items: readonly MediaCollectionSubclip[];
   collectionId: string;
@@ -44,6 +46,7 @@ export function MediaCollectionSubclips({
   navigationBlocked: boolean;
   onKeepNavigation: () => void;
   onDiscardNavigation: () => void;
+  onDownloadFailure: ReportDownloadFailure;
 }) {
   const [opened, setOpened] = useState<Awaited<ReturnType<typeof openMediaCollectionSubclip>>>();
   const [pending, setPending] = useState<string>();
@@ -176,6 +179,7 @@ export function MediaCollectionSubclips({
           navigationBlocked={navigationBlocked}
           onKeepNavigation={onKeepNavigation}
           onDiscardNavigation={onDiscardNavigation}
+          onDownloadFailure={onDownloadFailure}
         />
       ) : null}
     </section>

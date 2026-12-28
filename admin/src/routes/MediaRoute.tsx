@@ -1875,6 +1875,7 @@ export function MediaLibrarySurface({
           historyLayer={!activeImageViewer.permalinkId}
           asset={imageViewerAsset}
           getIdToken={getIdToken}
+          onDownloadFailure={downloads.report}
           steppingOrder={activeImageViewer.order}
           onStep={(asset) => {
             viewerGeneration.current += 1;
