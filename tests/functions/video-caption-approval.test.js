@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import contract from "../../functions/lib/video-transcript-contract.js";
+import captionFiles from "../../functions/lib/transcript-captions.js";
 import jobs from "../../functions/lib/video-transcript-job.js";
 import processorModule from "../../functions/lib/video-transcript-processor.js";
 import cueModule from "../../functions/lib/video-caption-cues.js";
@@ -85,7 +86,7 @@ describe("caption approval", () => {
   it("approves the exact version the editor read and delivers only that file", async () => {
     const read = await call("get", {});
     const version = read.body.transcript.captionVersion;
-    expect(version).toBe(contract.captionVersion(segments, job.speakerNames));
+    expect(version).toBe(captionFiles.captionVersion(segments, job.speakerNames));
     expect(read.body.transcript.captionApproval).toBeNull();
 
     const refused = await downloadApproved();
@@ -102,7 +103,7 @@ describe("caption approval", () => {
     const delivered = await downloadApproved();
     expect(delivered.statusCode).toBe(200);
     const stored = [...objects.entries()].find(([key]) => key.includes(`.captions-${version}.vtt/`));
-    expect(stored?.[1]).toBe(contract.transcriptVtt(segments, job.speakerNames));
+    expect(stored?.[1]).toBe(captionFiles.transcriptVtt(segments, job.speakerNames));
   });
 
   it("delivers the approved version as SCC and Timed Text and refuses other caption formats", async () => {
@@ -110,7 +111,7 @@ describe("caption approval", () => {
     for (const format of broadcast) expect((await call("download", { format })).statusCode).toBe(409);
     expect((await call("download", { format: "dfxp-approved" })).statusCode).toBe(400);
 
-    const version = contract.captionVersion(segments, job.speakerNames);
+    const version = captionFiles.captionVersion(segments, job.speakerNames);
     await approve(version);
     for (const format of broadcast) expect((await call("download", { format })).statusCode).toBe(200);
     const stored = extension => [...objects.entries()].find(([key]) => key.includes(`.captions-${version}.${extension}/`))?.[1];
@@ -120,7 +121,7 @@ describe("caption approval", () => {
   });
 
   it("records one approval when the same version is approved repeatedly or at once", async () => {
-    const version = contract.captionVersion(segments, job.speakerNames);
+    const version = captionFiles.captionVersion(segments, job.speakerNames);
     const results = await Promise.all([approve(version), approve(version)]);
     const again = await approve(version);
     expect([...results, again].map(result => result.statusCode)).toEqual([200, 200, 200]);
@@ -130,7 +131,7 @@ describe("caption approval", () => {
   });
 
   it("refuses a version that is not the saved one", async () => {
-    const stale = contract.captionVersion([{ ...segments[0], text: "Older text." }], job.speakerNames);
+    const stale = captionFiles.captionVersion([{ ...segments[0], text: "Older text." }], job.speakerNames);
     const result = await approve(stale);
     expect(result.statusCode).toBe(409);
     expect((await jobRef.get()).data().captionApproval).toBeUndefined();
@@ -139,7 +140,7 @@ describe("caption approval", () => {
   });
 
   it("drops the approval when a correction is saved and refuses delivery until the new version is approved", async () => {
-    await approve(contract.captionVersion(segments, job.speakerNames));
+    await approve(captionFiles.captionVersion(segments, job.speakerNames));
     const edited = await call("edit", { revision: 0, segments: [{ index: 0, text: "Welcome back." }] });
     expect(edited.statusCode).toBe(200);
     expect(edited.body.transcript.captionApproval).toBeNull();
@@ -147,14 +148,14 @@ describe("caption approval", () => {
     expect((await downloadApproved()).statusCode).toBe(409);
 
     const version = edited.body.transcript.captionVersion;
-    expect(version).toBe(contract.captionVersion([{ ...segments[0], text: "Welcome back." }], job.speakerNames));
+    expect(version).toBe(captionFiles.captionVersion([{ ...segments[0], text: "Welcome back." }], job.speakerNames));
     expect((await call("edit", { revision: 1, approveCaptions: version })).statusCode).toBe(200);
     expect((await downloadApproved()).statusCode).toBe(200);
   });
 
   it("drops the approval and keeps the transcript review when a caption moves", async () => {
     await call("edit", { revision: 0, reviewed: true });
-    const version = contract.captionVersion(segments, job.speakerNames);
+    const version = captionFiles.captionVersion(segments, job.speakerNames);
     await call("edit", { revision: 1, approveCaptions: version });
     const moved = await call("edit", { revision: 1, captions: [{ index: 0, cue: 0, position: "top-center" }] });
     expect(moved.statusCode).toBe(200);
@@ -178,7 +179,7 @@ describe("caption approval", () => {
   });
 
   it("keeps the approval when a review record changes nothing in the captions", async () => {
-    const version = contract.captionVersion(segments, job.speakerNames);
+    const version = captionFiles.captionVersion(segments, job.speakerNames);
     await approve(version);
     expect((await call("edit", { revision: 0, reviewed: true })).statusCode).toBe(200);
     expect((await jobRef.get()).data()).toMatchObject({ editRevision: 1, captionApproval: { contentHash: version } });

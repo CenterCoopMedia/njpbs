@@ -2,7 +2,7 @@ import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import captionsModule from "../../functions/lib/public-video-captions.js";
-import contract from "../../functions/lib/video-transcript-contract.js";
+import captionFiles from "../../functions/lib/transcript-captions.js";
 import jobs from "../../functions/lib/video-transcript-job.js";
 import renditions from "../../functions/lib/source-media-rendition.js";
 import withdrawal from "../../functions/lib/public-video-withdrawal.js";
@@ -28,7 +28,7 @@ async function approve(text, { id = "english", languageCode = "en-US", approvedA
   transcripts.set(`${id}-${assetId}`, segments);
   await jobRef(id).set({ assetId, sourceId: asset.sourceId, sourceObjectKey: asset.objectKey,
     sourceObjectVersionId: asset.objectVersionId, sourceSizeBytes: asset.sizeBytes, languageCode, phase: "ready",
-    captionApproval: { contentHash: contract.captionVersion(segments, {}), approvedAt, approvedBy: "staff" }, ...job });
+    captionApproval: { contentHash: captionFiles.captionVersion(segments, {}), approvedAt, approvedBy: "staff" }, ...job });
   await setMark();
 }
 
@@ -82,7 +82,7 @@ describe("captions of a public video", () => {
     expect(record.operation).toBeUndefined();
     expect(record.media.captions).toEqual([{ url: expect.stringMatching(HASH), language: "en-US" }]);
     expect(objects.get(record.media.captions[0].url)).toMatchObject({ ContentType: "text/vtt; charset=utf-8",
-      Body: contract.transcriptVtt(passages("Welcome to the program."), {}) });
+      Body: captionFiles.transcriptVtt(passages("Welcome to the program."), {}) });
     expect(migrate).toHaveBeenCalledWith({ firestore, assetId, media: record.media });
     expect(await withdrawn()).toEqual([]);
     expect(await mark()).toBeUndefined();

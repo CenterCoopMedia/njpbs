@@ -5,6 +5,7 @@ import sax from "sax";
 import { fromParser } from "imsc/doc.js";
 import { generateISD } from "imsc/isd.js";
 import contract from "../../functions/lib/video-transcript-contract.js";
+import captionFiles from "../../functions/lib/transcript-captions.js";
 import cueModule from "../../functions/lib/video-caption-cues.js";
 import formats from "../../functions/lib/caption-broadcast-formats.js";
 import editModule from "../../functions/lib/caption-edits.js";
@@ -32,7 +33,7 @@ describe("caption edits", () => {
   it("keeps moved, retimed and sound captions in the VTT, SCC and Timed Text fixture files", () => {
     const edited = edit(patches);
     const cues = cueModule.captionCues(edited);
-    expect(contract.transcriptVtt(edited, names)).toBe(fixture("edited-captions.vtt"));
+    expect(captionFiles.transcriptVtt(edited, names)).toBe(fixture("edited-captions.vtt"));
     expect(formats.captionScc(cues)).toBe(fixture("edited-captions.scc"));
     expect(formats.captionTtml(cues, { label, languageCode: "en-US" })).toBe(fixture("edited-captions.ttml"));
   });
@@ -56,13 +57,13 @@ describe("caption edits", () => {
   });
 
   it("changes the caption version, and gives the first version again when the caption is put back", () => {
-    const first = contract.captionVersion(segments, names);
+    const first = captionFiles.captionVersion(segments, names);
     const target = { index: music.index, cue: music.cue };
     for (const change of [{ position: "top-center" }, { sound: true }, { startMs: 15100, endMs: 16900 }]) {
       const edited = edit([{ ...target, ...change }]);
-      expect(contract.captionVersion(edited, names)).not.toBe(first);
+      expect(captionFiles.captionVersion(edited, names)).not.toBe(first);
       expect(edit([target], edited)).toEqual(segments);
-      expect(contract.captionVersion(edit([target], edited), names)).toBe(first);
+      expect(captionFiles.captionVersion(edit([target], edited), names)).toBe(first);
     }
     expect(() => edit([{ ...target, position: "bottom-center", sound: false, startMs: 15000, endMs: 17000 }])).toThrow(
       "Transcript edit has no changes",
@@ -73,7 +74,7 @@ describe("caption edits", () => {
     const [cough] = edit([{ index: 0, cue: 0, sound: true }], [
       { speaker: "spk_0", startSeconds: 1, endSeconds: 2, text: "door slams" },
     ]);
-    expect(contract.transcriptVtt([cough], names)).toContain("\n<c.sound>[door slams]</c>\n");
+    expect(captionFiles.transcriptVtt([cough], names)).toContain("\n<c.sound>[door slams]</c>\n");
     expect(contract.transcriptSrt([cough])).toContain("\n[door slams]\n");
     const ttml = formats.captionTtml(cueModule.captionCues([cough]), { label });
     expect(ttml).toContain(' ttm:role="sound"');

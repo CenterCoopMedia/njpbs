@@ -372,7 +372,7 @@ const onPublicVideoCaptionWrite = onDocumentWritten(
       r2: defaultR2,
       readTranscript: (job) => {
         const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
-        return createVideoTranscriptProcessor(require("./video-transcripts").transcriptConfig(), {
+        return createVideoTranscriptProcessor(require("./video-transcript-config").transcriptConfig(), {
           firestore: db,
         }).read(job);
       },

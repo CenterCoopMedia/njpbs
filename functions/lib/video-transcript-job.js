@@ -11,7 +11,8 @@ const { parseSourceMediaAsset, SourceMediaValidationError } = require("./source-
 const { isOtherViewingCopy } = require("./source-media-rendition");
 const { assertTranscriptAuthority, objectKeyWithinSource } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
-const { captionVersion, ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
+const { ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
+const { captionVersion } = require("./transcript-captions");
 
 const {
   variantId,

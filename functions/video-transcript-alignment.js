@@ -10,7 +10,7 @@ const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { getTranscriptJob } = require("./lib/video-transcript-job");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const alignment = require("./lib/video-transcript-alignment-job");
-const { transcriptConfig } = require("./video-transcripts");
+const { transcriptConfig } = require("./video-transcript-config");
 
 function unavailable() {
   return Object.assign(new Error("Transcript alignment is not available"), { status: 503 });

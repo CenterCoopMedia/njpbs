@@ -9,7 +9,7 @@ const { createVideoSearchShardStorage } = require("./lib/video-search-shard-stor
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const { readAssetCorpus } = require("./video-search-corpus");
 const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
-const { transcriptConfig } = require("./video-transcripts");
+const { transcriptConfig } = require("./video-transcript-config");
 
 function createSearchShardWorker(dependencies = {}) {
   const firestore = dependencies.firestore ?? db;

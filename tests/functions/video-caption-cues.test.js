@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import captions from '../../functions/lib/video-caption-cues.js';
 import contract from '../../functions/lib/video-transcript-contract.js';
+import captionFiles from '../../functions/lib/transcript-captions.js';
 import clips from '../../functions/lib/clip-transcript-export.js';
 
 // Paragraph-shaped provider output reproduces the caption shown in Jules's report.
@@ -60,7 +61,7 @@ describe('distribution caption cues', () => {
       { speaker: 'unknown', startSeconds: 2, endSeconds: 3, text: '<Door closes>', overlappingSpeech: true },
     ];
     const names = { spk_0: 'Host & guest' };
-    const draft = contract.transcriptVtt(segments, names, { draft: true });
+    const draft = captionFiles.transcriptVtt(segments, names, { draft: true });
     expect(draft).toBe([
       'WEBVTT',
       'NOTE Draft captions. Review before publishing.',
@@ -71,7 +72,7 @@ describe('distribution caption cues', () => {
       '3\n00:00:04.000 --> 00:00:04.750\n<v Host &amp; guest>second</v>',
     ].join('\n\n') + '\n');
     expect(draft.replace(/^NOTE .+\n\n/gm, '')).toBe(contract.transcriptExports(segments, names).vtt);
-    expect(() => contract.transcriptVtt([], names, { draft: true })).toThrow(/no timed text/);
+    expect(() => captionFiles.transcriptVtt([], names, { draft: true })).toThrow(/no timed text/);
   });
 
   it('keeps corrected words with estimated cue times when alignment is missing or stale', () => {

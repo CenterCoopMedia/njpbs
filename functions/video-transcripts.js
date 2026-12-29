@@ -4,7 +4,6 @@ const { randomUUID } = require("node:crypto");
 const { errorLogFields } = require("./lib/error-log-fields");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
-const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { markCleanup } = require("./lib/video-transcript-audio-runtime");
@@ -14,9 +13,9 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { verifyAppCheckUnlessAutomation } = require("./lib/automation-accounts");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { authorizeMediaSource } = require("./lib/media-sources");
-const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
+const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
+const { transcriptConfig } = require("./video-transcript-config");
 const {
-  APPROVED_CAPTION_FILES,
   MAX_EDIT_REQUEST_BYTES,
   parseTranscriptEdit,
   applyTranscriptEdit,
@@ -25,6 +24,7 @@ const {
   transcriptSummary,
   transcriptPage,
 } = require("./lib/video-transcript-contract");
+const { APPROVED_CAPTION_FILES } = require("./lib/transcript-captions");
 const {
   TRANSCRIPT_JOBS,
   requestTranscript,
@@ -54,41 +54,7 @@ const {
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { routePaidFallback } = require("./lib/video-transcript-paid-fallback");
 
-const LOCAL_ENABLED = defineString("CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED", { default: "false" });
-const FALLBACK_ENABLED = defineString("CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED", { default: "false" });
-const ALIGNMENT_ENABLED = defineString("CMS_MEDIA_TRANSCRIPT_ALIGNMENT_ENABLED", { default: "false" });
-const ALIGNMENT_MODEL_REPOSITORY = defineString("CMS_MEDIA_TRANSCRIPT_ALIGNMENT_MODEL_REPOSITORY", { default: "" });
-const ALIGNMENT_MODEL_REVISION = defineString("CMS_MEDIA_TRANSCRIPT_ALIGNMENT_MODEL_REVISION", { default: "" });
-const ALIGNMENT_CACHE_SHA256 = defineString("CMS_MEDIA_TRANSCRIPT_ALIGNMENT_CACHE_SHA256", { default: "" });
 const { routeLocalFallback } = require("./lib/video-transcript-worker");
-const ENABLED = defineString("CMS_MEDIA_TRANSCRIPT_PROCESSING_ENABLED", { default: "false" });
-const CONTROL_ROLE = defineString("CMS_MEDIA_TRANSCRIPT_CONTROL_ROLE_ARN", { default: "" });
-const DATA_ROLE = defineString("CMS_MEDIA_TRANSCRIPT_DATA_ROLE_ARN", { default: "" });
-const AUDIO_ENABLED = defineString("CMS_MEDIA_TRANSCRIPT_AUDIO_ENABLED", { default: "false" });
-const AUDIO_FUNCTION = defineString("CMS_MEDIA_TRANSCRIPT_AUDIO_FUNCTION_ARN", { default: "" });
-const AUDIO_ARTIFACT = defineString("CMS_MEDIA_TRANSCRIPT_AUDIO_ARTIFACT_SHA256", { default: "" });
-
-function transcriptConfig() {
-  const aws = runtimeAwsConfig();
-  return {
-    ...aws,
-    enabled: ENABLED.value() === "true",
-    localEnabled: LOCAL_ENABLED.value() === "true",
-    fallbackEnabled: FALLBACK_ENABLED.value() === "true",
-    bucket: aws.renditionBucket,
-    audioEnabled: AUDIO_ENABLED.value() === "true",
-    audioFunctionArn: AUDIO_FUNCTION.value(),
-    audioArtifactSha256: AUDIO_ARTIFACT.value(),
-    alignmentEnabled: ALIGNMENT_ENABLED.value() === "true",
-    alignmentModelRepository: ALIGNMENT_MODEL_REPOSITORY.value(),
-    alignmentModelRevision: ALIGNMENT_MODEL_REVISION.value(),
-    alignmentCacheSha256: ALIGNMENT_CACHE_SHA256.value(),
-    accountId: aws.renditionExpectedBucketOwner,
-    source: runtimeRegistry().get("video-library"),
-    controlRoleArn: CONTROL_ROLE.value(),
-    dataRoleArn: DATA_ROLE.value(),
-  };
-}
 
 function configured(config) {
   return config?.bucket && config.accountId && config.controlRoleArn && config.dataRoleArn && config.source;
@@ -621,5 +587,4 @@ module.exports = {
   onTranscriptDraftSwitchWrite,
   createTranscriptHandler,
   processTranscriptTick,
-  transcriptConfig,
 };
