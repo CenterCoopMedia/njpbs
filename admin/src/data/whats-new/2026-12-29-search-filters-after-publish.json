@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "title": "Search filters load again when the search index changes",
+  "body": "When a reader opened the search page just as a publish changed the search index, the page could say that the filters could not load. The page now reads the filters a second time, as it does for the search.",
+  "prs": []
+}

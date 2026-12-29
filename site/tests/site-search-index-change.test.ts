@@ -2,7 +2,15 @@ import { afterEach, expect, it, vi } from "vitest";
 
 // Pagefind keeps the index that it loaded first. A publish removes the files of that index.
 // The site can name the old index until a read of a file that is gone.
-const site = vi.hoisted(() => ({ entry: "first", files: "first", stays: false, loaded: "", restarts: 0, searches: 0 }));
+const site = vi.hoisted(() => ({
+  entry: "first",
+  files: "first",
+  stays: false,
+  loaded: "",
+  restarts: 0,
+  searches: 0,
+  filterReads: 0,
+}));
 vi.mock("/pagefind/pagefind.js", () => ({
   destroy: async () => {
     site.restarts += 1;
@@ -10,6 +18,11 @@ vi.mock("/pagefind/pagefind.js", () => ({
   },
   filters: async () => {
     site.loaded ||= site.entry;
+    site.filterReads += 1;
+    if (site.loaded !== site.files) {
+      if (!site.stays) site.entry = site.files;
+      throw new Error("invalid gzip data");
+    }
     return {};
   },
   search: async () => {
@@ -76,4 +89,15 @@ it("searches in the present index when a publish replaced the one that the page 
   expect(root.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(false);
   site.stays = false;
   await finds("fourth");
+  // A page that opens while the site names an index whose files are gone reads its filters a second time.
+  site.files = "fifth";
+  site.filterReads = 0;
+  const opened = root.cloneNode(true) as HTMLElement;
+  opened.querySelector("input")!.value = "";
+  opened.querySelector<HTMLElement>("[data-search-recovery]")!.hidden = true;
+  mountSiteSearch(opened);
+  await vi.waitFor(() => expect(site.filterReads).toBe(2));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(opened.querySelector("[data-search-filter-status]")!.textContent).toBe("");
+  expect(opened.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(true);
 });

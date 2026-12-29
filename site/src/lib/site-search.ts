@@ -75,15 +75,16 @@ const ENTRY_LIMIT_MS = 2_000;
 /** Result files stop here, so the page can still show the files that are ready. */
 const RESULT_FILES_LIMIT_MS = 8_000;
 
-async function searchPresentIndex(term: string, filters: Record<string, string>) {
+async function usePresentIndex<T>(use: (index: SearchIndex) => Promise<T>): Promise<T> {
   let start: number | undefined;
   const run = async () => {
     const index = await loadPresentIndex(start);
     start = indexStarts;
-    return Object.keys(filters).length ? index.search(term || null, { filters }) : index.search(term);
+    return use(index);
   };
   // The site can name the old index for some seconds after its files are gone. The failed read of an old
-  // file ends that, so the second try gets the present index.
+  // file ends that, so the second try gets the present index. A new start for one reader also stops the
+  // read of another, so the filters need the second try too.
   return run().catch(run);
 }
 
@@ -94,7 +95,9 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
   });
   expired.catch(() => {});
   try {
-    const search = await searchPresentIndex(term, filters);
+    const search = await usePresentIndex((index) =>
+      Object.keys(filters).length ? index.search(term || null, { filters }) : index.search(term),
+    );
     const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
     const results: SearchResult[] = [];
     let next = 0;
@@ -458,8 +461,7 @@ export function mountSiteSearch(root: HTMLElement): void {
   // The form is visible before this script runs; this marks its controls as wired.
   root.dataset.searchReady = "";
   if (filterGroup) {
-    void loadPresentIndex()
-      .then((index) => index.filters())
+    void usePresentIndex((index) => index.filters())
       .then((filters) => {
         if (archiveLink) archiveLink.hidden = !spotlightSearch && !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];
         for (const select of filterSelects) {
