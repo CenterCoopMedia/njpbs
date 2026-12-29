@@ -116,6 +116,9 @@ describe('the same spelling in the rest of the draft', () => {
     ['the first word in single quotes', one, [first], "He asked, 'Exampel will go?'", null],
     ['a possessive before the name', one, [first], "The Samples' Exampel left.", "The Samples' Example left."],
     ['two new names for one spelling', [change('Exampel', 'Ada Example', 0), change('Exampel', 'Ben Example', 1)], [first, first], 'We saw Exampel.', null],
+    ['two people with one last name', [change('Ada Exampel', 'Ada Example', 0), change('Exampel', 'Ben Example', 1)], ['We met Ada Exampel here.', first], 'We saw Exampel.', null],
+    ['the full and the last name of one person', [change('Ada Exampel', 'Ada Example', 0), change('Exampel', 'Example', 1)], ['We met Ada Exampel here.', first],
+      'We saw Ada Exampel and Exampel.', 'We saw Ada Example and Example.'],
     ['a sentence that ends in "no"', one, [first], 'He said No. Exampel left.', null],
     ['lower case with one correction', [change('exampel', 'Example', 0)], ['We met exampel here.'], 'An exampel came.', null],
     ['lower case with two in capitals', two, [first, first], 'An exampel came.', null],
@@ -152,6 +155,13 @@ describe('the same spelling in the rest of the draft', () => {
   ])('leaves a last name that is right for another person from %s', (_, options) => {
     const text = 'Then Ben Exampel met Exampel.';
     expect(textsAfter([first, first, text], two, options).at(-1)).toBe(text);
+  });
+
+  it.each([
+    [{ video: { description: 'With Gov. Ada Exampel.' } }], [{ knownNames: ['Ada Exampel Jr.'] }],
+  ])('leaves a full name that people wrote with a title or "Jr.": %j', options => {
+    const text = 'Then Ada Exampel left.';
+    expect(textsAfter(['We met Ada Exampel here.', text], [change('Ada Exampel', 'Ada Example', 0)], options).at(-1)).toBe(text);
   });
 
   it('leaves two words of another name together', () => {

@@ -139,7 +139,7 @@ function spellingsOf(segments, sure) {
  *   and a passage in capitals need two, because there the capital letter shows no name.
  * - A mention in lower case needs two, and one of them in lower case. Some wrong spellings are ordinary words.
  * - A spelling that has a suggestion or a correction with another last name anywhere in the draft stays.
- * - A spelling that got two different new names stays: "Ada Example" and "Ben Example" can both be in the draft.
+ * - A spelling stays when it, or a longer one with it, got the names of two people, such as "Ada Example" and "Ben Example".
  * - A spelling that people wrote as a name for the video, or that is a known last name, can be right, so it stays.
  * - A mention with a word beside it stays when people wrote the two words together: they are the name of somebody else.
  * - A correction with `places` is no sign for the next one, so the same step again finds nothing.
@@ -161,14 +161,15 @@ function repeatedNames(segments, sure, suggestions, asset, knownNames = []) {
   const inFileName = lettersOf(asset.originalName ?? "");
   const typed = [asset.name, asset.description, asset.credit].flatMap(namesIn);
   const names = [...typed, ...inFileName, ...asset.tags, ...knownNames];
-  const rightNames = new Set(names.flatMap((name) => [keysOf(name), keysOf(signOf(name))]));
+  const rightNames = new Set(names.flatMap((name) => [name, coreWords(name).join(" "), signOf(name)].map(keysOf)));
   const isWrittenTogether = (...words) =>
     words.every(Boolean) && written.some((text) => text.includes(keysOf(words.join(" "))));
   const taken = changesIn(segments, sure);
   const found = new Map();
   for (const { from: spelling, to, passages, isSmall } of spellings) {
     if (rightNames.has(keysOf(spelling))) continue;
-    if (spellings.some((other) => other.to !== to && keysOf(other.from) === keysOf(spelling))) continue;
+    const isOtherName = (name) => !keysOf(name).includes(keysOf(to)) && !keysOf(to).includes(keysOf(name));
+    if (spellings.some((other) => canOverlap(other.from, spelling) && isOtherName(other.to))) continue;
     if (others.some((other) => canOverlap(other.from, spelling) && signOf(other.to) !== signOf(to))) continue;
     const isProven = passages.size > 1;
     segments.forEach(({ text }, index) => {
