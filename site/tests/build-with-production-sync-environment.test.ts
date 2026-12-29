@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
-import { DIMENSIONS } from "../../packages/browser-search/contracts";
+import { DIMENSIONS, MAX_DOCUMENTS } from "../../packages/browser-search/contracts";
 import { withoutWithdrawnPosts } from "../../workers/src/withdrawn-post-lists";
 
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
@@ -276,19 +276,23 @@ describe("production-sync build environment", () => {
       expect(JSON.parse(cold).passages.every(({ vector }: { vector: unknown }) => typeof vector === "string")).toBe(
         true,
       );
-      // Search cannot load more than 10,000 passages. It then keeps what it had, without the withdrawn page.
+      // Search cannot load more than MAX_DOCUMENTS passages. It then keeps what it had, without the withdrawn page.
       const tooLarge = await configure();
       await rm(path.join(directory, "edit"), { recursive: true });
-      const links = Array.from({ length: 10_001 }, (_, number) => ({ path: `/l/${number}/`, title: "L", text: "New" }));
+      const links = Array.from({ length: MAX_DOCUMENTS }, (_, number) => ({
+        path: `/l/${number}/`,
+        title: "L",
+        text: "New",
+      }));
       await writeFile(path.join(directory, "search/content-links.json"), JSON.stringify(links));
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       const kept = JSON.parse(await render(tooLarge));
       expect(kept.passages.map((passage: { url: string }) => passage.url)).toEqual(["/moved/"]);
       expect(error).toHaveBeenLastCalledWith(
-        "The search file does not load: invalid_documents. Search keeps 1 of 10002 passages.",
+        `The search file does not load: invalid_documents. Search keeps 1 of ${MAX_DOCUMENTS + 1} passages.`,
       );
       const nothingBefore = meaningSearchIndex();
-      expect(JSON.parse(await render(nothingBefore)).passages).toHaveLength(10_002);
+      expect(JSON.parse(await render(nothingBefore)).passages).toHaveLength(MAX_DOCUMENTS + 1);
       expect(error).toHaveBeenLastCalledWith(
         "The search file does not load: invalid_documents. Search by meaning is off.",
       );
