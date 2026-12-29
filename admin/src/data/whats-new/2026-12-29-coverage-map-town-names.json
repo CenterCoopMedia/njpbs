@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "improved",
+  "title": "Larger town names on the coverage map on phones",
+  "body": "On a phone, the town names on the coverage map are now easier to read. New York City has a new place above the WNET name, so it stays inside the map. No town name touches a station name, also when a reader selects a station.",
+  "prs": []
+}

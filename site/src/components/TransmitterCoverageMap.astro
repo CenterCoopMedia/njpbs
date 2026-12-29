@@ -177,7 +177,7 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
 
         <g class="coverage-map__places" aria-hidden="true">
           {coveragePlaceLabels.map((place) => (
-            <g>
+            <g data-place={place.label}>
               <circle cx={place.x} cy={place.y} r="2.5" />
               <text
                 x={place.x + (place.anchor === "start" ? 8 : -8)}
@@ -1216,16 +1216,25 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
        leaves room for the full-power names. The list below the map names the
        other stations, and the map names each one when a reader selects it. */
     .coverage-site text { font-size: 30px; stroke-width: 7; }
-    .coverage-map__places text { font-size: 26px; }
+    /* A town name is at least 13 px on a phone. */
+    .coverage-map__places text { font-size: 32px; }
+    @media (max-width: 24rem) { .coverage-map__places text { font-size: 35px; } }
+    @media (max-width: 22rem) { .coverage-map__places text { font-size: 39px; } }
+    /* Beside its dot this name leaves the map, so it stands above the WNET name. */
+    .coverage-map__places [data-place="New York City"] text { text-anchor: end; transform: translate(190px, -77px); }
+    .coverage-map__places [data-place="Philadelphia"] text { transform: translateY(12px); }
     .coverage-site:is(.coverage-tone--nj-low, .coverage-tone--nj-coming):not([data-selected]) text,
     .coverage__map:has(.coverage-site[data-selected]:is(.coverage-tone--nj-low, .coverage-tone--nj-coming))
       .coverage-site:not([data-selected]) text { display: none; }
-    /* At this size, five names need another place beside their markers. */
+    /* At this size, eight names need another place beside their markers. */
     .coverage-site[data-site-id="wnet"] text { transform: translateY(-20px); }
     .coverage-site[data-site-id="lehigh-valley"] text { text-anchor: middle; transform: translate(60px, 36px); }
     .coverage-site[data-site-id="coming-yardville"] text { transform: translateY(4px); }
-    .coverage-site[data-site-id="coming-barnegat"] text { text-anchor: end; transform: translateX(-34px); }
+    .coverage-site[data-site-id="coming-barnegat"] text { text-anchor: end; transform: translate(-34px, 8px); }
     .coverage-site[data-site-id="coming-shrewsbury"] text { text-anchor: end; transform: translate(-10px, -24px); }
+    .coverage-site[data-site-id="coming-passaic"] text { text-anchor: end; transform: translateX(-34px); }
+    .coverage-site[data-site-id="coming-brigantine"] text { transform: translateY(-40px); }
+    .coverage-site[data-site-id="coming-woodbine"] text { transform: translateY(46px); }
     .coverage__site-list { grid-template-columns: 1fr; }
     .coverage__key p { flex-basis: 100%; }
     .coverage__selected dl div { align-items: baseline; }
