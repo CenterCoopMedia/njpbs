@@ -223,13 +223,31 @@ When two suggestions share a word of the text and give it different last names, 
 - Only the words of the name change. Times and speakers stay, and a passage in capitals gets the name in capitals.
 - The corrected text is a new revision in `editedOutputs`. `correctedRevision` tells it from the edit of a person, so a new
   run can still replace the draft. `correctedNames` keeps the old words, and `outputs` keeps the text of the machine.
-- The editor underlines the name and shows a button such as "Undo “Example”, was “Exampel”". Staff save the old words like
-  any other change, and the same suggestion does not come back.
+- The editor underlines the name and shows a button such as "Undo “Example”, was “Exampel”" for each old spelling in a
+  passage. It changes no other passage. Staff save the old words like any other change, and the same suggestion does not
+  come back.
 - A corrected name is text of the machine. A person who saves the transcript does not teach it to
   `mediaTranscriptNames/list`.
 
-For the drafts from before this step, `scripts/correct-transcript-names.mjs --project <id>` prints counts, and `--apply`
-marks the drafts for the function. It needs the new Functions first. No video is heard again.
+A suggestion belongs to one passage, so other passages can keep the same wrong spelling. `repeatedNames` in the same file
+puts the name there too, in the same step. It looks for the same letters as whole words, whatever their capitals:
+
+- One corrected passage is enough for a mention with a capital letter inside a sentence.
+- Two corrected passages are needed for the first word of a sentence and for a passage in capitals.
+- A mention in lower case needs two, and one of them in lower case, because some wrong spellings are ordinary words.
+- The spelling stays when any correction or suggestion of the draft gives it another last name, or when corrections
+  give it, or a longer spelling with it, the names of two people, such as "Ada Example" and "Ben Example".
+- The spelling stays when people wrote it as a name for the video or as a word of its file name, or when it is a last
+  name in `knownNames`.
+- A mention stays when the text of the video or `knownNames` has it together with the word beside it, because then it is a
+  part of the name of somebody else. It also stays beside another name when the new name has more words than the old one.
+- Two spellings of one name are two rules. A name that this rule put in is no sign for another one.
+
+For the drafts from before this step, and for drafts that are corrected in part, `scripts/correct-transcript-names.mjs
+--project <id>` prints counts, and `--apply` marks the drafts for the function. `draftsToRepeat` counts the corrected
+drafts where the function has not yet looked for the same spelling in the other passages. The function writes the number
+of these mentions as `mentions` into `mediaTranscriptNameChecks/<transcript id>`, and the command prints their sum. It
+needs the new Functions first. No video is heard again.
 
 ### Does it get better
 

@@ -192,6 +192,17 @@ const crossesSentence = (text) =>
     .slice(0, -1)
     .some((word) => /[.!?]["'”’)]*$/u.test(word) && !TITLES.has(nameKey(word)) && !/^(?:\p{Lu}\.)+$/u.test(word));
 
+// These also end a sentence: "He said no. Example left."
+const LAST_WORDS = words("no jr sr");
+/** Whether the word after this text is the first one of a sentence. The full stop of "Gov." and of "J." ends none. */
+function opensSentence(before) {
+  const [, word, signs] = before.match(/([\p{L}\p{N}]*)([^\p{L}\p{N}]*)$/u);
+  const key = word.toLowerCase();
+  const isTitle = /^\p{Lu}/u.test(word) && TITLES.has(key) && !LAST_WORDS.has(key);
+  const isShortened = /^\.\s*$/u.test(signs) && (isTitle || /^\p{Lu}$/u.test(word));
+  return !word || (!isShortened && /[.!?…:\n"“”‘«¿¡]|(?:^|\s)'$/u.test(signs));
+}
+
 /** Whether both are forms of one ordinary word, such as "funding" and "Fund", or "new" and "News". */
 function isFormOf(from, to) {
   if (isAcronym(from)) return false;
@@ -504,6 +515,7 @@ module.exports = {
   isHeadline,
   isPeopleOf,
   isOtherWord,
+  opensSentence,
   unique,
   namesIn,
   saysWords,

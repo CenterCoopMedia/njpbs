@@ -640,7 +640,7 @@ function transcriptPage(job, segments, cursor) {
             segment.text,
             withHeardNames(segment.text, nameSuggestions(segment.text, known), close),
             heard.filter((name) => name.index === place),
-          ).filter((name) => !wasCorrected(job.correctedNames, place, name));
+          ).filter((name) => !wasCorrected(job.correctedNames, place, name, correctedNames));
       return {
         ...segment,
         index: place,
