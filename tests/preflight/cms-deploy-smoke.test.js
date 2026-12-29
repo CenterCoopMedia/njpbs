@@ -47,19 +47,15 @@ function probeTargets(origin, method, names) {
 const EXPECTED_PROBES = [
   `GET ${BASE_URL}/health`,
   ...probeTargets(BASE_URL, "POST", AUTHENTICATED_POST_FUNCTION_NAMES),
-  ...probeTargets(FUNCTIONS_ORIGIN, "POST", AUTHENTICATED_POST_FUNCTION_NAMES),
-  ...WORKER_FUNCTION_NAMES.flatMap(name => [
-    `POST ${BASE_URL}/${name}`,
-    `POST ${FUNCTIONS_ORIGIN}/${name}`,
-  ]),
-  ...DEVICE_PAIRING_FUNCTION_NAMES.flatMap(name => [
-    `GET ${BASE_URL}/${name}`,
-    `POST ${FUNCTIONS_ORIGIN}/${name}`,
-  ]),
-  ...probeTargets(FUNCTIONS_ORIGIN, "POST", PRIVATE_RPC_FUNCTION_NAMES),
+  ...probeTargets(BASE_URL, "POST", WORKER_FUNCTION_NAMES),
+  ...probeTargets(BASE_URL, "GET", DEVICE_PAIRING_FUNCTION_NAMES),
   `GET ${BASE_URL}/deactivateStaff`,
   ...probeTargets(BASE_URL, "OPTIONS", [
     "deactivateStaff", "submitStaffAccessRequest", "cmsUploadMedia", "cmsSubmitBugReport",
+  ]),
+  ...probeTargets(FUNCTIONS_ORIGIN, "POST", [
+    ...AUTHENTICATED_POST_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES,
+    ...WORKER_FUNCTION_NAMES, ...PRIVATE_RPC_FUNCTION_NAMES,
   ]),
   `HEAD ${FUNCTIONS_ORIGIN}/donationHealth`,
   `GET ${ADMIN_ORIGIN}`,
@@ -543,7 +539,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     };
     await expect(runCmsFunctionSmoke({ baseUrl: BASE_URL, request })).resolves.toEqual({ checked: EXPECTED_PROBES.length });
     expect(peak.get(BASE_URL)).toBe(1);
-    expect(peak.get(FUNCTIONS_ORIGIN)).toBe(4);
+    expect(peak.get(FUNCTIONS_ORIGIN)).toBe(40);
   });
 
   it("passes three consecutive smoke runs with both account IP buckets exhausted", async () => {
@@ -580,7 +576,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
       .rejects.toThrow(`${endpoint} unauthenticated POST returned ${status}; expected 401`);
   });
 
-  it("fails a direct-origin batch when one authorization refusal is missing", async () => {
+  it("starts no new direct-origin probe after one authorization refusal is missing", async () => {
     const originPaths = [];
     const request = async (url, init = {}) => {
       const { origin, pathname } = new URL(url);
@@ -590,7 +586,8 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     };
     await expect(runCmsFunctionSmoke({ baseUrl: BASE_URL, request }))
       .rejects.toThrow("cmsCuezListDestinations direct-origin refusal returned 200; expected 403");
-    expect(originPaths).toEqual(["/cmsCuezStatus", "/cmsCuezListDestinations", "/cmsCuezPrepareExport", "/cmsCuezSendExport"]);
+    expect(originPaths).not.toContain("/donationHealth");
+    expect(originPaths.length).toBeLessThan(AUTHENTICATED_POST_FUNCTION_NAMES.length);
   });
 
   it("refuses a configured functions URL other than the production bare origin", async () => {

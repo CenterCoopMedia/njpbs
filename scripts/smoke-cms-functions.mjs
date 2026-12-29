@@ -454,6 +454,8 @@ export async function runTargetDevCmsFunctionSmoke({ baseUrl, target, request = 
   });
 }
 
+const DIRECT_PROBE_CONCURRENCY = 40;
+
 async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deployedFunctionNames, request, wait }) {
   const deployed = new Set(deployedFunctionNames);
   const authenticatedPostFunctions = AUTHENTICATED_POST_FUNCTION_NAMES.filter((name) => deployed.has(name));
@@ -493,45 +495,12 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
     });
   }
 
-  // Keep the edge requests serial under their shared rate limit. These probes
-  // target separate Functions directly.
-  const originBatchSize = 4;
-  for (let start = 0; start < authenticatedPostFunctions.length; start += originBatchSize) {
-    const endpoints = authenticatedPostFunctions.slice(start, start + originBatchSize);
-    const batch = await Promise.allSettled(
-      endpoints.map((endpoint) =>
-        check({
-          url: endpointUrl(functionsOrigin, endpoint),
-          init: {
-            method: "POST",
-            redirect: "manual",
-            headers: {
-              "content-type": "application/json",
-              origin: adminOrigin,
-            },
-            body: "{}",
-          },
-          expected: 403,
-          label: `${endpoint} direct-origin refusal`,
-        }),
-      ),
-    );
-    const failure = batch.find((result) => result.status === "rejected");
-    if (failure) throw failure.reason;
-  }
-
   for (const endpoint of WORKER_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
     await check({
       url: endpointUrl(baseUrl, endpoint),
       init: { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: "{}" },
       expected: 401,
       label: `${endpoint} unauthenticated worker refusal`,
-    });
-    await check({
-      url: endpointUrl(functionsOrigin, endpoint),
-      init: { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: "{}" },
-      expected: 403,
-      label: `${endpoint} direct-origin refusal`,
     });
   }
 
@@ -541,31 +510,6 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
       init: { method: "GET", redirect: "manual", headers: { origin: adminOrigin } },
       expected: 405,
       label: `${endpoint} GET refusal`,
-    });
-    await check({
-      url: endpointUrl(functionsOrigin, endpoint),
-      init: {
-        method: "POST",
-        redirect: "manual",
-        headers: { "content-type": "application/json", origin: adminOrigin },
-        body: "{}",
-      },
-      expected: 403,
-      label: `${endpoint} direct-origin refusal`,
-    });
-  }
-
-  for (const endpoint of PRIVATE_RPC_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
-    await check({
-      url: endpointUrl(functionsOrigin, endpoint),
-      init: {
-        method: "POST",
-        redirect: "manual",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      },
-      expected: 403,
-      label: `${endpoint} direct-origin refusal`,
     });
   }
 
@@ -657,12 +601,43 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
       label: "cmsSubmitBugReport preflight",
     });
   }
-  await check({
-    url: endpointUrl(functionsOrigin, "donationHealth"),
-    init: { method: "HEAD", redirect: "manual" },
-    expected: 405,
-    label: "donationHealth read-only method boundary",
+
+  // The requests above go through the CMS API one at a time, under its shared
+  // rate limit. These go to separate Functions, and most wait for a cold start.
+  const directRefusal = (endpoint, headers) => ({
+    url: endpointUrl(functionsOrigin, endpoint),
+    init: { method: "POST", redirect: "manual", headers, body: "{}" },
+    expected: 403,
+    label: `${endpoint} direct-origin refusal`,
   });
+  const json = { "content-type": "application/json" };
+  const directProbes = [
+    ...[...AUTHENTICATED_POST_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES]
+      .filter((name) => deployed.has(name))
+      .map((name) => directRefusal(name, { ...json, origin: adminOrigin })),
+    ...[...WORKER_FUNCTION_NAMES, ...PRIVATE_RPC_FUNCTION_NAMES]
+      .filter((name) => deployed.has(name))
+      .map((name) => directRefusal(name, json)),
+    {
+      url: endpointUrl(functionsOrigin, "donationHealth"),
+      init: { method: "HEAD", redirect: "manual" },
+      expected: 405,
+      label: "donationHealth read-only method boundary",
+    },
+  ];
+  // Each cold start takes 1 CPU of the region's limit, which was 200 when
+  // measured with 18 to 48 in use (#2527). After a refusal no new request starts.
+  const failures = [];
+  const next = directProbes.values();
+  await Promise.all(
+    Array.from({ length: DIRECT_PROBE_CONCURRENCY }, async () => {
+      for (const probe of next) {
+        await check(probe).catch((error) => failures.push(error));
+        if (failures.length) return;
+      }
+    }),
+  );
+  if (failures.length) throw failures[0];
   return { checked };
 }
 
