@@ -39,16 +39,15 @@ async function readCatalog(url: URL, read: ReadPublic): Promise<RssCatalog | nul
 }
 
 /** The name and path of each feed, without the entries. The Assets copy of the index can be older than the
- * published feeds, so only a published index counts. Before the first publish with an index, this reads the
- * whole catalog (#1978). */
+ * published feeds, so only a published index counts. Without one, the page keeps its published HTML. */
 async function readFeeds(url: URL, read: ReadPublic): Promise<readonly RssIndexFeed[] | null> {
-  const response = await read(new Request(new URL(RSS_INDEX_PATH, url))).catch(() => null);
-  if (response?.status === 200 && response.headers.has("x-njpbs-background-renderer-sha")) {
-    const index: RssIndex = await response.json();
-    return index.feeds;
+  const response = await read(new Request(new URL(RSS_INDEX_PATH, url)));
+  if (response.status !== 200 || !response.headers.has("x-njpbs-background-renderer-sha")) {
+    await response.body?.cancel();
+    return null;
   }
-  await response?.body?.cancel();
-  return (await readCatalog(url, read))?.feeds ?? null;
+  const index: RssIndex = await response.json();
+  return index.feeds;
 }
 
 function normalizeNewsFeed(response: Response): Response {
