@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { fuseRanks, type createMeaningSearch, type MeaningDocument } from "../../../packages/browser-search";
+import {
+  fuseRanks,
+  MAX_DOCUMENTS,
+  type createMeaningSearch,
+  type MeaningDocument,
+} from "../../../packages/browser-search";
 import { disposeSessionMeaningSearch, sessionMeaningSearch } from "../lib/meaning-search-session";
 import { HttpError, postFunction } from "../lib/functions";
 import { listSourceMedia, type SourceMediaAssetSummary, type SourceMediaQuery } from "../lib/source-media";
@@ -52,8 +57,6 @@ const emptyCoverage = (): Coverage => ({
   assetsUnavailable: 0,
   truncatedAssets: 0,
 });
-const MAX_ENTRIES = 10000;
-const MAX_TEXT = 10 * 1024 * 1024;
 const LOADING = "Loading video search.";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -184,7 +187,6 @@ export function VideoMeaningSearch({
     abort.current = controller;
     const documents: MeaningDocument[] = [];
     const snapshot = cachedVideoSearchCorpus(userId, sourceId);
-    let bytes = 0;
     let prepared = 0;
     let meaningAvailable = true;
     const totals = emptyCoverage();
@@ -215,7 +217,9 @@ export function VideoMeaningSearch({
       try {
         await started;
         while (active && !controller.signal.aborted && meaningAvailable && documents.length > prepared) {
-          const batch = documents.slice(0, prepared + 50);
+          // The worker gets the whole list each time, so batches grow with it. Batches of 50 sent 2.7 million
+          // progress messages for 16,342 passages, and a reopened search took 20 s to get its vectors back.
+          const batch = documents.slice(0, prepared + Math.max(50, prepared >> 3));
           const { encoded } = await client.prepare(batch);
           prepared = batch.length;
           if (active) {
@@ -237,8 +241,7 @@ export function VideoMeaningSearch({
       }
     };
     const add = (entry: Entry) => {
-      if (entries.current.size >= MAX_ENTRIES || bytes + entry.text.length * 2 > MAX_TEXT) return false;
-      bytes += entry.text.length * 2;
+      if (entries.current.size >= MAX_DOCUMENTS) return false;
       entries.current.set(entry.id, entry);
       documents.push({ id: entry.id, text: entry.text });
       return true;
@@ -490,7 +493,6 @@ export function VideoMeaningSearch({
             entries.current.set(entry.id, entry);
             documents.push({ id: entry.id, text: entry.text });
           }
-          bytes = snapshot.entries.reduce((sum, entry) => sum + entry.text.length * 2, 0);
           Object.assign(totals, snapshot.coverage);
           setCoverage(snapshot.coverage);
           setStatus(snapshot.status);

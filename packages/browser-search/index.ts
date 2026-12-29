@@ -12,6 +12,7 @@ export {
   MODEL_ID,
   MODEL_REVISION,
   DIMENSIONS,
+  MAX_DOCUMENTS,
   type MeaningDocument,
   type MeaningMatch,
   type MeaningProgress,
