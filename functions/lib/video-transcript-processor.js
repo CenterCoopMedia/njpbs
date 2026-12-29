@@ -25,12 +25,10 @@ const {
   MAX_RESULT_BYTES,
   normalizeTranscript,
   transcriptExports,
-  transcriptVtt,
-  APPROVED_CAPTION_FILES,
-  approvedCaptionFile,
   transcriptLog,
   transcriptSrt,
 } = require("./video-transcript-contract");
+const { APPROVED_CAPTION_FILES, approvedCaptionFile, transcriptVtt } = require("./transcript-captions");
 const { createTranscriptAudioRuntime } = require("./video-transcript-audio-runtime");
 const { processingChanges } = require("./video-processing-status");
 const { releaseLocalQueue } = require("./video-transcript-local-queue");

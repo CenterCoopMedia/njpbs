@@ -25,7 +25,6 @@ const { can } = require("./lib/rbac");
 const { parseSourceMediaAsset } = require("./lib/source-media-contract");
 const { listNamedStaff, readStaffAccounts } = require("./lib/staff-directory");
 const { requesterName } = require("./lib/video-processing-status");
-const { TRANSCRIPT_JOBS } = require("./lib/video-transcript-job");
 const {
   REVIEWS_COLLECTION: VOICEOVER_REVIEWS_COLLECTION,
   VoiceoverError,
@@ -60,6 +59,7 @@ const {
   timestampIso,
 } = require("./lib/media-feedback");
 
+const TRANSCRIPT_JOBS = "mediaSourceTranscriptJobs";
 const MAX_FEEDBACK_JSON_BYTES = 16 * 1024;
 const ACCESS_DENIED_MESSAGE = "Media feedback access denied";
 const ITEM_UNAVAILABLE_MESSAGE = "Media asset is unavailable";

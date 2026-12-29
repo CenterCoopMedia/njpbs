@@ -1,6 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
-const { transcriptConfig } = require("./video-transcripts");
+const { transcriptConfig } = require("./video-transcript-config");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");

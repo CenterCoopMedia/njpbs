@@ -33,7 +33,7 @@ const { migrateVideoReferences } = require("./source-video-replacement-publicati
 const { pendingPublicRevision, publicCopies } = require("./public-video-references");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sameOriginal } = require("./video-preview-job");
-const { approvedCaptionFile } = require("./video-transcript-contract");
+const { approvedCaptionFile } = require("./transcript-captions");
 
 const CAPTION_MARKS = "cmsPublicVideoCaptions";
 const TRANSCRIPT_JOBS = "mediaSourceTranscriptJobs";

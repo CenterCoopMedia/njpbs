@@ -279,7 +279,7 @@ async function processReplacement({
   now = Date.now(),
   prepareCopy = preparePublicCopy,
   requestTranscript = queueReplacementTranscript,
-  transcriptConfig = require("./video-transcripts").transcriptConfig,
+  transcriptConfig = require("./video-transcript-config").transcriptConfig,
   log = logger,
 }) {
   let record = (await ref.get()).data();

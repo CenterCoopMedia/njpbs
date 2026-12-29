@@ -39,7 +39,7 @@ function transferFor(source) {
 }
 
 function privateAudioFor(firestore = db) {
-  const config = require("./video-transcripts").transcriptConfig();
+  const config = require("./video-transcript-config").transcriptConfig();
   const client = config.controlRoleArn
     ? new S3Client({
         region: config.region,
