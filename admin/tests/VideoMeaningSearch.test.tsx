@@ -10,8 +10,9 @@ import { videoSearchShardStore } from '../src/lib/video-search-shard-cache';
 import { clearMediaSessionCache } from '../src/lib/media-session-cache';
 
 const legacyPostFunction = vi.hoisted(() => vi.fn());
+const browser = vi.hoisted(() => ({ limit: 50000 }));
 const engine = vi.hoisted(() => ({ start: vi.fn(), prepare: vi.fn(), search: vi.fn(), dispose: vi.fn() }));
-vi.mock('../../packages/browser-search', () => ({ createMeaningSearch: () => engine, fuseRanks: (a: string[], b: string[], limit: number) => [...new Set([...a, ...b])].slice(0, limit) }));
+vi.mock('../../packages/browser-search', () => ({ createMeaningSearch: () => engine, get MAX_DOCUMENTS() { return browser.limit; }, fuseRanks: (a: string[], b: string[], limit: number) => [...new Set([...a, ...b])].slice(0, limit) }));
 vi.mock('../src/lib/functions', () => ({ postFunction: vi.fn(), HttpError: class extends Error { constructor(public status: number, _message?: string, public data: Record<string, unknown> = {}) { super('Request failed'); } } }));
 const searchVideoWords = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/video-search-shards', async (original) => ({ ...await original<object>(), searchVideoWords }));
@@ -28,7 +29,7 @@ const onOpen = vi.fn();
 function mount(filters = {}, disabled = false, query = 'school', userId = 'staff') { return render(<VideoMeaningSearch userId={userId} sourceId="video-library" query={query} getIdToken={getIdToken} filters={filters} disabled={disabled} onOpen={onOpen} />); }
 async function flush(ms = 0) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 beforeEach(() => {
-  invalidateVideoSearchCorpus(); disposeSessionMeaningSearch();
+  invalidateVideoSearchCorpus(); disposeSessionMeaningSearch(); browser.limit = 50000;
   vi.useFakeTimers(); vi.clearAllMocks();
   vi.mocked(postFunction).mockImplementation(async (...args) => {
     if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
@@ -46,9 +47,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('private video search with an older Function', () => {
   it('counts coverage only for videos reached before the browser search cap', async () => {
-    const huge = 'x'.repeat(3 * 1024 * 1024);
+    browser.limit = 3;
     const unavailable = { asset: null, chunks: [], revision: null, coverage: { ...coverage, assetsIndexed: 0, assetsUnavailable: 1 } };
-    const items = ['a', 'b', 'c', 'd'].map(id => item({ asset: { ...asset, id }, chunks: [{ ...chunk, id: `${id}-chunk`, text: huge }] }));
+    const items = ['a', 'b', 'c', 'd'].map(id => item({ asset: { ...asset, id }, chunks: [{ ...chunk, id: `${id}-chunk` }] }));
     vi.mocked(legacyPostFunction).mockResolvedValueOnce({ ...batch([items[0], unavailable as never, ...items.slice(1)]), nextCursor: 'more' });
     mount(); await flush();
     expect(legacyPostFunction).toHaveBeenCalledTimes(1);
@@ -587,16 +588,17 @@ describe('words from the server', () => {
     expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Library scan finished. 1 video checked');
   });
-  // The library is loaded with this text; the long passage does not fit under the browser limit.
+  // The library is loaded with this text.
   const load = (chunks: (typeof chunk)[]) => vi.mocked(postFunction).mockImplementation(async (...args) => {
     if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
     return batch([item({ chunks })]) as never;
   });
-  const long = { ...chunk, id: 'video/transcript/2/1', segmentIndex: 1, text: 'x'.repeat(6 * 1024 * 1024) };
+  const middle = { ...chunk, id: 'video/transcript/2/1', segmentIndex: 1, text: 'between' };
   const last = { ...chunk, id: 'video/transcript/2/2', segmentIndex: 2, text: 'school buses', startSeconds: 30, endSeconds: 33 };
   it('keeps found passages of a video that the browser limit cut off', async () => {
     searchVideoWords.mockResolvedValue(found({ items: [{ ...found().items[0], matches: 2, passages: [chunk, last] }] }));
-    load([chunk, long, last]);
+    browser.limit = 2;
+    load([chunk, middle, last]);
     mount(); await flush(200);
     expect(screen.getByRole('status')).toHaveTextContent('Browser search limit reached');
     expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "title": "Search by meaning covers all videos",
+  "body": "Search by meaning in the video library now covers every video. Before, it stopped after about 300 videos and said that coverage was partial. The first search in a session prepares the passages on your computer, which takes some minutes. You can search and work while it runs, and exact words are found in all videos at once.",
+  "prs": []
+}
