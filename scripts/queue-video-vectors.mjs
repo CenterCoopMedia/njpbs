@@ -58,9 +58,11 @@ export async function markVectors({ firestore, apply = false }) {
         );
     }
   }
-  const written = Promise.all(writes);
+  // One failed write must not stop the others, so the failure waits until all are done.
+  const settled = Promise.allSettled(writes);
   await writer?.close();
-  await written;
+  const failed = (await settled).find(({ status }) => status === "rejected");
+  if (failed) throw failed.reason;
   return { ...counts, apply };
 }
 
