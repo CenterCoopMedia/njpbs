@@ -121,9 +121,10 @@ export async function loadVideoSearchShards({
         if (!item) continue;
         const size = sizes.get(descriptor.id) ?? JSON.stringify(item).length * 2;
         sizes.set(descriptor.id, size);
-        // The whole copy is written again after each download, so it stays small. About 730 videos fit (#2616);
+        // The whole copy is written again after each download, so it stays small. About 820 videos fit with
+        // their vectors (#2618), and one write stops the page for about 30 ms (120 ms on a 4 times slower computer);
         // the browser downloads the rest again each time search opens.
-        if (bytes + size > 32 * 1024 * 1024) break;
+        if (bytes + size > 64 * 1024 * 1024) break;
         bounded[descriptor.id] = item;
         bytes += size;
       }

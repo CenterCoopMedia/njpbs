@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 import { normalize, packVector } from "../../../packages/browser-search/math";
+import { WORKERS_ASSET_MAX_BYTES } from "../lib/workers-asset-limits";
 import { checkSearchFile } from "./check-search-file";
 import { loadSearchEncoder } from "./model";
 import { lstat, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
@@ -13,6 +14,7 @@ export { extractPassages, type SearchPassage } from "./passages";
 import { extractPassages, type SearchPassage } from "./passages";
 
 const searchIndexPath = "search/meaning-index.json";
+const TOO_LARGE = "The search file is larger than 25 MiB";
 const encoderInput = ({ title, text }: Pick<SearchPassage, "title" | "text">) => `${title}\n${text}`;
 
 async function previousVectors(output: URL) {
@@ -22,7 +24,7 @@ async function previousVectors(output: URL) {
     // A vector depends on the encoder input, model and revision, not the release.
     const file = new URL(searchIndexPath, output);
     const status = await lstat(file);
-    if (!status.isFile() || status.size > 16 * 1024 * 1024) return empty;
+    if (!status.isFile() || status.size > WORKERS_ASSET_MAX_BYTES) return empty;
     const index = JSON.parse(await readFile(file, "utf8"));
     if (
       index?.version !== 1 ||
@@ -176,8 +178,12 @@ export function meaningSearchIndex(): AstroIntegration {
           );
         };
         await write(searchIndexPath, publicPassages);
-        const check = async () =>
-          (await checkSearchFile(JSON.parse(await readFile(path.join(directory, searchIndexPath), "utf8")))).fault;
+        const check = async () => {
+          const file = await readFile(path.join(directory, searchIndexPath));
+          // One larger file stops the whole publication, see assertWorkersAssetLimits.
+          if (file.length > WORKERS_ASSET_MAX_BYTES) return TOO_LARGE;
+          return (await checkSearchFile(JSON.parse(file.toString("utf8")))).fault;
+        };
         const fault = await check();
         if (fault) {
           // Keyword search and the pages do not need this file, so the publication goes on.
@@ -187,7 +193,7 @@ export function meaningSearchIndex(): AstroIntegration {
             const vector = baseline?.get(encoderInput(passage));
             return vector ? [{ ...passage, vector }] : [];
           });
-          if (kept.length) await write(searchIndexPath, kept);
+          if (kept.length || fault === TOO_LARGE) await write(searchIndexPath, kept);
           const works = kept.length > 0 && !(await check());
           console.error(
             `${fault}. ${works ? `Search keeps ${kept.length} of ${publicPassages.length} passages.` : "Search by meaning is off."}`,

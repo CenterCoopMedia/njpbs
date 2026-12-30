@@ -262,3 +262,27 @@ person checked.
 
 First release: deploy the Firestore index of `cmsPosts` (`published.metadata.tags`, `publiclyVisible`,
 `published.metadata.date`) and wait until it is ready, then deploy Functions.
+
+## Search by meaning
+
+The server encodes each passage of a video once, after the text of the video is in search
+(`onVideoSearchShardWrite`). The numbers are in the private transcript storage beside the
+text, and staff get them in the same answer, after the same checks. The browser encodes only
+a passage without stored numbers, so a failure here never hides a video.
+
+The server runs the same WebAssembly engine and the same model as the browser. After an
+update of `@huggingface/transformers` or a change of `packages/browser-search/math.ts`, run
+`node scripts/build-video-encoder-engine.mjs`. After a change of the model, also update the
+three file hashes in `functions/lib/video-encoder.js`.
+
+For the videos from before the first release, and after a change of the model, use a service
+account of the project on standard input:
+
+```bash
+node scripts/queue-video-vectors.mjs --project <project>           # counts only
+node scripts/queue-video-vectors.mjs --project <project> --apply   # marks the videos
+```
+
+A second run marks only the videos that still have no numbers. The first run takes the
+Function some minutes. A transcript that staff change in that time waits in the same queue,
+so run it at night.

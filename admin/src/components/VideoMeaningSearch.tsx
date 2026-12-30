@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   fuseRanks,
   MAX_DOCUMENTS,
+  MODEL_REVISION,
   type createMeaningSearch,
   type MeaningDocument,
 } from "../../../packages/browser-search";
@@ -219,7 +220,10 @@ export function VideoMeaningSearch({
         while (active && !controller.signal.aborted && meaningAvailable && documents.length > prepared) {
           // The worker gets the whole list each time, so batches grow with it. Batches of 50 sent 2.7 million
           // progress messages for 16,342 passages, and a reopened search took 20 s to get its vectors back.
-          const batch = documents.slice(0, prepared + Math.max(50, prepared >> 3));
+          let end = prepared + Math.max(50, prepared >> 3);
+          // A stored vector needs no encoding, so it does not wait for a later batch.
+          while (documents[end]?.vector) end++;
+          const batch = documents.slice(0, end);
           const { encoded } = await client.prepare(batch);
           prepared = batch.length;
           if (active) {
@@ -240,10 +244,10 @@ export function VideoMeaningSearch({
         preparing = false;
       }
     };
-    const add = (entry: Entry) => {
+    const add = (entry: Entry, vector?: string | null) => {
       if (entries.current.size >= MAX_DOCUMENTS) return false;
       entries.current.set(entry.id, entry);
-      documents.push({ id: entry.id, text: entry.text });
+      documents.push({ id: entry.id, text: entry.text, ...(vector ? { vector } : {}) });
       return true;
     };
     async function load(startCursor?: string) {
@@ -444,21 +448,25 @@ export function VideoMeaningSearch({
           onItem: (item) => {
             if (!active || controller.signal.aborted) return false;
             initializeSearch(realm);
-            let capped = !add({
-              id: `asset/${item.asset.id}`,
-              text: assetText(item.asset),
-              asset: item.asset,
-            });
-            for (const chunk of item.chunks) {
+            // The worker encodes a passage without a vector, also after a model update that only one side has.
+            const vectors = item.vectors?.model === MODEL_REVISION ? item.vectors.values : [];
+            let capped = !add(
+              { id: `asset/${item.asset.id}`, text: assetText(item.asset), asset: item.asset },
+              vectors[0],
+            );
+            for (const [index, chunk] of item.chunks.entries()) {
               if (capped) break;
-              capped = !add({
-                id: chunk.id,
-                text: chunk.text,
-                asset: item.asset,
-                chunk,
-                reviewed: item.revision?.reviewed,
-                languageCode: item.revision?.languageCode,
-              });
+              capped = !add(
+                {
+                  id: chunk.id,
+                  text: chunk.text,
+                  asset: item.asset,
+                  chunk,
+                  reviewed: item.revision?.reviewed,
+                  languageCode: item.revision?.languageCode,
+                },
+                vectors[index + 1],
+              );
             }
             for (const key of Object.keys(totals) as (keyof Coverage)[]) totals[key] += item.coverage[key];
             setCoverage({ ...totals });

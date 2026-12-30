@@ -7,6 +7,8 @@ const { S3Client, GetObjectCommand, PutObjectCommand } = require("@aws-sdk/clien
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
 const { cloudClientConfig } = require("./cloud-client-limits");
 const MAX_SHARD_BYTES = 2 * 1024 * 1024;
+// A shard has at most 4,000 passages, and a packed vector takes 515 bytes.
+const MAX_VECTORS_BYTES = 3 * 1024 * 1024;
 // The words of all videos in one file, see video-search-words.js. One key, so older versions can expire.
 const WORDS_KEY = "transcripts/results/search-v1/library-words.json.gz";
 const MAX_WORDS_FILE_BYTES = 24 * 1024 * 1024;
@@ -15,6 +17,7 @@ const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const shardKey = (digest) => `transcripts/results/search-v1/${digest}.json`;
+const vectorsKey = (digest) => `transcripts/results/search-v1/${digest}-vectors.json`;
 
 function createVideoSearchShardStorage(config, dependencies = {}) {
   const s3 =
@@ -79,6 +82,15 @@ function createVideoSearchShardStorage(config, dependencies = {}) {
       const content = JSON.parse(body.toString("utf8"));
       if (content.schema !== 1 || !Array.isArray(content.chunks)) throw new Error("search_shard_invalid");
       return content;
+    },
+    async putVectors(content) {
+      const Body = JSON.stringify(content);
+      if (Buffer.byteLength(Body) > MAX_VECTORS_BYTES) throw new Error("search_vectors_too_large");
+      return write(vectorsKey(hash(Body)), Body, { ContentType: "application/json" }, "vectors");
+    },
+    async readVectors(descriptor) {
+      const body = await readExact(vectorsKey(descriptor?.digest), descriptor, MAX_VECTORS_BYTES, "vectors");
+      return JSON.parse(body.toString("utf8"));
     },
     async putWords(content) {
       const text = Buffer.from(JSON.stringify(content));

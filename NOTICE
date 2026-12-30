@@ -68,6 +68,10 @@ those materials. Installed dependencies retain the licenses supplied with them.
 
 - functions/assets/LICENSE-DejaVuSans.txt: retain the supplied DejaVu Sans notice;
   it applies only to DejaVu Sans material.
+- functions/assets/ort-wasm-simd-threaded.wasm.br and
+  functions/lib/video-encoder-engine.js: ONNX Runtime, Copyright (c) Microsoft
+  Corporation, under the MIT license in LICENSES/ONNXRuntime-MIT.txt. The second
+  file also holds @huggingface/tokenizers, under LICENSES/Apache-2.0.txt.
 - site/src/internal/name-atlas/reader.html: retain the embedded third-party
   notices for D3, Arjun Barrett, Lucide Icons and Contributors, and Cole Bemis.
 - cms-api/worker-configuration.d.ts: generated runtime types with supplied

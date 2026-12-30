@@ -9,6 +9,8 @@ import storageModule from "../../functions/lib/video-search-shard-storage.js";
 import transcriptContract from "../../functions/lib/video-transcript-contract.js";
 import corpus from "../../functions/video-search-corpus.js";
 import worker from "../../functions/video-search-shards.js";
+import encoder from "../../functions/lib/video-encoder.js";
+import { argumentsFor, markVectors } from "../../scripts/queue-video-vectors.mjs";
 
 const source = { id: "video-library", bucket: "private", prefix: "", access: "active_staff", writable: true };
 // Direct handler tests own this project; deployed triggers use demo-njpbs.
@@ -51,6 +53,8 @@ beforeEach(async () => {
   storage = { put: vi.fn(async content => {
     const digest = storageModule.hash(JSON.stringify(content)); objects.set(digest, structuredClone(content)); return { digest, objectVersion: "v1" };
   }), read: vi.fn(async descriptor => structuredClone(objects.get(descriptor.digest))) };
+  storage.putVectors = vi.fn(storage.put.getMockImplementation());
+  storage.readVectors = vi.fn(storage.read.getMockImplementation());
   processor = { read: vi.fn(async () => [{ text: "Funding schools", startSeconds: 1, endSeconds: 2 }]) };
 });
 afterAll(async () => { await firestore.terminate(); await deleteApp(app); });
@@ -290,5 +294,82 @@ describe("private search outbox and authenticated delivery", () => {
     const response = { set() {}, status(value) { this.code = value; return this; }, json(body) { this.body = body; } };
     await handler({ method: "POST", headers: { "content-type": "application/json" }, body: { sourceId: source.id, action: "manifest" } }, response);
     expect(response.code).toBe(401); expect(storage.read).not.toHaveBeenCalled();
+  });
+});
+
+describe("stored vectors", () => {
+  const model = encoder.MODEL_REVISION;
+  const encode = vi.fn(async texts => ({ model, vectors: texts.map(text => `vector of ${text}`) }));
+  // The trigger gets each write of the shard as an event, until a write leaves nothing to do.
+  async function settle(id = "asset", limit = 6) {
+    const run = worker.createSearchShardWorker({ firestore, storage, processor, encode, configFn: () => config,
+      registryFn: () => new Map([[source.id, source]]) });
+    for (let passes = 0; passes < limit; passes++) {
+      const before = await ref(id).get();
+      await run({ data: { before, after: before } });
+      const after = await ref(id).get();
+      if (after.updateTime.isEqual(before.updateTime)) return passes;
+    }
+    throw new Error("The trigger does not come to rest");
+  }
+  beforeEach(() => {
+    encode.mockClear();
+    let words;
+    storage.putWords = vi.fn(async content => { words = content; return { digest: "a".repeat(64), objectVersion: "w1" }; });
+    storage.readWords = vi.fn(async () => words);
+  });
+
+  it("puts the text in search first, then adds vectors once and comes to rest", async () => {
+    await commit(); await transcript(); await build();
+    const [first] = (await manifest()).shards;
+    expect((await deliver([first])).items[0]).not.toHaveProperty("vectors");
+    const epoch = (await manifest()).epoch;
+    expect(await settle()).toBe(2);
+    expect(encode).toHaveBeenCalledExactlyOnceWith(["Council meeting", "Funding schools"]);
+    const [second] = (await manifest()).shards;
+    expect(second.version).not.toBe(first.version);
+    expect((await deliver([second])).items[0]).toMatchObject({ chunks: [{ text: "Funding schools" }],
+      vectors: { model, values: ["vector of Council meeting", "vector of Funding schools"] } });
+    // An open page keeps its version and is not told to load the library again.
+    expect((await deliver([first])).items[0]).not.toHaveProperty("vectors");
+    expect((await manifest()).epoch).toBe(epoch);
+  });
+  it("never puts vectors of an older text on a newer shard", async () => {
+    await commit(); await transcript(); await build(); await settle();
+    await ref("asset").update({ vectorsPending: "again" });
+    encode.mockImplementationOnce(async texts => {
+      await commit("asset", { version: 2, name: "New title" }); await build();
+      return { model, vectors: texts.map(() => "old") };
+    });
+    await worker.createSearchShardWorker({ firestore, storage, encode, configFn: () => config, registryFn: () => new Map() })(
+      { data: { after: await ref("asset").get() } });
+    expect((await ref("asset").get()).data()).not.toHaveProperty("vectors");
+    await settle();
+    expect((await deliver((await manifest()).shards)).items[0].vectors.values[0]).toBe("vector of New title");
+  });
+  it("keeps the text in search when encoding or reading vectors fails", async () => {
+    await commit(); await transcript(); await build();
+    encode.mockRejectedValueOnce(new Error("video_encoder_model_unavailable"));
+    await expect(settle()).rejects.toThrow("model_unavailable");
+    expect((await deliver((await manifest()).shards)).items[0].chunks).toHaveLength(1);
+    await settle();
+    storage.readVectors.mockRejectedValueOnce(Object.assign(new Error("gone"), { name: "NoSuchKey" }));
+    const [item] = (await deliver((await manifest()).shards)).items;
+    expect(item.chunks).toHaveLength(1);
+    expect(item).not.toHaveProperty("vectors");
+  });
+  it("marks only videos without vectors of this model, and counts first", async () => {
+    await commit("old"); await build("old"); await commit("done"); await build("done"); await settle("done");
+    await commit("waiting");
+    await ref("old").update({ vectorsPending: "before" });
+    const counts = { videos: 3, noText: 1, ready: 1, toMark: 1, changedMeanwhile: 0 };
+    expect(await markVectors({ firestore })).toEqual({ ...counts, apply: false });
+    expect((await ref("old").get()).data().vectorsPending).toBe("before");
+    expect(await markVectors({ firestore, apply: true })).toEqual({ ...counts, apply: true });
+    expect((await ref("old").get()).data().vectorsPending).not.toBe("before");
+    await settle("old");
+    expect(await markVectors({ firestore, apply: true })).toMatchObject({ ready: 2, toMark: 0 });
+    expect(argumentsFor(["--project", "njpbs-site", "--apply"])).toEqual({ project: "njpbs-site", apply: true });
+    expect(() => argumentsFor(["--project", "other"])).toThrow("Use --project");
   });
 });
