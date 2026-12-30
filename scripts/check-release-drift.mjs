@@ -3,7 +3,7 @@
 //   node scripts/check-release-drift.mjs <development|production> [--source <sha>] [--after] [--seed-preview-fixture] [--compare <facts.json>] [--facts <out.json>]
 // The checker and the live-part list come from this checkout; the source commit is read through git only, never run.
 // Exit 1 when a stopping check fails (with --after, also when a live part differs from this commit).
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -45,6 +45,16 @@ const sha = git("rev-parse", "--verify", `${values.source ?? "HEAD"}^{commit}`);
 const lastChange = (paths) => git("log", "-1", "--format=%H", sha, "--", ...paths);
 const gitFile = (commit, path) =>
   execFileSync("git", ["show", `${commit}:${path}`], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+// Development can run a commit of a review branch. After the merge the branch is gone, and this checkout
+// (every branch, full history) no longer holds that commit; GitHub still gives it by its name. A commit that GitHub does not give either
+// stays missing: git says so in the log, and the part reads as different.
+const holdCommit = (commit) => {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: root, stdio: "ignore" });
+  } catch {
+    spawnSync("git", ["fetch", "--quiet", "--no-tags", "origin", commit], { cwd: root, stdio: "inherit" });
+  }
+};
 const registryAt = (commit) => JSON.parse(git("show", `${commit}:config/release-surfaces.json`));
 
 // The edge snippet as the README builds it, from the source's files and this checkout's locked esbuild.
@@ -82,11 +92,13 @@ const source = {
   files: Object.fromEntries(["firestore.rules", "storage.rules"].map((path) => [path, gitFile(sha, path)])),
   snippetSha256: snippetSha256(),
   async staleFunctions(live) {
+    for (const commit of new Set(live.map((fn) => fn.revision).filter(Boolean))) holdCommit(commit);
     const { all, changed } = await closureChanges({ head: sha, live, ...gitSelectionSource({ cwd: root }) });
     return { all, stale: all ? live : live.filter((fn) => changed[fn.name]) };
   },
   async exportsAt(commit) {
     try {
+      holdCommit(commit);
       return registryExports(registryAt(commit));
     } catch {
       return null;
