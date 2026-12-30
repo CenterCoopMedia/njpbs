@@ -1,7 +1,8 @@
 "use strict";
 
 const { SEARCH_SHARDS, SEARCH_STATE } = require("./video-search-outbox");
-const { stampCurrent, sourceIdentity, videoSearchManifest } = require("./video-search-shards");
+const logger = require("firebase-functions/logger");
+const { shardVersion, stampCurrent, sourceIdentity, videoSearchManifest } = require("./video-search-shards");
 const { ID_PATTERN, parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { presentSourceMediaAsset, enrichSourceMediaUploaders } = require("./source-media-uploader");
@@ -58,6 +59,18 @@ function parseShardRequest(value) {
   )
     throw fail(400);
   return value;
+}
+
+// Without its vectors the text is still searchable: the browser encodes it. Null tells the browser to ask again next
+// time, because this version of the shard has vectors.
+async function readVectors(storage, assetId, descriptor) {
+  try {
+    const { shard, model, vectors } = await storage.readVectors(descriptor.vectors);
+    return shard === descriptor.digest ? { model, values: vectors } : null;
+  } catch (error) {
+    logger.warn("Video search vectors are left out", { assetId, reason: error.message });
+    return null;
+  }
 }
 
 async function deliverVideoSearchShards({
@@ -123,12 +136,20 @@ async function deliverVideoSearchShards({
           descriptor.pending ||
           descriptor.tombstone ||
           descriptor.identity !== identity ||
-          descriptor.digest !== requested.version
+          // The digest alone is the version from before the vectors came, for a page that opened then.
+          ![shardVersion(descriptor), descriptor.digest].includes(requested.version)
         )
           throw fail(409);
         const content = await storage.read(descriptor);
         if (content.asset?.id !== requested.id || content.asset?.sourceId !== source.id) throw fail(409);
-        return { id: requested.id, version: requested.version, generation: descriptor.generation, ...content };
+        const complete = requested.version !== descriptor.digest;
+        return {
+          id: requested.id,
+          version: requested.version,
+          generation: descriptor.generation,
+          ...content,
+          ...(complete ? { vectors: await readVectors(storage, requested.id, descriptor) } : {}),
+        };
       }),
     );
     for (const item of round) {
@@ -174,6 +195,7 @@ async function deliverVideoSearchShards({
         chunks: item.chunks,
         revision: item.revision,
         coverage: item.coverage,
+        ...(item.vectors === undefined ? {} : { vectors: item.vectors }),
       })),
     ),
   };

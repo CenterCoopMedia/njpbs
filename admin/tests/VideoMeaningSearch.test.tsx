@@ -12,7 +12,7 @@ import { clearMediaSessionCache } from '../src/lib/media-session-cache';
 const legacyPostFunction = vi.hoisted(() => vi.fn());
 const browser = vi.hoisted(() => ({ limit: 50000 }));
 const engine = vi.hoisted(() => ({ start: vi.fn(), prepare: vi.fn(), search: vi.fn(), dispose: vi.fn() }));
-vi.mock('../../packages/browser-search', () => ({ createMeaningSearch: () => engine, get MAX_DOCUMENTS() { return browser.limit; }, fuseRanks: (a: string[], b: string[], limit: number) => [...new Set([...a, ...b])].slice(0, limit) }));
+vi.mock('../../packages/browser-search', () => ({ createMeaningSearch: () => engine, MODEL_REVISION: 'model', get MAX_DOCUMENTS() { return browser.limit; }, fuseRanks: (a: string[], b: string[], limit: number) => [...new Set([...a, ...b])].slice(0, limit) }));
 vi.mock('../src/lib/functions', () => ({ postFunction: vi.fn(), HttpError: class extends Error { constructor(public status: number, _message?: string, public data: Record<string, unknown> = {}) { super('Request failed'); } } }));
 const searchVideoWords = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/video-search-shards', async (original) => ({ ...await original<object>(), searchVideoWords }));
@@ -373,6 +373,22 @@ describe('versioned private video search', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Library scan finished');
     await flush(1_000);
     expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+  });
+  it('gives the worker the stored vectors of its own model only', async () => {
+    const documents = () => engine.prepare.mock.calls.filter((call) => call[0].length).at(-1)![0];
+    const answer = (model: string) => {
+      shardProtocol();
+      const reply = vi.mocked(postFunction).getMockImplementation()!;
+      vi.mocked(postFunction).mockImplementation(async (...args) => {
+        const result = await reply(...args) as { items?: object[] };
+        return (result.items ? { ...result, items: result.items.map(row => ({ ...row, vectors: { model, values: ['about', 'passage'] } })) } : result) as never;
+      });
+    };
+    answer('model'); const view = mount(); await flush();
+    expect(documents().map((row: { vector?: string }) => row.vector)).toEqual(['about', 'passage']);
+    view.unmount(); engine.prepare.mockClear();
+    answer('another model'); mount(); await flush();
+    expect(documents().map((row: { vector?: string }) => row.vector)).toEqual([undefined, undefined]);
   });
   it('stops after two automatic rate retries and offers a manual retry', async () => {
     vi.mocked(postFunction).mockRejectedValue(new HttpError(429, 'Wait', { retryAfterSeconds: 2 }));

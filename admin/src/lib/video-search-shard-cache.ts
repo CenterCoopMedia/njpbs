@@ -8,6 +8,11 @@ export type SearchShard = {
   chunks: VideoSearchChunk[];
   revision: { reviewed: boolean; languageCode: string } | null;
   coverage: VideoSearchCoverage;
+  /**
+   * One for the text of the video itself, then one for each passage. Not there until the server made them. Null when
+   * the server could not read them now.
+   */
+  vectors?: { model: string; values: (string | null)[] } | null;
 };
 export type ShardCache = { identity: string; shards: Record<string, SearchShard> };
 export type ShardStore = {

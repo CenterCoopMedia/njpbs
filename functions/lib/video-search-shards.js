@@ -6,6 +6,7 @@ const {
   enqueueVideoSearchShards,
   bumpVideoSearchEpoch,
 } = require("./video-search-outbox");
+const { FieldValue } = require("firebase-admin/firestore");
 const { hash } = require("./video-search-shard-storage");
 const { parseSourceMediaAsset, sourceMediaAssetSummary } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
@@ -37,6 +38,8 @@ const assetStamp = (snapshot) =>
 const stampCurrent = (stamp, snapshot) =>
   stamp === assetStamp(snapshot) ||
   Boolean(snapshot?.updateTime && stamp === `${snapshot.updateTime.seconds}:${snapshot.updateTime.nanoseconds}`);
+// A browser keeps a shard under this version, so it asks for the shard again when the vectors come.
+const shardVersion = ({ digest, vectors }) => (vectors ? hash(`${digest}/${vectors.digest}`) : digest);
 const jobIdentity = (job) => hash(JSON.stringify(job ?? null));
 
 async function bootstrapSearchShards(firestore) {
@@ -158,8 +161,29 @@ async function buildVideoSearchShard({
       builtAt: new Date().toISOString(),
       // The words file still needs this result, see video-search-words.js.
       wordsPending: true,
+      ...(descriptor ? { vectorsPending: new Date().toISOString() } : {}),
     });
     bumpVideoSearchEpoch(tx, firestore);
+    return true;
+  });
+}
+
+/**
+ * Add the vectors of a finished shard, so no browser has to encode its passages. The text is in search before this and
+ * stays there when this fails. Open pages are not told: they encode what they have, and the next search reads the vectors.
+ */
+async function encodeVideoSearchShard({ firestore, ref, storage, encode }) {
+  const shard = (await ref.get()).data();
+  if (!shard?.vectorsPending || !shard.digest) return false;
+  const { asset, chunks } = await storage.read(shard);
+  // The first text is the one that Admin searches for the video itself (assetText in VideoMeaningSearch.tsx).
+  const about = [asset.name, asset.description, ...asset.tags].filter(Boolean).join(" ");
+  const { model, vectors } = await encode([about, ...chunks.map((chunk) => chunk.text)]);
+  const file = await storage.putVectors({ shard: shard.digest, model, vectors });
+  return firestore.runTransaction(async (tx) => {
+    // A newer shard has its own mark and gets its own vectors.
+    if ((await tx.get(ref)).data()?.digest !== shard.digest) return false;
+    tx.update(ref, { vectors: { ...file, model }, vectorsPending: FieldValue.delete() });
     return true;
   });
 }
@@ -237,7 +261,7 @@ async function videoSearchManifest({ firestore, source, config, bootstrap = boot
       if (!item.pending && (item.identity !== identity || changed)) {
         repairs.push(row);
       }
-    } else shards.push({ id: row.id, version: item.digest, coverage: item.coverage });
+    } else shards.push({ id: row.id, version: shardVersion(item), coverage: item.coverage });
   }
   for (let index = 0; index < repairs.length; index += 100) {
     const batch = repairs.slice(index, index + 100);
@@ -269,7 +293,9 @@ module.exports = {
   assetStamp,
   stampCurrent,
   sourceIdentity,
+  shardVersion,
   buildVideoSearchShard,
+  encodeVideoSearchShard,
   bootstrapSearchShards,
   videoSearchManifest,
   FRESHNESS_MS,

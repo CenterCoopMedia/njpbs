@@ -276,7 +276,7 @@ describe("production-sync build environment", () => {
       expect(JSON.parse(cold).passages.every(({ vector }: { vector: unknown }) => typeof vector === "string")).toBe(
         true,
       );
-      // Search cannot load more than MAX_DOCUMENTS passages. It then keeps what it had, without the withdrawn page.
+      // The site cannot publish a file above 25 MiB. Search then keeps what it had, without the withdrawn page.
       const tooLarge = await configure();
       await rm(path.join(directory, "edit"), { recursive: true });
       const links = Array.from({ length: MAX_DOCUMENTS }, (_, number) => ({
@@ -289,13 +289,11 @@ describe("production-sync build environment", () => {
       const kept = JSON.parse(await render(tooLarge));
       expect(kept.passages.map((passage: { url: string }) => passage.url)).toEqual(["/moved/"]);
       expect(error).toHaveBeenLastCalledWith(
-        `The search file does not load: invalid_documents. Search keeps 1 of ${MAX_DOCUMENTS + 1} passages.`,
+        `The search file is larger than 25 MiB. Search keeps 1 of ${MAX_DOCUMENTS + 1} passages.`,
       );
       const nothingBefore = meaningSearchIndex();
-      expect(JSON.parse(await render(nothingBefore)).passages).toHaveLength(MAX_DOCUMENTS + 1);
-      expect(error).toHaveBeenLastCalledWith(
-        "The search file does not load: invalid_documents. Search by meaning is off.",
-      );
+      expect(JSON.parse(await render(nothingBefore)).passages).toHaveLength(0);
+      expect(error).toHaveBeenLastCalledWith("The search file is larger than 25 MiB. Search by meaning is off.");
       error.mockRestore();
       await rm(path.join(directory, "search/content-links.json"));
       // Guide pages from an earlier release still need the numbers.

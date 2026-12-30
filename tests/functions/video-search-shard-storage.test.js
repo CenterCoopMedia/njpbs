@@ -51,3 +51,14 @@ it("keeps the words of all videos in one compressed private file and reads each 
   expect(await reader.readWords(file)).toEqual(content);
   await expect(storageModule.createVideoSearchShardStorage(config, { s3 }).readWords({ ...file, digest: "b".repeat(64) })).rejects.toThrow("search_words_digest_mismatch");
 });
+it("keeps vectors beside their shard and checks them the same way", async () => {
+  let stored;
+  const s3 = { send: vi.fn(async ({ input }) => input.Body ? (stored = input.Body, { VersionId: "v1" }) : { Body: Readable.from([stored]) }) };
+  const store = storageModule.createVideoSearchShardStorage(config, { s3 });
+  const content = { shard: "a".repeat(64), model: "m", vectors: ["AAAA", null] };
+  const descriptor = await store.putVectors(content);
+  expect(s3.send.mock.calls[0][0].input).toMatchObject({ Key: `transcripts/results/search-v1/${descriptor.digest}-vectors.json`, ServerSideEncryption: "AES256" });
+  expect(await store.readVectors(descriptor)).toEqual(content);
+  stored = "changed";
+  await expect(store.readVectors(descriptor)).rejects.toThrow("digest_mismatch");
+});

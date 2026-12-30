@@ -154,7 +154,9 @@ describe("the file with the words of all videos", () => {
     objects.set(digest, content);
   });
   it("is kept current by the shard trigger, also after a removal", async () => {
-    const run = worker.createSearchShardWorker({ firestore, storage, configFn: () => config, registryFn: () => new Map([[source.id, source]]) });
+    storage.putVectors = vi.fn(async () => ({ digest: "vectors", objectVersion: "v1" }));
+    const encode = async texts => ({ model: "model", vectors: texts.map(() => null) });
+    const run = worker.createSearchShardWorker({ firestore, storage, encode, configFn: () => config, registryFn: () => new Map([[source.id, source]]) });
     await video("a", ["one"]); await video("b", ["one"]);
     const event = async (id, before) => ({ data: { before, after: await shardRef(id).get() } });
     await run(await event("a"));
