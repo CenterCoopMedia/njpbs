@@ -356,7 +356,7 @@ describe("stored vectors", () => {
     storage.readVectors.mockRejectedValueOnce(Object.assign(new Error("gone"), { name: "NoSuchKey" }));
     const [item] = (await deliver((await manifest()).shards)).items;
     expect(item.chunks).toHaveLength(1);
-    expect(item).not.toHaveProperty("vectors");
+    expect(item.vectors).toBeNull();
   });
   it("marks only videos without vectors of this model, and counts first", async () => {
     await commit("old"); await build("old"); await commit("done"); await build("done"); await settle("done");

@@ -118,7 +118,8 @@ export async function loadVideoSearchShards({
       let bytes = 0;
       for (const descriptor of manifest.shards) {
         const item = shards[descriptor.id];
-        if (!item) continue;
+        // A shard whose vectors could not be read is used now, and asked for again next time.
+        if (!item || item.vectors === null) continue;
         const size = sizes.get(descriptor.id) ?? JSON.stringify(item).length * 2;
         sizes.set(descriptor.id, size);
         // The whole copy is written again after each download, so it stays small. About 820 videos fit with

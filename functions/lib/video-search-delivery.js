@@ -61,7 +61,8 @@ function parseShardRequest(value) {
   return value;
 }
 
-// Without its vectors the text is still searchable: the browser encodes it.
+// Without its vectors the text is still searchable: the browser encodes it. Null tells the browser to ask again next
+// time, because this version of the shard has vectors.
 async function readVectors(storage, assetId, descriptor) {
   try {
     const { shard, model, vectors } = await storage.readVectors(descriptor.vectors);
@@ -141,14 +142,13 @@ async function deliverVideoSearchShards({
           throw fail(409);
         const content = await storage.read(descriptor);
         if (content.asset?.id !== requested.id || content.asset?.sourceId !== source.id) throw fail(409);
-        const vectors =
-          requested.version === descriptor.digest ? null : await readVectors(storage, requested.id, descriptor);
+        const complete = requested.version !== descriptor.digest;
         return {
           id: requested.id,
           version: requested.version,
           generation: descriptor.generation,
           ...content,
-          ...(vectors ? { vectors } : {}),
+          ...(complete ? { vectors: await readVectors(storage, requested.id, descriptor) } : {}),
         };
       }),
     );
@@ -195,7 +195,7 @@ async function deliverVideoSearchShards({
         chunks: item.chunks,
         revision: item.revision,
         coverage: item.coverage,
-        ...(item.vectors ? { vectors: item.vectors } : {}),
+        ...(item.vectors === undefined ? {} : { vectors: item.vectors }),
       })),
     ),
   };

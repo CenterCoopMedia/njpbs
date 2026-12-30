@@ -97,6 +97,13 @@ it("saves each downloaded batch and resumes after a local abort", async () => {
   });
   await run(); expect(vi.mocked(postFunction).mock.lastCall?.[2]).toEqual({ sourceId: "video-library", action: "shards", shards: [{ id: "v8", version: "v1" }] });
 });
+it("uses a shard whose vectors could not be read, and asks for it again next time", async () => {
+  vi.mocked(postFunction).mockResolvedValueOnce(manifest() as never)
+    .mockResolvedValueOnce({ schema: 1, items: [{ ...shard("a"), vectors: null }, shard("b")] } as never);
+  await run(); expect(emitted.map(item => item.id)).toEqual(["a", "b"]);
+  await run();
+  expect(vi.mocked(postFunction).mock.lastCall?.[2]).toEqual({ sourceId: "video-library", action: "shards", shards: [{ id: "a", version: "v1" }] });
+});
 it("keeps stored bytes through a temporary outage while releasing no results", async () => {
   await run(); emitted = [];
   vi.mocked(postFunction).mockRejectedValueOnce(new HttpError(503, "Unavailable"));
