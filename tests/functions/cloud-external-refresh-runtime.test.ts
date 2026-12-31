@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, afterAll, afterEach, expect, it } from "vitest";
+import { beforeAll, beforeEach, afterAll, afterEach, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -21,6 +21,12 @@ let tvssFixture: string;
 let storageBoundary: Awaited<ReturnType<typeof backgroundStorageFixture>>;
 const serializerId = "cloudflare-publisher";
 const aggregateId = "A".repeat(20);
+// The newscast read has a fixed address, so the local provider server cannot answer it.
+const send = globalThis.fetch;
+vi.stubGlobal("fetch", (url: string | URL | Request, init?: RequestInit) =>
+  String(url).startsWith("https://media.services.pbs.org/")
+    ? Promise.resolve(Response.json({ data: [], links: { next: null } }))
+    : send(url, init));
 beforeAll(async () => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") ||
       !/^demo-njpbs(?:-[a-z0-9-]+)?$/.test(process.env.GCLOUD_PROJECT ?? "")) throw new Error("Use demo Firestore emulators");
