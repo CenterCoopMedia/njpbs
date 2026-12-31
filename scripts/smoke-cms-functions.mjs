@@ -402,8 +402,8 @@ async function expectStatus({
   console.log(`${label}: ${response.status}`);
 }
 
-// A development caller supplies the dev Access service token in `request`, so
-// the dev Admin shell answers 200 exactly as the public production shell does.
+// This smoke runs before the Admin deploys, so it asks nothing of the live Admin: a release must be able to repair it.
+// admin-shell and the signed-in smoke read the new Admin afterwards.
 export async function runCmsFunctionSmoke({ environment = "production", request = fetch, wait, ...tuple } = {}) {
   const target = cmsSmokeTarget(environment);
   const {
@@ -417,7 +417,7 @@ export async function runCmsFunctionSmoke({ environment = "production", request 
   }
   const deployedFunctionNames =
     environment === "production" ? DEPLOYED_FUNCTION_NAMES : DEVELOPMENT_SMOKE_FUNCTION_NAMES;
-  const result = await runFunctionSmoke({
+  return runFunctionSmoke({
     baseUrl,
     functionsOrigin,
     adminOrigin,
@@ -425,15 +425,6 @@ export async function runCmsFunctionSmoke({ environment = "production", request 
     request,
     wait,
   });
-  await expectStatus({
-    request,
-    wait,
-    url: adminOrigin,
-    init: { redirect: "manual" },
-    expected: 200,
-    label: "public Admin authentication shell",
-  });
-  return { checked: result.checked + 1 };
 }
 
 // A development deploy puts the production entry into the dev project; its

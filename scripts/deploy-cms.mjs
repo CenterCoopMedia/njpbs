@@ -23,6 +23,7 @@ import {
   cleanupPolicySet,
   CLEANUP_POLICY_DAYS,
   deployFirebase,
+  indexesAnswer,
   rulesTargets,
 } from "./lib/cms-firebase-deploy.mjs";
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
@@ -320,6 +321,7 @@ const steps = {
       functions,
       rules,
       changed: (parts) => rulesChanged(client, parts),
+      answered: () => indexesAnswer({ client, project, config: target.firebaseConfig }),
       checkForced: async (names) =>
         assertNoFunctionDeletions(manifest, await readInventory(), {
           projectId: project,
@@ -485,25 +487,22 @@ const steps = {
       ],
       { env: { CLOUDFLARE_API_TOKEN: (dev && env.CLOUDFLARE_DEV_WORKER_TOKEN) || env.CLOUDFLARE_API_TOKEN } },
     );
-    const { readBackWorkerVersion, wranglerVersion } = await import("./lib/cloudflare-worker-readback.mjs");
-    const token = (dev && env.CLOUDFLARE_DEV_WORKER_TOKEN) || env.CLOUDFLARE_API_TOKEN;
-    await readBackWorkerVersion({
-      script: target.cmsApiWorker,
-      version: wranglerVersion(running.getStore().log),
-      // A refused read keeps its HTTP status, so a provider fault is retried as one and recognized by the step's repeat.
-      readDeployment: async () => {
-        const response = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${target.cmsApiWorker}/deployments`,
-          { headers: { authorization: `Bearer ${token}` } },
-        );
-        if (!response.ok) {
-          await response.body?.cancel();
-          throw httpFault(response);
-        }
-        return response.json();
-      },
+    // The next caller is a request to this address, so the address itself must answer with this commit.
+    await readBackWrite("CMS API", async () => {
+      const response = await fetch(`${target.apiOrigin}/health`, { cache: "no-store" });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw httpFault(response);
+      }
+      return (await response.json()).sourceSha === sha || undefined;
     });
-    console.log(`Read back the live ${target.cmsApiWorker} version`);
+    console.log(`${target.apiOrigin} answers from ${sha}`);
+  },
+  // Admin calls these Functions through the CMS API, so each one must answer before the new Admin is live.
+  async "functions-smoke"() {
+    await node(["scripts/smoke-cms-functions.mjs", "--live-only", "--index", "functions/index.js"], {
+      env: { VITE_FUNCTIONS_BASE_URL: target.apiOrigin },
+    });
   },
   // A development deploy records the renderer's component receipt around the renderer. A receipt for another
   // commit cannot vouch for the live rollout: the renderer then deploys again under a new receipt.
@@ -663,7 +662,7 @@ const steps = {
       if (dev) await run("git", ["checkout", "--", "admin/wrangler.jsonc"]);
     }
   },
-  // Production reads the live Admin revision through the public shell; development reads its Pages deployment.
+  // Production reads the live Admin revision through the public shell; development reads it with the smoke's Access token.
   async "admin-shell"() {
     if (dev) console.log("The dev Admin stays behind Access");
     else
@@ -674,8 +673,7 @@ const steps = {
       env: {
         DEPLOY_SHA: sha,
         CMS_TARGET: environment,
-        CMS_TARGET_ADMIN_PAGES: target.adminPages,
-        CLOUDFLARE_API_TOKEN: (dev && env.CLOUDFLARE_DEV_PAGES_TOKEN) || env.CLOUDFLARE_API_TOKEN,
+        CMS_TARGET_ADMIN_ORIGIN: target.adminOrigin,
       },
     });
   },
@@ -726,25 +724,14 @@ const steps = {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
   },
   async smoke() {
-    const faults = [];
-    for (const args of [
-      ["scripts/smoke-cms-functions.mjs", "--live-only", "--index", "functions/index.js"],
-      ["scripts/smoke-signed-in-preview.mjs", environment, "--wait"],
-    ]) {
-      // Chrome refuses its sandbox as root, so a root shell runs the smoke as nobody.
-      const home = mkdtempSync(join(tmpdir(), "smoke-home-")),
-        nobody = process.getuid() === 0 ? 65534 : undefined;
-      if (nobody) chownSync(home, nobody, nobody);
-      try {
-        await node(args, {
-          uid: nobody,
-          env: { VITE_FUNCTIONS_BASE_URL: target.apiOrigin, ...(nobody ? { HOME: home } : {}) },
-        });
-      } catch (error) {
-        faults.push(error.message);
-      }
-    }
-    if (faults.length) throw new Error(faults.join("; "));
+    // Chrome refuses its sandbox as root, so a root shell runs the smoke as nobody.
+    const home = mkdtempSync(join(tmpdir(), "smoke-home-")),
+      nobody = process.getuid() === 0 ? 65534 : undefined;
+    if (nobody) chownSync(home, nobody, nobody);
+    await node(["scripts/smoke-signed-in-preview.mjs", environment, "--wait"], {
+      uid: nobody,
+      env: { VITE_FUNCTIONS_BASE_URL: target.apiOrigin, ...(nobody ? { HOME: home } : {}) },
+    });
   },
   // Prints only; never stops a deploy. A missing line here is a Function that gets no events,
   // a secret its Function cannot read, or staff requests that answer 401.

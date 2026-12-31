@@ -89,6 +89,8 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
   > & {
     ALLOW_LOCAL_ORIGINS: string;
     CMS_DEPLOYMENT_ENVIRONMENT?: string;
+    /** The commit that a release deployed. */
+    CMS_API_SOURCE_SHA?: string;
     CMS_DEV_REPORT_INTAKE_MODE?: string;
     PUBLIC_RELEASE_READERS_ENABLED?: string;
     PUBLIC_RELEASE_RATE_CONTROLS_ENABLED?: string;
@@ -1507,7 +1509,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         return respond(
           request.method === "HEAD"
             ? new Response(null, { status: 200 })
-            : jsonResponse(200, { ok: true, service: "njpbs-cms-api" }),
+            : jsonResponse(200, { ok: true, service: "njpbs-cms-api", sourceSha: env.CMS_API_SOURCE_SHA }),
           "health",
         );
       }

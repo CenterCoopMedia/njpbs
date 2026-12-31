@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
-import { changedRules, deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { changedRules, deployFirebase, indexesAnswer, indexesUnchanged, indexQuery, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 import { planFirebaseFunctions } from "../../scripts/lib/functions-deploy-inventory.mjs";
 import { requireFunctionTargets } from "../../scripts/lib/functions-deploy-selection.mjs";
+import { discoveryQueries } from "../../functions/lib/media-discovery-query.js";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 const retrying = ["health", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"];
@@ -19,6 +20,7 @@ async function release(target, attempts = [], exported = ["health", "cmsSaveCont
     ...(retrying.includes(name) && name !== "health" ? { eventType, retry: true } : {}) }));
   const functions = planFirebaseFunctions({ project, codebase, targets: selected ?? exported, manifest, inventory });
   await deployFirebase({ project, config, codebase, functions, rules, changed, dev: target === "development", say: text => said.push(text),
+    answered: async () => { calls.push(["answered"]); },
     checkForced: async names => { calls.push(["checked", ...names]); await checkForced(names); },
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
   return { calls, waits, said, only: calls.filter(args => args[0] === "firebase").map(args => args[7]) };
@@ -82,6 +84,7 @@ describe("CMS Firebase deploy", () => {
     const { calls } = await release(target);
     expect(calls).toEqual([
       ["firebase", "deploy", "--project", project, "--config", config, "--only", rules, "--non-interactive"],
+      ["answered"],
       ["firebase", "deploy", "--project", project, "--config", config, "--only", only, "--non-interactive"],
     ]);
   });
@@ -179,7 +182,7 @@ describe("CMS Firebase deploy", () => {
       labels: { "firebase-functions-codebase": "dev" } }];
     const { calls } = await release("development", [], retrying, null, undefined, undefined, undefined, inventory);
     const deploy = (only, ...force) => ["firebase", "deploy", "--project", "njpbs-site-dev", "--config", "firebase.dev.json", "--only", only, ...force, "--non-interactive"];
-    expect(calls.slice(1)).toEqual([
+    expect(calls.slice(2)).toEqual([
       ["checked", "onTranscriptAudioOwnerWrite"],
       deploy("functions:dev:onTranscriptAudioOwnerWrite", "--force"),
       deploy("functions:dev:health,functions:dev:onAlignmentAudioOwnerWrite"),
@@ -221,5 +224,76 @@ describe("CMS Firebase deploy", () => {
     const live = { name: "projects/njpbs-site/locations/us-east1/functions/health", platform: "gcfv2" };
     await expect(release("production", [], undefined, null, undefined, undefined, undefined, [live]))
       .rejects.toThrow("Functions deployment would delete or rename a live function");
+  });
+});
+
+describe("Firestore index queries", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cms-index-queries-"));
+  const index = (collectionGroup, fields, queryScope = "COLLECTION") => ({ collectionGroup, queryScope, fields });
+  const indexes = [index("jobs", [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "DESCENDING" }]),
+    index("posts", [{ fieldPath: "tags", arrayConfig: "CONTAINS" }, { fieldPath: "date", order: "DESCENDING" }], "COLLECTION_GROUP")];
+  writeFileSync(join(dir, "firestore.indexes.json"), JSON.stringify({ indexes }));
+  writeFileSync(join(dir, "firebase.json"), JSON.stringify({ firestore: { indexes: join(dir, "firestore.indexes.json") } }));
+  const refused = (status, message) => Object.assign(new Error(`status ${status}`), { response: { status, data: [{ error: { message } }] } });
+  const building = refused(400, "The query requires an index. That index is currently building and cannot be used yet.");
+  async function run(answers) {
+    const asked = [], waits = [], said = [];
+    const request = async ({ data: { structuredQuery } }) => {
+      const group = structuredQuery.from[0].collectionId, answer = answers[group].shift();
+      asked.push(structuredQuery);
+      if (answer instanceof Error) throw answer;
+      return { data: answer };
+    };
+    const done = indexesAnswer({ client: { request }, project: "p", config: join(dir, "firebase.json"), wait: async ms => { waits.push(ms); }, say: text => said.push(text) });
+    return { error: await done.then(() => null, error => error), groups: asked.map(query => query.from[0].collectionId), asked, waits, said };
+  }
+  const served = [{ readTime: "2026-12-31T00:00:00Z" }];
+
+  it("asks each index at once and asks again only the ones that Firestore still builds", async () => {
+    const { error, groups, asked, waits, said } = await run({ jobs: [served], posts: [building, building, served] });
+    expect(error).toBeNull();
+    expect(groups).toEqual(["jobs", "posts", "posts", "posts"]);
+    expect(waits).toEqual([5_000, 5_000]);
+    expect(said).toEqual(["Firestore still builds 1 of 2 indexes: posts (tags CONTAINS, date DESCENDING) COLLECTION_GROUP", "Firestore answered a query on each of 2 indexes"]);
+    expect(asked[0].orderBy).toEqual([{ field: { fieldPath: "state" }, direction: "ASCENDING" }, { field: { fieldPath: "expiresAt" }, direction: "DESCENDING" }]);
+    expect(asked[1]).toMatchObject({ from: [{ collectionId: "posts", allDescendants: true }], where: { compositeFilter: { filters: [{ fieldFilter: { field: { fieldPath: "tags" }, op: "ARRAY_CONTAINS" } }] } } });
+  });
+
+  it.each([
+    ["a missing index", refused(400, "The query requires an index. You can create it here"), "The query requires an index. You can create it here"],
+    ["a refused account", refused(403, "Missing permissions"), "Missing permissions"],
+    ["an answer without a result", [], "no query result"],
+  ])("stops at once on %s and names the index", async (_, answer, reason) => {
+    const { error, groups, waits } = await run({ jobs: [answer], posts: [served] });
+    expect(error.message).toBe(`The Firestore index jobs (state ASCENDING, expiresAt DESCENDING) COLLECTION did not answer its query: ${reason}`);
+    expect(groups).toEqual(["jobs", "posts"]);
+    expect(waits).toEqual([]);
+  });
+
+  it("asks again after a provider fault", async () => {
+    const { error, waits } = await run({ jobs: [refused(503, "unavailable"), served], posts: [served, served] });
+    expect(error).toBeNull();
+    expect(waits).toEqual([2_000]);
+  });
+
+  it("asks an index with an array field in the middle as the live media search does", () => {
+    const filters = [], sorted = [];
+    const recorder = { collection: () => recorder, select: () => recorder, limit: () => recorder,
+      where: (field, op) => { filters.push([field, { "==": "EQUAL", "array-contains": "ARRAY_CONTAINS" }[op]]); return recorder; },
+      orderBy: (field, direction) => { sorted.push([typeof field === "string" ? field : "__name__", direction === "asc" ? "ASCENDING" : "DESCENDING"]); return recorder; } };
+    discoveryQueries(recorder, { owners: null, kinds: null, terms: null, sort: "name", direction: "asc", limit: 1 });
+    const { indexes: declared } = JSON.parse(readFileSync("firestore.indexes.json", "utf8"));
+    const search = declared.map(indexQuery).find(query => query.from[0].collectionId === "media_assets" &&
+      JSON.stringify(query.orderBy.map(row => [row.field.fieldPath, row.direction])) === JSON.stringify(sorted));
+    expect(search.where.compositeFilter.filters.map(({ fieldFilter }) => [fieldFilter.field.fieldPath, fieldFilter.op])).toEqual(filters);
+  });
+
+  it("has a query for each index of the repository, with no sort field before the array field", () => {
+    const { indexes: declared } = JSON.parse(readFileSync("firestore.indexes.json", "utf8"));
+    for (const entry of declared) {
+      const { where, orderBy } = indexQuery(entry), array = entry.fields.findIndex(field => field.arrayConfig);
+      expect(where?.compositeFilter.filters.length ?? 0).toBe(array + 1);
+      expect(orderBy).toHaveLength(entry.fields.length - array - 1);
+    }
   });
 });
