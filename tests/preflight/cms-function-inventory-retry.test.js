@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { deployFunctionTargets, requestDeploymentInventory } from "../../scripts/deploy-cms-function-batches.mjs";
-import { readFunctionsDeployInventory } from "../../scripts/lib/functions-deploy-inventory.mjs";
+import { listPages } from "../../scripts/lib/cms-component-receipt.mjs";
+import { readFunctionsDeployInventory, requestDeploymentInventory } from "../../scripts/lib/functions-deploy-inventory.mjs";
 
 const functionsUrl = "https://cloudfunctions.googleapis.com/v2/projects/njpbs-site/locations/-/functions";
 const providerError = status => Object.assign(new Error("private provider diagnostic"), {
@@ -55,15 +55,11 @@ describe("CMS function inventory request retries", () => {
     expect(wait.mock.calls).toEqual([[2000], [4000]]);
   });
 
-  it("never launches a forced deployment after inventory retries fail", async () => {
-    const client = { request: vi.fn().mockRejectedValue(providerError(503)) };
-    const launch = vi.fn();
-    await expect(deployFunctionTargets(["health"], launch, "njpbs-site", {
-      manifest: [{ name: "health", region: "us-central1", platform: "gcfv2" }],
-      request: (url, token) => requestDeploymentInventory(client, url, token, async () => {}),
-    })).rejects.toThrow("HTTP 503, attempt 5 of 5");
-    expect(launch).not.toHaveBeenCalled();
-    expect(client.request).toHaveBeenCalledTimes(5);
+  it("checks every inventory page and rejects a repeated token", async () => {
+    const request = vi.fn().mockResolvedValueOnce({ functions: [1], nextPageToken: "next" }).mockResolvedValueOnce({ functions: [2] });
+    expect(await listPages(request, "https://example.invalid", "functions")).toEqual([1, 2]);
+    expect(request.mock.calls[1][1]).toBe("next");
+    await expect(listPages(async () => ({ nextPageToken: "same" }), "url", "functions")).rejects.toThrow("Repeated");
   });
 
   it("bounds read-only Scheduler retries with the same policy", async () => {

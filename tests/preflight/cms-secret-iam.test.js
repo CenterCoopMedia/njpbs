@@ -26,7 +26,7 @@ const events = eventTriggerRequirements(loadFunctionSource("njpbs-site"), "12345
 const fixture = mkdtempSync(join(tmpdir(), "cms-secret-iam-"));
 afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 mkdirSync(join(fixture, "scripts/lib"), { recursive: true });
-for (const path of ["functions", "firebase.json", "scripts/check-cms-secret-iam.mjs", "scripts/prepare-cloud-publication-wake.mjs", "scripts/deploy-cms-function-batches.mjs", "scripts/lib"]) {
+for (const path of ["functions", "firebase.json", "scripts/check-cms-secret-iam.mjs", "scripts/prepare-cloud-publication-wake.mjs", "scripts/lib"]) {
   cpSync(join(root, path), join(fixture, path), { recursive: true, filter: path => !path.includes("node_modules") });
 }
 symlinkSync(join(root, "node_modules"), join(fixture, "node_modules"), "dir");

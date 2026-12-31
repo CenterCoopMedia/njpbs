@@ -6,8 +6,6 @@ export class CmsSmokeError extends Error {
   name = "CmsSmokeError";
 }
 
-// Scheduler metadata is verified after deployment by assertSchedulesReady in
-// deploy-cms-function-batches.mjs; HTTP existence alone cannot prove a schedule.
 const DEFAULT_CMS_API_BASE_URL = process.env.CMS_PRODUCTION_API_ORIGIN || "https://api.example.org";
 // One tuple per environment; the API and Admin origins are rendered per
 // checkout (config/development-inputs.json). The workflow runs a staged copy of
