@@ -883,6 +883,7 @@
         "worker-binding"
       ],
       "names": [
+        "CMS_API_SOURCE_SHA",
         "PREVIEW_PAIR_NEW",
         "PREVIEW_PAIR_OLD"
       ]
