@@ -8,7 +8,6 @@ import {
 } from "./home-source-curation.ts";
 import { extractPartnerPlayerSrc } from "./partner-player.ts";
 
-// Joe approved this exact provider/series through the coordinator on October 11, 2026.
 export const HOME_NEWSCAST_SHOW_ID = "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5";
 export const HOME_NEWSCAST_PROGRAM_HREF = "https://watch.njpbs.org/show/nj-pbs-news-with-rob-nelson/";
 export const HOME_NEWSCAST_ASSETS_URL = `https://media.services.pbs.org/api/v1/assets/?show-id=${HOME_NEWSCAST_SHOW_ID}&type=full_length&parent-type=episode&available=public&country=US&platform-slug=bento&sort=-premiered_on`;
@@ -71,7 +70,7 @@ const MONTHS = [
   "December",
 ];
 
-/** Episode-title authority, confirmed by Joe; upload/premiere dates never fill a missing episode date. */
+/** Episode-title authority; upload/premiere dates never fill a missing episode date. */
 export function newscastTitleDate(value: unknown): string | null {
   if (!homeSourceText(value, 300)) return null;
   const match = /^NJ PBS News with Rob Nelson \| ([A-Za-z]+) (\d{1,2}), (\d{4})$/.exec(value);

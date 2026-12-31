@@ -83,7 +83,7 @@ async function settleThumbnailJob(firestore, ref, { record, leaseUntil }, { now,
     const attempts = state.attempts + 1;
     const lastError = error ?? "ThumbnailNotSaved";
     if (attempts >= MAX_ATTEMPTS) {
-      // Coordinator ruling (Dec. 1, 2026): "failed" is an end state, reached only
+      // "failed" is an end state, reached only
       // after about a day of attempts, so images that never succeed leave the
       // queue and Boardwalk names them.
       transaction.update(ref, { thumbnailStatus: "failed" });

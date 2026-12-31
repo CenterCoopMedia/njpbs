@@ -134,7 +134,7 @@ export function videoRestoredMessage(
 }
 
 /**
- * A failed usage read leaves the dialog with only its general text (coordinator ruling on #1490):
+ * A failed usage read leaves the dialog with only its general text:
  * staff see no "could not check" line, so the failure goes to the client error reports instead.
  */
 export function logDeleteUsageError(

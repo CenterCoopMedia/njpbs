@@ -222,8 +222,7 @@ async function judge(get, release, ctx) {
   else if (record.end.state !== "success" || record.end.failed !== 0)
     why.push(`record ended ${record.end.state}${record.end.failed == null ? "" : `, failed=${record.end.failed}`}`);
   // 3. A record whose end names its CMS run ("cms=<id>") needs that run.
-  // Records without it use the window rule alone (coordinator ruling, Nov. 26,
-  // 2026, ~9:37 AM ET): delete this fallback once every counted record carries cms=.
+  // Records without it use the window rule alone. Delete this fallback once every counted record carries cms=.
   // The release's own promote run moves the production branch after the CMS.
   const ownPromote = (w) =>
     w.workflow === "promote.yml" &&

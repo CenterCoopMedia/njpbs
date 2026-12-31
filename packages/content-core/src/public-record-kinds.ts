@@ -12,9 +12,8 @@
 //     this module names.
 //
 // Before this existed each of those asked `type === "post"` in its own words, so
-// opening a second kind meant finding all three. Joe's 2026-08-22 decision on
-// #923 is that Program and Event records get public routes. Staff profiles now
-// use the separate author-profile route and are not a generic content kind.
+// opening a second kind meant finding all three. Staff profiles use the
+// separate author-profile route and are not a generic content kind.
 //
 // Deliberately dependency-free: the Functions bundle carries a hand-written
 // CommonJS mirror at `functions/lib/public-record-kinds.js`, pinned by

@@ -343,7 +343,7 @@ const steps = {
     // The first Functions deploy of a target creates the artifact repository, so the policy is read back after it.
     // A setpolicy above that found no repository set nothing, and runs again. On a brand-new target the Firebase CLI
     // itself stops after that first Functions deploy for the missing policy, as on main before this readback; the
-    // production and development targets have the repository (review rejection approved by the coordinator, Dec. 4, 2026).
+    // production and development targets have the repository.
     const policySet = () => cleanupPolicySet(client, project);
     if (!(await policySet().catch(() => undefined))) await npx(setCleanupPolicy);
     await readBackWrite("Functions artifact cleanup policy", policySet);

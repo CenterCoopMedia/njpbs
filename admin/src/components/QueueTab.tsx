@@ -325,7 +325,7 @@ export function QueueTab() {
     // Recovery membership is a bounded current-only server read on opening or
     // explicit refresh. Live history snapshots never repeat the queue scan. An
     // older proof that exhausts while the tab is open appears on refresh, as the
-    // Home count does (coordinator ruling, Nov. 30, 2026, #785).
+    // Home count does.
     void (async () => {
       const countRead = ++recoveryCountRead.current;
       try {
@@ -377,8 +377,8 @@ export function QueueTab() {
 
   // The server count is read on opening or refresh, and once more after a staff
   // action settles a request. It does not follow a request that fails while the
-  // tab is open until then, as the Home count does (coordinator ruling, Nov. 30,
-  // 2026, #785). A failed latest read clears the count and asks for a refresh.
+  // tab is open until then, as the Home count does. A failed latest read
+  // clears the count and asks for a refresh.
   async function rereadRecoveryCount() {
     const countRead = ++recoveryCountRead.current;
     try {

@@ -13,8 +13,7 @@ import type { UploadTrayRow } from "./UploadTray";
 
 // The status endpoint reads up to 100 IDs. Settled receipts leave this window, so later ones get
 // polled. Media's upload results use the same window. A queue holds at most 20 transfers, so more
-// than 100 viewing copies processing at once from one tab is not expected (coordinator decision,
-// Dec. 2, 2026: review finding on #282 row 2 rejected).
+// than 100 viewing copies processing at once from one tab is not expected.
 const MAX_STATUS_IDS = 100;
 
 function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {

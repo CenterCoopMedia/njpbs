@@ -135,7 +135,7 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
   super_admin: [...ALL_CAPABILITIES],
 };
 
-// Joe's October 13 decisions in #2747: six cumulative levels, no area limits,
+// Six cumulative levels, no area limits,
 // media upload and management from Contributor, deletion from Publisher.
 const VIEWER_CAPABILITIES: readonly Capability[] = [
   "guide.view",
