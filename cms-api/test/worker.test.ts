@@ -1473,12 +1473,16 @@ describe("CMS API edge", () => {
 
   it("serves an edge-only health check", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const response = await handler().fetch(new Request("https://api.example.org/health"), fakeEnv());
+    const response = await handler().fetch(new Request("https://api.example.org/health"), {
+      ...fakeEnv(),
+      CMS_API_SOURCE_SHA: "a".repeat(40),
+    });
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       ok: true,
       service: "njpbs-cms-api",
+      sourceSha: "a".repeat(40),
     });
   });
 

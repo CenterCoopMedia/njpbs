@@ -58,14 +58,10 @@ const EXPECTED_PROBES = [
     ...WORKER_FUNCTION_NAMES, ...PRIVATE_RPC_FUNCTION_NAMES,
   ]),
   `HEAD ${FUNCTIONS_ORIGIN}/donationHealth`,
-  `GET ${ADMIN_ORIGIN}`,
 ];
 
 function expectedResponseFor(url, init = {}) {
   const parsedUrl = new URL(url);
-  if (parsedUrl.origin === ADMIN_ORIGIN) {
-    return { status: 200, headers: new Headers() };
-  }
   if (parsedUrl.origin === FUNCTIONS_ORIGIN) {
     return { status: parsedUrl.pathname === "/donationHealth" ? 405 : 403, headers: new Headers() };
   }

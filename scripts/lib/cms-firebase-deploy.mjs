@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
-import { readBackWrite } from "./provider-call.mjs";
+import { CALLER_REFUSED, readBackWrite } from "./provider-call.mjs";
 
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
@@ -10,6 +10,8 @@ import { readBackWrite } from "./provider-call.mjs";
  * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
  * `changed(parts)` answers the parts whose live release differs from the file; the deploy completes the rules
  * only when it reads each one back equal (readBackWrite).
+ * `answered()` (indexesAnswer) resolves when Firestore answers a query on each index of the file. It runs on each
+ * release: a run that stopped during a build leaves equal definitions and an index that still refuses its query.
  *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
  * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
@@ -177,6 +179,74 @@ export async function readIndexInventory(read) {
   };
 }
 
+const indexName = ({ collectionGroup, queryScope = "COLLECTION", fields }) =>
+  `${collectionGroup} (${fields.map(({ fieldPath, order, arrayConfig }) => `${fieldPath} ${order ?? arrayConfig}`).join(", ")}) ${queryScope}`;
+
+/**
+ * A query for this index. Firestore uses an index with an array field only when each field before the array field
+ * is an equality filter; the fields after it are the sort order. An index without an array field is a sort order.
+ */
+export function indexQuery({ collectionGroup, queryScope = "COLLECTION", fields }) {
+  const sortFrom = fields.findIndex(({ arrayConfig }) => arrayConfig) + 1;
+  const sorted = fields.slice(sortFrom);
+  if (sorted.some(({ order }) => !order)) throw new Error("unsupported index fields");
+  const filters = fields.slice(0, sortFrom).map(({ fieldPath, arrayConfig }) => ({
+    fieldFilter: {
+      field: { fieldPath },
+      op: arrayConfig ? "ARRAY_CONTAINS" : "EQUAL",
+      value: { stringValue: "__index_readiness__" },
+    },
+  }));
+  return {
+    from: [{ collectionId: collectionGroup, allDescendants: queryScope === "COLLECTION_GROUP" }],
+    select: { fields: [{ fieldPath: "__name__" }] },
+    ...(filters.length && { where: { compositeFilter: { op: "AND", filters } } }),
+    orderBy: sorted.map(({ fieldPath, order }) => ({ field: { fieldPath }, direction: order })),
+    limit: 1,
+  };
+}
+
+/**
+ * Resolves when Firestore answers a query on each index of the Firebase `config`. The Admin API can list an index
+ * as ready while Firestore still refuses its queries. The queries run together, and only the refused ones run again.
+ * A refusal other than "currently building" throws with the name of the index.
+ */
+export async function indexesAnswer({ client, project, config, wait, say = console.log }) {
+  const { firestore } = JSON.parse(readFileSync(config, "utf8"));
+  const { indexes } = JSON.parse(readFileSync(firestore.indexes, "utf8"));
+  const url = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents:runQuery`;
+  const building = async (index) => {
+    let fault, rows;
+    try {
+      rows = (await client.request({ url, method: "POST", data: { structuredQuery: indexQuery(index) } })).data;
+    } catch (error) {
+      fault = error;
+      rows = error.response?.data;
+    }
+    const answers = [rows].flat();
+    const refusal = answers.find((row) => row?.error)?.error.message;
+    if (/index is currently building/i.test(refusal)) return true;
+    if (!fault && !refusal && answers.some((row) => row?.readTime)) return false;
+    fault ??= Object.assign(new Error("no query result"), { code: CALLER_REFUSED });
+    fault.message = `The Firestore index ${indexName(index)} did not answer its query: ${refusal ?? fault.message}`;
+    throw fault;
+  };
+  let pending = indexes;
+  await readBackWrite(
+    "Firestore index queries",
+    async () => {
+      const refused = await Promise.all(pending.map(building));
+      const left = pending.filter((_, at) => refused[at]);
+      if (left.length && (left.length < pending.length || pending === indexes))
+        say(`Firestore still builds ${left.length} of ${indexes.length} indexes: ${left.map(indexName).join("; ")}`);
+      pending = left;
+      return left.length ? undefined : true;
+    },
+    { wait },
+  );
+  say(`Firestore answered a query on each of ${indexes.length} indexes`);
+}
+
 export function functionTargets(names, codebase) {
   if (!names.length) throw new Error("The source exports no Function");
   return names
@@ -208,6 +278,7 @@ export async function deployFirebase({
   selected = null,
   rules = rulesTargets(dev),
   changed,
+  answered,
   deploy,
   checkForced,
   wait,
@@ -223,6 +294,7 @@ export async function deployFirebase({
     );
     say(`Read back the live ${rules.join(", ")}: each equals its file`);
   }
+  await answered();
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
   if (selected) {
     if (selected.length) await repeating(functionTargets(selected, codebase));
