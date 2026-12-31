@@ -40,6 +40,7 @@ import { SavedPreview, type SavedPreviewProps } from "./SavedPreview";
 import { useSaveFlight } from "../hooks/useSaveFlight";
 import { editorSaveReceipt, type SavedEditorReceipt } from "../lib/editor-save-receipt";
 import { useDraftAutosave } from "../hooks/useDraftAutosave";
+import type { DraftSaveIdentity } from "../lib/content-save-request";
 import { HeldNewRecordArea } from "./HeldNewRecordArea";
 import { isRecordKind, RECORD_KINDS } from "../lib/content-vocab";
 import { deliberateSignOut, HOLD_NEW_RECORDS_EVENT } from "../lib/session-ended";
@@ -49,7 +50,6 @@ import {
   heldNewRecords,
   holdNewRecord,
   newRecordDraftKey,
-  type DraftSaveIdentity,
 } from "../lib/new-record-recovery";
 import { useEditorWorkspaceLoads } from "../hooks/useEditorWorkspaceLoads";
 import { RevisionHistory, type RestoreReceiptHolder } from "./RevisionHistory";

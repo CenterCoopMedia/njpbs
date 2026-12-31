@@ -1,5 +1,6 @@
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
+import type { DraftSaveIdentity } from "./content-save-request";
 import { RECORD_KINDS } from "./content-vocab";
 import {
   browserEditorWorkStorage,
@@ -10,8 +11,6 @@ import {
 } from "./editor-work-recovery";
 
 const RECOVERY_CHANGED_EVENT = "boardwalk-new-record-recovery-changed";
-
-export type DraftSaveIdentity = { id: string; requestId: number };
 
 export interface HeldNewRecord {
   id: string;

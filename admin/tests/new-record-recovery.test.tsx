@@ -6,7 +6,8 @@ import type { RecordKind } from "../../packages/content-core/src/editor-admin";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { EditorWorkspace } from "../src/components/EditorWorkspace";
 import { NewRecordRecoveryNotice } from "../src/components/NewRecordRecoveryNotice";
-import { canCreateEditableRecord, heldNewRecords, holdNewRecord, type DraftSaveIdentity } from "../src/lib/new-record-recovery";
+import { canCreateEditableRecord, heldNewRecords, holdNewRecord } from "../src/lib/new-record-recovery";
+import type { DraftSaveIdentity } from "../src/lib/content-save-request";
 import { clearSessionEnded, markSessionEnded } from "../src/lib/session-ended";
 import { contentLibraryPath, createRecordPath, editRecordPath, mountedSurfaceForRoute, parseContentPath } from "../src/lib/routes";
 

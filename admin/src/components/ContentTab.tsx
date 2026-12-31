@@ -11,6 +11,7 @@ import {
   readVersion,
   readSaveBaseVersion,
   recordSaveRequest,
+  type DraftSaveIdentity,
   storedPageContentFromDocument,
   type StoredPageContent,
 } from "../lib/content-save-request";
@@ -85,7 +86,7 @@ import type { SavedContentViewMutation } from "../lib/saved-content-views";
 import { ContentStudioSkeleton } from "./EditorSkeleton";
 import { SaveConflictReviewDialog } from "./SaveConflictReviewDialog";
 import { editableBlocksForPublicPage } from "../lib/public-page-block-ownership";
-import { canCreateEditableRecord, type DraftSaveIdentity } from "../lib/new-record-recovery";
+import { canCreateEditableRecord } from "../lib/new-record-recovery";
 
 const EditorWorkspace = lazyPage(async () => ({
   default: (await import("./EditorWorkspace")).EditorWorkspace,

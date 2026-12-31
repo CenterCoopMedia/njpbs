@@ -9,7 +9,8 @@ import { dataHubPageError } from "../../../packages/content-core/src/data-hub-co
 import { homeCompositionError } from "../../../packages/content-core/src/home-composition-contract";
 import type { SectionId } from "../../../packages/content-core/src/editor-admin";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
-import type { DraftSaveIdentity } from "./new-record-recovery";
+
+export type DraftSaveIdentity = { id: string; requestId: number };
 
 export interface StoredPageContent {
   blocks: AdminBlock[];
