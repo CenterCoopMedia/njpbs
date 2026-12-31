@@ -237,7 +237,6 @@ async function serve(
         : undefined,
       waitUntil: (task) => ctx.waitUntil(task),
       readWithdrawal: (path) => readDurablePageWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, path),
-      readAbsence: (path) => env.CMS_API.getPublicAbsence(path),
       scheduleProof,
       getDecision: (path, method, pageStatus, background) =>
         env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus, true, background),

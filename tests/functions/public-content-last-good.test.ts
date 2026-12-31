@@ -492,22 +492,15 @@ function routeAt(sourceVersion: number): NoBuildPostReply {
   published.document.published.sourceVersion = sourceVersion;
   return { kind: "post", receipt: { ...postReceipt, sourceVersion }, published };
 }
-// #1061: when the whole-site catalog read fails, the Post's own decision
-// answers, but never with an older version than R2 and never for an unpublished Post.
 it.each([
-  ["a newer route", routeAt(8), routeHtml],
-  ["an equal route", routeAt(7), routeHtml],
-  ["an older route", routeAt(6), html],
-  ["a copy of unknown version", routeAt(8), html, null],
-  ["an unowned route", { kind: "pass" }, html],
+  ["a public Post", routeAt(8), routeHtml],
   ["a refused owner", null, html],
   ["an unpublished Post", { kind: "gone", receipt: { ...postReceipt, visible: false } }, ""],
-] as [string, NoBuildPostReply | null, string, string | null | undefined][])("arbitrates %s with R2 while the catalog is unavailable", async (_, reply, body, retained = "7") => {
+] as [string, NoBuildPostReply | null, string][])("lets the current answer about %s decide before R2", async (_, reply, body) => {
   const { lastGood } = setup();
-  await lastGood.store(new Request(target.origin + postPath), response(html, {
-    "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7", ...(retained ? { "x-njpbs-source-version": retained } : {}) }));
-  const { worker } = postWorker(lastGood, { render: async () => routeHtml, getDecision: async path => {
-    if (path === "/_publication.json" || !reply) throw new Error("CMS unavailable");
+  await seedPost(lastGood);
+  const { worker } = postWorker(lastGood, { render: async () => routeHtml, getDecision: async () => {
+    if (!reply) throw new Error("CMS unavailable");
     return structuredClone(reply);
   } });
   const result = await worker.fetch(new Request(target.origin + postPath));
@@ -529,52 +522,6 @@ it("lets a fresh Post decision answer when the catalog and withdrawal reads both
   const result = await worker.fetch(new Request(target.origin + postPath));
   expect(result!.status).toBe(200);
   expect(await result!.text()).toBe(routeHtml);
-});
-
-it("keeps a verified republish redirect from the withdrawal recheck during a catalog outage", async () => {
-  const { lastGood } = setup();
-  await lastGood.store(new Request(target.origin + postPath), response(html, {
-    "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7", "x-njpbs-source-version": "7" }));
-  const renamed = { ...postReceipt, slug: "renamed-fixture", ownedSlugs: [...postReceipt.ownedSlugs, "renamed-fixture"],
-    sourceVersion: 9, generation: postMarker.revision + 1 };
-  let routeReads = 0, withdrawalReads = 0;
-  const { worker } = postWorker(lastGood, { render: async () => routeHtml,
-    // A withdrawal and a renaming republish land after the first marker read.
-    readWithdrawal: async () => ++withdrawalReads > 1 ? postMarker : null,
-    getDecision: async path => {
-      if (path === "/_publication.json") throw new Error("CMS unavailable");
-      return ++routeReads === 1 ? routeAt(8) : { kind: "alias", location: "/posts/renamed-fixture/", receipt: renamed };
-    } });
-  const result = await worker.fetch(new Request(target.origin + postPath));
-  expect(result!.status).toBe(308);
-  expect(result!.headers.get("location")).toContain("/posts/renamed-fixture/");
-});
-
-it("needs fresh Post authority when the withdrawal recheck fails during a catalog outage", async () => {
-  const { lastGood } = setup();
-  const entries = new Map<string, Response>();
-  let clock = Date.parse("2026-12-03T12:00:00Z"), healthy = true, withdrawalReads = 0;
-  const { worker, pending } = postWorker(lastGood, { now: () => clock,
-    cache: { async match(key) { return entries.get((key as Request).url)?.clone(); },
-      async put(key, value) { entries.set((key as Request).url, value.clone()); } },
-    readWithdrawal: async () => {
-      if (!healthy && ++withdrawalReads > 1) throw new Error("Withdrawal storage unavailable");
-      return null;
-    },
-    getDecision: async path => {
-      if (healthy) return healthyPostDecision(path);
-      throw new Error("CMS unavailable");
-    } });
-  expect((await worker.fetch(new Request(target.origin + postPath)))!.status).toBe(200);
-  await Promise.all(pending.splice(0));
-  // The stored route is past its fresh time and inside its stale window,
-  // and the catalog read starts cold and fails.
-  for (const key of entries.keys()) if (new URL(key).searchParams.get("kind") === "catalog") entries.delete(key);
-  clock += 11_000;
-  healthy = false;
-  const result = await worker.fetch(new Request(target.origin + postPath));
-  expect(result!.status).toBe(503);
-  expect(await result!.text()).not.toBe(html);
 });
 
 it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s storage read)", async when => {
@@ -667,15 +614,6 @@ describe("a Post that was withdrawn once, while the CMS is silent", () => {
       .toEqual(refused);
   });
 
-  it("answers 410 when the content record says unpublished before the new withdrawal has its entry", async () => {
-    let unpublished = false;
-    const { read } = story({ readAbsence: async () => unpublished });
-    await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" });
-    expect((await read({ reply: null })).source).toBe("r2-last-good");
-    unpublished = true;
-    expect(await read({})).toEqual({ status: 410, text: "", source: "current-owner-withdrawal" });
-  });
-
   it("shows the copy when the page of a public Post cannot be built", async () => {
     let broken = false;
     const { read } = story({ render: async () => { if (broken) throw new Error("Renderer failed"); return page("Public again"); } });
@@ -766,7 +704,7 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
   const first = marker("B", 1000), second = marker("C", 1002);
   const answer = (generation: number, visible = true) => ({ generation, visible });
   type State = { marker: typeof first | null; reply: ReturnType<typeof answer> | null; text: string; lost?: boolean; };
-  function harness(readAbsence?: (path: string) => Promise<boolean>) {
+  function harness() {
     const { lastGood, entries, store } = setup();
     const pending: Promise<unknown>[] = [];
     const state: State = { marker: null, reply: null, text: "" };
@@ -776,7 +714,7 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
       ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 7 }) : new Response("Assets copy");
     const waitUntil = (task: Promise<unknown>) => { pending.push(task); };
     const create = (ready = true) => kind === "Page"
-      ? createNoBuildPageWorker({ target, rendererSha, rendererReady: ready, lastGood, waitUntil, fetchAsset, readAbsence, now: () => now,
+      ? createNoBuildPageWorker({ target, rendererSha, rendererReady: ready, lastGood, waitUntil, fetchAsset, now: () => now,
           cache: { async match() { return undefined; }, async put() {} }, readWithdrawal: async () => state.marker,
           render: async () => page(state.text),
           getDecision: async (): Promise<NoBuildPageReply> => {
@@ -787,7 +725,7 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
               contextDigest: published.sourceSeal.contextDigest, path, ownedPaths: [path], generation, operationGeneration: generation,
               codeGeneration: 7, visible, admissionRevision: 1 } };
           } })
-      : postWorker(lastGood, { waitUntil, fetchAsset, readAbsence, recordRendererReady: ready, authorityScope: {},
+      : postWorker(lastGood, { waitUntil, fetchAsset, recordRendererReady: ready, authorityScope: {},
           // With working writes and no reads, every answer loses its fence.
           ...(state.lost ? { cache: { async match() { return undefined; }, async put() {} } } : {}),
           readRecordAuthority: async () => ({ owned: true, withdrawal: state.marker }),
@@ -832,15 +770,6 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
     expect(await read({ marker: first })).toEqual(refused);
   });
 
-  it("answers 410 for a withdrawn one when the content record can be read", async () => {
-    let unpublished = false;
-    const { read } = harness(async () => unpublished);
-    await read({ marker: first, reply: answer(1001), text: "Public again" });
-    expect(await read({ reply: null })).toEqual(copyOf("Public again"));
-    unpublished = true;
-    expect(await read({})).toMatchObject({ status: 410, text: "" });
-  });
-
   it("refuses the copy when the CMS said gone in a read that did not end", async () => {
     const { read } = harness();
     await read({ marker: first, reply: answer(1001), text: "Public again" });
@@ -875,13 +804,13 @@ describe("a Program that the CMS called not public in an earlier read", () => {
       "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-background-state": "current",
       "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "existing-record", "x-njpbs-record-family": "programs",
       "x-njpbs-record-generation": String(generation), "x-njpbs-source-version": "9", "x-njpbs-record-visible": String(visible) } });
-  function harness(readAbsence?: () => Promise<boolean>) {
+  function harness() {
     const { lastGood } = setup();
     const pending: Promise<unknown>[] = [], stored = new Map<string, Response>();
     const state = { reply: reply(1001, true) as NoBuildPostReply | null, clock: now.getTime(), onEdgeRead: () => {} };
     const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json"
       ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 7 }) : new Response("Assets copy");
-    const { worker } = postWorker(lastGood, { fetchAsset, readAbsence, recordRendererReady: true, authorityScope: {}, now: () => state.clock,
+    const { worker } = postWorker(lastGood, { fetchAsset, recordRendererReady: true, authorityScope: {}, now: () => state.clock,
       waitUntil: (task: Promise<unknown>) => { pending.push(task); },
       cache: { async match(key: Request) { if (key.url.includes("__background=")) state.onEdgeRead(); return stored.get(key.url)?.clone(); },
         async put(key: Request, value: Response) { stored.set(key.url, value); } },
@@ -908,8 +837,8 @@ describe("a Program that the CMS called not public in an earlier read", () => {
     expect(ended).toBe(true);
   });
 
-  it.each([[true, 410], [false, 503]])("answers from the content record while the read waits for its retry (unpublished: %s)", async (unpublished, status) => {
-    const { read, state, purge } = harness(async () => unpublished);
+  it("shows no copy while the read waits for its retry", async () => {
+    const { read, state, purge } = harness();
     await read();
     purge();
     state.reply = reply(1002, false);
@@ -917,7 +846,7 @@ describe("a Program that the CMS called not public in an earlier read", () => {
     state.reply = null;
     state.clock += 11_000;
     await read();
-    expect((await read()).status).toBe(status);
+    expect((await read()).status).toBe(503);
   });
 });
 
@@ -943,66 +872,4 @@ it("keeps a current alias redirect without retaining its old route", async () =>
   expect(result!.headers.get("location")).toBe(postPath);
   await Promise.all(pending);
   expect(entries.size).toBe(0);
-});
-
-it.each([
-  ["Post", "/posts/story/", { "x-njpbs-content-source": "cms-no-build" }],
-  ["record", "/programs/story/", { "x-njpbs-record-family": "programs", "x-njpbs-record-id": "story", "x-njpbs-record-visible": "true",
-    "x-njpbs-background-state": "current", "x-njpbs-background-renderer-sha": rendererSha }],
-  ["Page", "/contact/", {}],
-])("the current owner decides before an older %s copy, and an unreadable owner keeps the outage copy", async (kind, path, headers) => {
-  const { lastGood, entries } = setup();
-  await lastGood.store(new Request(`${target.origin}${path}`), response(html, headers as Record<string, string>));
-  expect(entries.size).toBe(1);
-  let owner: () => Promise<boolean> = async () => false;
-  const shared = { target, rendererSha, rendererReady: true, lastGood, readAbsence: (asked: string) => { expect(asked).toBe(path); return owner(); },
-    cache: { async match() { return undefined; }, async put() {} }, readWithdrawal: async () => null, render: async () => "",
-    // The publisher has not confirmed the removal, so no durable marker exists.
-    getDecision: async () => { throw new Error("Public authority unavailable"); } };
-  let assetsOnly = false;
-  let buildCopy = async () => new Response("Build copy");
-  const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json" && !assetsOnly
-    ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 1 }) : buildCopy();
-  const read = (method = "GET") => (kind === "Page" ? createNoBuildPageWorker({ ...shared, fetchAsset })
-    : createTransitionalPostReadWorker({ ...shared, fetchAsset, waitUntil() {}, authorityScope: {}, recordRendererReady: true,
-      readRecordAuthority: async () => ({ owned: true, withdrawal: null }) })).fetch(new Request(`${target.origin}${path}`, { method }));
-  for (assetsOnly of [false, true]) {
-    owner = async () => true;
-    for (const method of ["GET", "HEAD"]) {
-      const removed = (await read(method))!;
-      expect([removed.status, await removed.text(), removed.headers.get("cache-control")]).toEqual([410, "", "no-store"]);
-    }
-    const copy = assetsOnly ? "Build copy" : html;
-    owner = async () => false;
-    expect(await (await read())!.text()).toBe(copy);
-    owner = async () => { throw new Error("CMS outage"); };
-    expect(await (await read())!.text()).toBe(copy);
-  }
-  // A late answer still decides, and a check that never answers shows no copy.
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  try {
-    for (const [answer, status] of [[true, 410], [false, 200], [null, 503]] as const) {
-      const asked = Promise.withResolvers<void>();
-      owner = () => {
-        asked.resolve();
-        return new Promise(resolve => { if (answer !== null) setTimeout(() => resolve(answer), 9_000); });
-      };
-      const reading = read();
-      await asked.promise;
-      await vi.advanceTimersByTimeAsync(answer === null ? 10_000 : 9_000);
-      const late = (await reading)!;
-      expect(late.status).toBe(status);
-      expect(await late.text()).toBe(answer === false ? "Build copy" : "");
-      expect(late.headers.get("x-njpbs-unavailable-reason")).toBe(answer === null ? "withdrawal-check-stalled" : null);
-    }
-    expect(warn).toHaveBeenCalledWith("public-absence-read-stalled", { path });
-  } finally {
-    warn.mockRestore();
-    vi.useRealTimers();
-  }
-  // A known removal does not depend on the build copy.
-  owner = async () => true;
-  for (buildCopy of [async () => { throw new Error("Assets outage"); }, () => new Promise<Response>(() => {})])
-    expect((await read())!.status).toBe(410);
 });

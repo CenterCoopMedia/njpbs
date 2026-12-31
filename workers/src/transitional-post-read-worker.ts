@@ -34,9 +34,8 @@ import {
 } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { readsPublicCopy } from "./public-copy-request";
-import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { siteShell } from "./public-shell";
-import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
+import { withoutWithdrawnPosts, type ReadAbsence } from "./withdrawn-post-lists";
 import {
   isVerifiedLastGoodResponse,
   readAssetCodeGeneration,
@@ -49,15 +48,8 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
-/** Ends one CMS or edge cache call that never returns, and nothing else (#2624). The answer of the call is the signal
- * that a reader waits for. A call that stalls sends no signal, so only time can end it. cms-api and the Page Worker use
- * the same 10 s for the same calls. No stall has been measured. */
+/** Ends one CMS or edge cache call that never returns (#2624). */
 const STALL_GUARD_MS = 10_000;
-/** A Post's own decision needs no catalog. A catalog that has not answered after this time does not lose its turn: the
- * Post's own read starts beside it, and the first usable answer decides. The answer of the catalog is the only signal
- * that it is slow. An own read for each request would double the CMS reads of addresses that no Post owns. The number is
- * the time after which this read started before (#1091); no catalog time has been measured. */
-const OWN_READ_AFTER_MS = 3_000;
 /** An answer that only a publication changes stays until the purge of that publication. This limit
  * only bounds its storage: an address that it does not list, or a reader that names a newer change,
  * still needs an answer that is younger than TTL_MS. */
@@ -813,10 +805,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     });
   }
 
-  function unknownPost(request: Request, slug: string): Promise<Response> {
+  function unknownPost(request: Request, path: string): Promise<Response> {
     return missingOrUnavailable(request, "post-withdrawal-unknown", async () => {
-      const reply = await freshReply(catalogKey, "/_publication.json");
-      return !!reply && !catalogPosts(reply).some((post) => post.ownedSlugs.includes(slug));
+      return (await freshReply(keyFor(path, "GET"), path))?.kind === "pass";
     });
   }
 
@@ -827,18 +818,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   /** The CMS gave no usable answer about a Post that was withdrawn once. Its copy may answer only when the CMS
-   * confirmed it public again after the newest withdrawal; the copy names that withdrawal (#114). The entry of a new
-   * withdrawal comes later than the withdrawal itself, so the content record decides first. */
-  function republishedCopy(request: Request, path: string, slug: string, reason: UnavailableReason): Promise<Response> {
-    return unlessWithdrawn(path, dependencies.readAbsence, async () => {
-      try {
-        const copy = await copyAfterWithdrawal(await storedCopy(request), () => dependencies.readWithdrawal!(slug));
-        if (copy) return copy;
-      } catch {
-        /* Unknown withdrawal state or storage never authorizes a copy. */
-      }
-      return unavailableWithoutCopy(request, reason);
-    });
+   * confirmed it public again after the newest withdrawal; the copy names that withdrawal (#114). */
+  async function republishedCopy(request: Request, slug: string, reason: UnavailableReason): Promise<Response> {
+    try {
+      const copy = await copyAfterWithdrawal(await storedCopy(request), () => dependencies.readWithdrawal!(slug));
+      if (copy) return copy;
+    } catch {
+      /* Unknown withdrawal state or storage never authorizes a copy. */
+    }
+    return unavailableWithoutCopy(request, reason);
   }
 
   function durableGone(withdrawal: Withdrawal, branch: string): Response {
@@ -1001,7 +989,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   ): Promise<Response> {
     // A marker stays after a republish, so it cannot say alone that the Post is gone (#114).
     // Without a CMS answer for this renderer the state is unknown: only a copy from after the republish, or 503.
-    if (dependencies.rendererReady === false) return republishedCopy(request, path, slug, "tombstone-authority-retry");
+    if (dependencies.rendererReady === false) return republishedCopy(request, slug, "tombstone-authority-retry");
     // After a verified republish, only a fresh absence or a newer marker can answer 410.
     const olderMarker = (gone: string) =>
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
@@ -1025,7 +1013,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!reply || authority.expiresAt <= now())
         return absenceSeen
           ? unavailableWithoutCopy(request, "tombstone-authority-retry")
-          : republishedCopy(request, path, slug, "tombstone-authority-retry");
+          : republishedCopy(request, slug, "tombstone-authority-retry");
       const { receipt } = reply;
       // The CMS answered that no Post owns this address.
       if (!receipt) return olderMarker("post-tombstone-unowned");
@@ -1068,7 +1056,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // withdrawal still wins there, and a second lost fence still refuses.
         if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, true);
         return visible
-          ? republishedCopy(request, path, slug, "tombstone-recheck-failed")
+          ? republishedCopy(request, slug, "tombstone-recheck-failed")
           : olderMarker("post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
@@ -1093,7 +1081,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     return currentAbsence
       ? olderMarker("post-tombstone-confirmed")
-      : republishedCopy(request, path, slug, "tombstone-render-failed");
+      : republishedCopy(request, slug, "tombstone-render-failed");
   }
 
   async function codeContext(request: Request): Promise<Response | null> {
@@ -1171,7 +1159,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     codeRequest?: Request,
     staticMiss?: Response,
   ): Promise<Response> {
-    // Only a fresh catalog that leaves the slug unowned (it sets codeRequest)
+    // Only a fresh CMS answer that no Post owns the address (it sets codeRequest)
     // proves a build-only Post. An owned Post's render or authority fallback
     // never redirects here.
     if (codeRequest && !pending) {
@@ -1189,13 +1177,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (context?.status === 503 && context.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown") return context;
       if (context) pending = true;
     }
-    // A fresh unowned catalog needs no second owner read.
-    const path = pending || !codeRequest ? publicPath(new URL(request.url).pathname) : null;
-    const owned = path && (postSlugForPath(path) || /^\/(?:programs|shows|events)\/[^/]+\/$/.test(path));
-    const readCopy = () => staticCopy(request, pending, codeRequest, staticMiss);
-    return owned && ["GET", "HEAD"].includes(request.method)
-      ? unlessWithdrawn(path, dependencies.readAbsence, readCopy)
-      : readCopy();
+    return staticCopy(request, pending, codeRequest, staticMiss);
   }
 
   /** The build's own list of its routes, or null when it is absent or damaged. */
@@ -1238,7 +1220,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     codeRequest?: Request,
     staticMiss?: Response,
   ): Promise<Response> {
-    // A fresh unowned catalog still selects its code Assets. Outage copies
+    // A fresh answer that no Post owns the address still selects its code Assets. Outage copies
     // cannot override that current decision or complete a publication proof.
     if (!codeRequest) {
       const retained = await lastGoodFallback(request);
@@ -1316,13 +1298,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
             : withdrawalKnown
               ? assets(request, pending, codeRequest, staticMiss)
-              : // A fresh catalog without this Post sets codeRequest.
+              : // A fresh answer that no Post owns the address sets codeRequest.
                 codeRequest && slug
-                ? unknownPost(request, slug)
+                ? unknownPost(request, path!)
                 : unavailable(request, "post-withdrawal-unknown");
       // The CMS said in this request that the content is not public, so no copy can answer.
-      const absent = (reason: UnavailableReason) =>
-        unlessWithdrawn(path!, dependencies.readAbsence, async () => unavailableWithoutCopy(request, reason));
+      const absent = (reason: UnavailableReason) => unavailableWithoutCopy(request, reason);
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;
@@ -1379,98 +1360,40 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // Aggregate/context ownership does not depend on an admitted Post. The
       // same authoritative route cache serves it before an empty Post catalog.
       const independent = isIndependentPostBackgroundPath(path);
-      const authorityKey = independent ? keyFor(path, "GET") : catalogKey;
-      const readCatalog = async () => {
-        const answer = await decision(authorityKey, independent ? path : "/_publication.json", "GET");
-        return slug &&
-          answer.state === "ready" &&
-          answer.expiresAt <= now() &&
-          (!withdrawalKnown || !catalogPosts(answer.reply).some((post) => post.ownedSlugs.includes(slug)))
-          ? // A healthy refresh may add this slug. Await it before either Assets
-            // or refusal answers an unowned route; join the in-flight revalidation.
-            refresh(catalogKey, "/_publication.json", "GET")
-          : answer;
-      };
-      let ownRoute: Entry | undefined;
-      let ownRead: ReturnType<typeof setTimeout> | undefined;
-      let catalog = await (slug
-        ? Promise.race([
-            readCatalog(),
-            new Promise<Entry>((done) => {
-              ownRead = setTimeout(async () => {
-                const own = await decision(keyFor(path, "GET"), path, "GET");
-                if (own.state !== "ready" || own.reply.kind === "pass") return;
-                ownRoute = own;
-                done(unavailableAuthority(""));
-              }, OWN_READ_AFTER_MS);
-            }),
-          ]).finally(() => clearTimeout(ownRead))
-        : readCatalog());
+      // The CMS finds the owner of a Post address by itself, so that answer needs no catalog.
+      const ownAnswer = independent || !!slug;
+      const authorityKey = ownAnswer ? keyFor(path, "GET") : catalogKey;
+      let catalog = await decision(authorityKey, ownAnswer ? path : "/_publication.json", "GET");
       // Boardwalk names the newest change that it knows, and a release proof reads past a kept catalog, because its
       // release can build the same commit. Anyone can name a change, so a catalog younger than TTL_MS still answers.
       // It stays marked while it is older than the change.
-      const change =
-        slug || independent ? 0 : url.searchParams.has("cms-code") ? now() - TTL_MS : Math.min(namedChange(url), now());
+      const change = ownAnswer
+        ? 0
+        : url.searchParams.has("cms-code")
+          ? now() - TTL_MS
+          : Math.min(namedChange(url), now());
       const older = () => catalog.state === "ready" && (catalog.readAt ?? 0) < change;
       if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET");
-      // A Post's own decision does not need the whole-site catalog, which can
-      // fail for minutes after a release switch (#1061). Only Assets need it.
       if (catalog.state === "unavailable" && catalog.withdrawalBlocked) {
         // A list can answer without its withdrawn items. An absent record is itself the withdrawn item.
         if (catalog.withdrawalBlocked === "record") return absent("post-withdrawal-retry");
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
-      if (catalog.state === "unavailable" && !slug) return copy(true);
-      if (catalog.state === "ready") {
-        if (slug && catalog.reply.catalog?.refusedPosts?.some((post) => post.ownedSlugs.includes(slug))) {
-          return unavailable(request, "post-refused");
-        }
-        const posts = independent ? [] : catalogPosts(catalog.reply);
-        if (!independent && !posts.length)
-          return copy(refreshes.has(catalogKey.url), slug && catalog.expiresAt > now() ? workerRequest : undefined);
-        if (slug && !posts.some((post) => post.ownedSlugs.includes(slug))) {
-          // Only a fresh catalog can prove that a route belongs to code Assets.
-          if (catalog.expiresAt <= now()) return copy(true);
-          return copy(false, workerRequest);
-        }
-      }
+      if (catalog.state === "unavailable") return copy(true);
+      if (slug && catalog.reply.kind === "pass")
+        return catalog.expiresAt > now() ? copy(false, workerRequest) : copy(true);
+      if (!ownAnswer && !catalogPosts(catalog.reply).length) return copy(refreshes.has(catalogKey.url));
       // GET supplies complete bytes for the shared GET/HEAD render entry.
       // Both status files are made from the one catalog.
       const fromCatalog =
-        path === "/_publication.json" ||
-        (path === "/_content-status.json" && catalog.state === "ready" && catalog.reply.catalog !== undefined);
-      const routeKey = independent ? authorityKey : fromCatalog ? catalogKey : keyFor(path, "GET");
+        path === "/_publication.json" || (path === "/_content-status.json" && catalog.reply.catalog !== undefined);
+      const routeKey = ownAnswer ? authorityKey : fromCatalog ? catalogKey : keyFor(path, "GET");
       const route =
-        routeKey.url === authorityKey.url
-          ? catalog
-          : (catalog.state === "unavailable" && ownRoute) ||
-            (await decision(routeKey, path, "GET", catalog.state === "ready" ? catalog.catalogId : ""));
+        routeKey.url === authorityKey.url ? catalog : await decision(routeKey, path, "GET", catalog.catalogId);
       if (route.state === "unavailable" && route.withdrawalBlocked) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
-      if (route.state === "unavailable" || (slug && route.reply.kind === "pass")) return copy(true);
-      if (catalog.state === "unavailable" && route.reply.kind !== "gone") {
-        // The route replaces only a copy of a known version that is not newer,
-        // or a failed marker read, which leaves fresh authority to decide.
-        // Every other answer (a withdrawal, a verified republish) stands.
-        const retained = await lastGoodFallback(request);
-        const retainedVersion = Number(retained?.headers.get("x-njpbs-retained-source-version") ?? NaN);
-        const markerUnread =
-          retained?.status === 503 &&
-          retained.headers.get(UNAVAILABLE_REASON_HEADER) === "last-good-withdrawal-unknown";
-        if (
-          retained &&
-          !markerUnread &&
-          !(
-            retained.status === 200 &&
-            Number.isSafeInteger(retainedVersion) &&
-            retainedVersion <= Number(route.reply.receipt?.sourceVersion)
-          )
-        )
-          return retained;
-        if (markerUnread) withdrawalKnown = false;
-        void retained?.body?.cancel().catch(() => {});
-      }
+      if (route.state === "unavailable") return copy(true);
       const withdrawn = route.reply.kind === "gone" || recordAbsent(route.reply);
       if (withdrawn && route.retryAt !== undefined) return absent("post-withdrawal-retry");
       if (blocksWithdrawalFallback(route.reply)) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
@@ -1506,13 +1429,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         );
       };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
-      const bound = catalog.state === "ready" ? catalog : route;
       const expiresAt = withdrawalKnown
-        ? Math.min(bound.staleUntil, route.staleUntil)
-        : Math.min(bound.expiresAt, route.expiresAt);
+        ? Math.min(catalog.staleUntil, route.staleUntil)
+        : Math.min(catalog.expiresAt, route.expiresAt);
       const renderKey = (key: Request) => {
         const url = new URL(key.url);
-        url.searchParams.set("__authority_catalog", bound.catalogId);
+        url.searchParams.set("__authority_catalog", catalog.catalogId);
         return new Request(url, key);
       };
       const worker = createNoBuildPostWorker({
@@ -1646,10 +1568,18 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         copy.headers.get("x-njpbs-publication-refresh") !== "pending")
     )
       return copy;
-    const answer = await unlessWithdrawn(path!, dependencies.readAbsence, async () => copy);
-    if (answer.status !== 410) return answer;
-    const page = await siteShell(answer, target.origin, dependencies.fetchAsset).catch(() => null);
-    const headers = new Headers(page?.headers ?? SECURITY_HEADER_BASELINE);
+    // Without an answer, the copy stays: no durable list names the unpublished profiles.
+    const absent = await Promise.resolve()
+      .then(() => dependencies.readAbsence?.(path!) ?? false)
+      .catch(() => false);
+    if (!absent) return copy;
+    void copy.body?.cancel().catch(() => {});
+    const gone = new Response(null, {
+      status: 410,
+      headers: { ...SECURITY_HEADER_BASELINE, "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" },
+    });
+    const page = await siteShell(gone, target.origin, dependencies.fetchAsset).catch(() => null);
+    const headers = new Headers((page ?? gone).headers);
     headers.set("cache-control", "no-store");
     return new Response(request.method === "HEAD" ? null : (page?.body ?? null), { status: 404, headers });
   }
@@ -1668,9 +1598,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         reason !== "declared-withdrawal-invalid")
     )
       return response;
-    const recover = () => filteredCopy(request, path, response, reason, declarations);
-    // The filter checks what the page names. The content record says whether this Program or Event is itself public.
-    return isRecordPath(path) ? unlessWithdrawn(path, dependencies.readAbsence, recover) : recover();
+    return filteredCopy(request, path, response, reason, declarations);
   }
 
   /** The last prepared output, else the Assets copy, without withdrawn items; else the refusal itself. */
@@ -1842,7 +1770,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // A compiled capability is default-off. R2 ownership is the dispatch hint;
       // it grants no content authority and makes unregistered routes cost no RPC.
       if (marker && (dependencies.recordRendererReady !== true || dependencies.rendererReady === false))
-        return unlessWithdrawn(path, dependencies.readAbsence, () => republishedRecord(request, path));
+        return republishedRecord(request, path);
       if (dependencies.recordRendererReady !== true) return null;
       if (before?.owned === false && !marker) return null;
       const response = await readPublic(request, path);
