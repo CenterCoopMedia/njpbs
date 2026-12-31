@@ -33,6 +33,10 @@ coordinator, not a code finding.
   full read of a collection for one changed item. It is a finding unless the
   pull request names the real event or person that needs it (Dec. 25, 2026).
   `tests/functions/database-read-counts.json` shows a higher count.
+- A step that acts because time passed, or because a provider said "ready",
+  without a signal that proves the thing works (owner rule, Dec. 31, 2026). A
+  new or changed sleep, delay or timeout needs the signal it stands in for, or
+  the reason that none can exist.
 - A deleted or weakened test with no other coverage.
 
 ## What is not a finding here
