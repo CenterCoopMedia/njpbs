@@ -33,7 +33,12 @@ function responses(...values: Response[]) {
   });
 }
 
-import { readNoBuildPublicationWork, readDuePreparations, readReservedHomeBuilds } from "./pending-work";
+import {
+  readNoBuildPublicationWork,
+  readDueAggregateOutputs,
+  readDuePreparations,
+  readReservedHomeBuilds,
+} from "./pending-work";
 import {
   documents,
   dueQueries,
@@ -44,6 +49,34 @@ import {
 } from "../tests/no-build-cloud-contract";
 import { publicationTarget } from "../functions/lib/publication-target.js";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
+
+it("distinguishes a failed aggregate output query from an empty one", async () => {
+  const root = "projects/fixture/databases/(default)/documents";
+  const endpoint = `https://firestore.googleapis.com/v1/${root}`;
+  const operationId = "A".repeat(20);
+  const path = `cmsPublishQueue/${operationId}/backgroundOutputs/feed`;
+  const request = responses(
+    json([{ document: { name: `${root}/${path}`, fields: { revision: { integerValue: "3" } } } }]),
+    json([{ readTime: "2026-01-01T00:00:00Z" }]),
+    new Response(null, { status: 503 }),
+  );
+  const read = () => readDueAggregateOutputs(endpoint, {}, operationId, NOW, request);
+  expect(await read()).toEqual([{ path, revision: 3 }]);
+  const [url, init] = request.mock.calls[0];
+  expect(url).toBe(`${endpoint}/cmsPublishQueue/${operationId}:runQuery`);
+  expect(JSON.parse(String(init?.body)).structuredQuery).toMatchObject({
+    from: [{ collectionId: "backgroundOutputs" }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: "aggregateDueAt" },
+        op: "LESS_THAN_OR_EQUAL",
+        value: { integerValue: String(NOW) },
+      },
+    },
+  });
+  expect(await read()).toEqual([]);
+  await expect(read()).rejects.toThrow("work check failed");
+});
 
 function firestoreFields(input: Record<string, any>): Record<string, unknown> {
   const encode = (value: any): unknown => {

@@ -17,6 +17,7 @@ const { isPostRouteSlug, postRoutePath, postSlugForPath } = require("./post-slug
 const { collectPublishedMediaUsage, MediaUsageError } = require("./media-usage");
 const { publiclyVisible } = require("./public-video-references");
 const { cloudBillingPaused } = require("./no-build-cloud-work");
+const { aggregateOutputDue } = require("./aggregate-output-due");
 const {
   SLOW_RETRY_MS,
   backgroundFailure,
@@ -729,7 +730,7 @@ function createPostBackgroundOutputs({
         const revision = state.revision + 1;
         requireValue(Number.isSafeInteger(revision));
         if (task.status !== "verified")
-          transaction.update(ref, { status: "superseded", claim: null, nextAttemptAt: null });
+          transaction.update(ref, aggregateOutputDue(task, { status: "superseded", claim: null, nextAttemptAt: null }));
         ref = ref.parent.doc(`${output}-${revision}`);
         task = {
           ...task,
@@ -772,19 +773,26 @@ function createPostBackgroundOutputs({
           failureClass: interrupted ? "lease_lost" : "validation",
           retryable: interrupted,
         };
-        transaction.update(ref, {
-          ...publicationFailure(task, "background", now()),
-          error: "background_retry_exhausted",
-          lastAttempt,
-          slowRetryAt: interrupted ? now() + SLOW_RETRY_MS : null,
-        });
+        transaction.update(
+          ref,
+          aggregateOutputDue(
+            task,
+            {
+              ...publicationFailure(task, "background", now()),
+              error: "background_retry_exhausted",
+              lastAttempt,
+              slowRetryAt: interrupted ? now() + SLOW_RETRY_MS : null,
+            },
+            now(),
+          ),
+        );
         if (/^[a-f0-9-]{36}$/.test(task.claim ?? ""))
           transaction.set(ref.collection("attempts").doc(task.claim), lastAttempt);
         transaction.update(stateRef(output), { status: "failed" });
         return null;
       }
       const claim = randomUUID();
-      const next = {
+      const next = aggregateOutputDue(task, {
         ...task,
         ...runtimeFields(runtime),
         contextDigest,
@@ -802,7 +810,7 @@ function createPostBackgroundOutputs({
         startedAt: now(),
         slowRetryAt: null,
         ...publicationClaim(task, claim, now(), leaseMs),
-      };
+      });
       if (changed) transaction.create(ref, next);
       else transaction.set(ref, next);
       if (!changed) transaction.update(stateRef(output), { ...runtimeFields(runtime), contextDigest });
@@ -978,12 +986,20 @@ function createPostBackgroundOutputs({
           ? { status, claim: null, nextAttemptAt: null, error: null }
           : publicationFailure(claimed, "background", now());
         transaction.set(ref.collection("attempts").doc(claimed.claim), lastAttempt);
-        transaction.update(ref, {
-          ...outcome,
-          receipt,
-          lastAttempt,
-          slowRetryAt: !receipt && outcome.nextAttemptAt === null && failure.retryable ? now() + SLOW_RETRY_MS : null,
-        });
+        transaction.update(
+          ref,
+          aggregateOutputDue(
+            current,
+            {
+              ...outcome,
+              receipt,
+              lastAttempt,
+              slowRetryAt:
+                !receipt && outcome.nextAttemptAt === null && failure.retryable ? now() + SLOW_RETRY_MS : null,
+            },
+            now(),
+          ),
+        );
         transaction.update(stateRef(output), {
           status,
           receipt,

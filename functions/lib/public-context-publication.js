@@ -9,6 +9,7 @@ const { publicationRuntime, ownsPublication, samePublicationOwner } = require(".
 const { publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { retryExhausted } = require("./no-build-cloud-work");
 const { dependency, lastGood } = require("./post-background-outputs");
+const { aggregateOutputDue } = require("./aggregate-output-due");
 
 const CURRENT_PATH = "system/publicDeployment/aggregateContexts/current";
 const TRANSPORT = "public-context-no-build-v1";
@@ -502,7 +503,10 @@ async function enqueuePublicContextInTransaction({
           ownsPublication(row.data(), runtime) &&
           row.data().status !== "verified"
         )
-          transaction.update(row.ref, { status: "superseded", claim: null, nextAttemptAt: null });
+          transaction.update(
+            row.ref,
+            aggregateOutputDue(row.data(), { status: "superseded", claim: null, nextAttemptAt: null }),
+          );
       const queueValue = {
         schemaVersion: 1,
         transport: TRANSPORT,
@@ -545,7 +549,7 @@ async function enqueuePublicContextInTransaction({
         requireValue(Number.isSafeInteger(revision) && revision > 0);
         const after = dependency(null);
         const taskRef = queueRef.collection("backgroundOutputs").doc(output);
-        transaction.create(taskRef, {
+        const task = {
           schemaVersion: 1,
           owner: "post-background-v1",
           runtime,
@@ -559,7 +563,8 @@ async function enqueuePublicContextInTransaction({
           claim: null,
           nextAttemptAt: Date.now(),
           dependencies: { before: after, after, slugs: [], authorIds: [], mediaIds: [], homePlacementPaths: [] },
-        });
+        };
+        transaction.create(taskRef, preparationRecoveryOfQueueId ? task : aggregateOutputDue(task, task));
         if (!preparationRecoveryOfQueueId)
           transaction.set(states[index].ref, {
             schemaVersion: 1,
@@ -722,6 +727,13 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
       completeBytes &&
       (!anchor.data()?.preparationRecoveryOfQueueId ||
         verifiedPreparation(recoveryPreparation?.data(), runtime, job.publicContext.contextDigest));
+    const taskRefs = exact
+      ? states.flatMap((row) => {
+          const taskPath = row.data()?.taskPath;
+          return taskPath ? [firestore.doc(taskPath)] : [];
+        })
+      : [];
+    const tasks = taskRefs.length ? await transaction.getAll(...taskRefs) : [];
     if (complete) {
       const aliases = await contextAliases(transaction, firestore, operationId, runtime, job, current.data());
       const aggregateReceipt = aggregateContextReceipt({
@@ -756,9 +768,6 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
       }
     }
     if (!complete && exact) {
-      const tasks = await transaction.getAll(
-        ...states.filter((row) => row.data()?.taskPath).map((row) => firestore.doc(row.data().taskPath)),
-      );
       const anchorId =
         current.data()?.contextDigest === job.publicContext.contextDigest && ownsPublication(current.data(), runtime)
           ? current.data().operationId
@@ -780,6 +789,14 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
               error: preparationFailed ? "background_preparation_failed" : "background_generation_failed",
             });
       }
+    }
+    for (const row of tasks) {
+      const task = row.data();
+      if (task?.contextOnly !== true || !ownsPublication(task, runtime) || task.contextDigest !== contextDigest)
+        continue;
+      const { aggregateDueAt } = aggregateOutputDue(task, {});
+      if (task.aggregateDueAt !== undefined && task.aggregateDueAt !== aggregateDueAt)
+        transaction.update(row.ref, { aggregateDueAt });
     }
     if (
       exact &&
@@ -954,13 +971,16 @@ async function retryPublicContextInTransaction({ transaction, firestore, operati
       });
     for (const row of tasks)
       if (row.data().status === "failed")
-        transaction.update(row.ref, {
-          status: "pending",
-          attempts: 0,
-          nextAttemptAt: Date.now(),
-          claim: null,
-          error: null,
-        });
+        transaction.update(
+          row.ref,
+          aggregateOutputDue(row.data(), {
+            status: "pending",
+            attempts: 0,
+            nextAttemptAt: Date.now(),
+            claim: null,
+            error: null,
+          }),
+        );
     resumeAliases();
   };
 }

@@ -10,6 +10,7 @@ import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
 import dueQueries from "../../functions/lib/no-build-cloud-due-queries.js";
+import aggregateDue from "../../functions/lib/aggregate-output-due.js";
 import manifests from "../../functions/lib/post-background-record-manifest.js";
 import publicContent from "../../functions/public-content.js";
 import deployment from "../../functions/lib/public-deployment.js";
@@ -75,6 +76,57 @@ async function verifiedInput(id: string) {
 async function readWork(now = Date.now()) {
   return work.readNoBuildCloudWork({ runtime, now, read: async document => (await db.doc(document).get()).data() ?? null });
 }
+
+it("finds a task-only retry with the aggregate output query and current selector", async () => {
+  await enqueue();
+  await verifiedInput(operationId);
+  const queue = db.doc(`cmsPublishQueue/${operationId}`);
+  const selection = db.doc(publication.CURRENT_PATH);
+  const [queueBefore, selectionBefore] = await db.getAll(queue, selection);
+  const tasks = await queue.collection("backgroundOutputs").get();
+  const now = Date.now();
+  const batch = db.batch();
+  for (const row of tasks.docs) {
+    batch.update(row.ref, aggregateDue.aggregateOutputDue(row.data(), { status: "failed", attempts: 1,
+      claim: null, nextAttemptAt: now + 1000 }));
+  }
+  await batch.commit();
+  const due = () => dueQueries.cloudDueQueries(db).listDueAggregateOutputs(operationId, now);
+  expect(await due()).toEqual([]);
+  expect((await readWork(now)).maintenance).toBe(false);
+  const task = tasks.docs.find(row => row.id === "feed")!;
+  await db.runTransaction(async transaction => {
+    const current = await transaction.get(task.ref);
+    transaction.update(task.ref, aggregateDue.aggregateOutputDue(current.data(), { status: "pending", attempts: 0,
+      claim: null, nextAttemptAt: now }));
+  });
+  expect(await due()).toEqual([{ path: task.ref.path, revision: task.data().revision }]);
+  expect((await readWork(now)).maintenance).toBe(true);
+  const [queueAfter, selectionAfter] = await db.getAll(queue, selection);
+  expect(queueAfter.updateTime?.isEqual(queueBefore.updateTime!)).toBe(true);
+  expect(selectionAfter.updateTime?.isEqual(selectionBefore.updateTime!)).toBe(true);
+});
+
+it("keeps the new acceptance due when an old claimed output completes", async () => {
+  await enqueue();
+  await verifiedInput(operationId);
+  const accepted = "B".repeat(20);
+  const previousTask = db.doc(`cmsPublishQueue/${operationId}/backgroundOutputs/feed`);
+  const owner = reader(runtime, contextDigest, ["feed"], async () => {
+    const claimed = (await previousTask.get()).data()!;
+    expect(claimed).toMatchObject({ claim: expect.any(String), aggregateDueAt: claimed.nextAttemptAt });
+    await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 2 });
+    await enqueue(accepted, { contextRevision: 2 });
+  });
+  await owner.recover();
+  expect((await previousTask.get()).data()).toMatchObject({ status: "superseded", aggregateDueAt: null });
+  const due = dueQueries.cloudDueQueries(db).listDueAggregateOutputs;
+  expect(await due(operationId, Date.now())).toEqual([]);
+  expect((await due(accepted, Date.now())).map(({ path }) => path.split("/").at(-1)).sort()).toEqual(
+    [...publication.OUTPUTS].sort(),
+  );
+  expect((await readWork()).maintenance).toBe(true);
+});
 function reader(writer = runtime, writerContextDigest = contextDigest, recoveryOutputs?: string[],
   beforeBuild?: (output: string) => Promise<void>) {
   return background.createPostBackgroundOutputs({ firestore: db, enabled: true, runtime: writer, recoveryOutputs,

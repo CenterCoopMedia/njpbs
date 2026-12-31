@@ -1,11 +1,21 @@
 "use strict";
 
 const { OWNER_COLLECTION } = require("./no-build-post-ownership");
+const { aggregateOutputQueuePath } = require("./aggregate-output-due");
 
 /** Admin SDK forms of the minute due-work queries (#1140). Each returns due
  * work only, so its reads do not grow with the number of publication owners. */
 function cloudDueQueries(firestore) {
   return {
+    listDueAggregateOutputs: async (operationId, now) =>
+      (
+        await firestore
+          .doc(aggregateOutputQueuePath(operationId))
+          .collection("backgroundOutputs")
+          .where("aggregateDueAt", "<=", now)
+          .select("revision")
+          .get()
+      ).docs.map((row) => ({ path: row.ref.path, revision: row.data().revision })),
     listReservedHomeBuilds: async () =>
       (
         await firestore.collection("cmsPublishQueue").where("homeFullBuild.status", "==", "reserved").select().get()

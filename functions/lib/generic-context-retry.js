@@ -13,6 +13,7 @@ const { contextOutputs } = require("./no-build-record-namespace");
 const { ownsPublication } = require("./publication-runtime-owner");
 const { assertCmsPublicationCloudAdmission } = require("./cms-publication-runtime-control");
 const { currentContextCheck } = require("./context-publication-check-state");
+const { aggregateOutputDue } = require("./aggregate-output-due");
 
 function refuse(message = "This site update changed. Refresh Publish activity before retrying.", status = 409) {
   throw Object.assign(new Error(message), { status });
@@ -169,7 +170,16 @@ async function retryGenericPublicContext({
     if (!job.triggeredAt && job.createdAt) transaction.update(queue.ref, { triggeredAt: job.createdAt });
     for (const row of tasks)
       if (row.data().claim != null && ["failed", "building"].includes(row.data().status)) {
-        transaction.update(row.ref, { status: "pending", attempts: 0, claim: null, nextAttemptAt: now, error: null });
+        transaction.update(
+          row.ref,
+          aggregateOutputDue(row.data(), {
+            status: "pending",
+            attempts: 0,
+            claim: null,
+            nextAttemptAt: now,
+            error: null,
+          }),
+        );
       }
     transaction.create(
       firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),

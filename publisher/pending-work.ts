@@ -1,4 +1,5 @@
 import { cachedDatastoreToken } from "./google-access-token-cache";
+import { aggregateOutputQueuePath } from "../functions/lib/aggregate-output-due.js";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const MAX_RESPONSE_BYTES = 64 * 1024;
 
@@ -273,6 +274,34 @@ async function runDueQuery(
       throw new Error("Cloud due work has another target");
     return { path: document.name.slice(prefix.length), fields: decodeFields(record(document.fields ?? {})) };
   });
+}
+
+export async function readDueAggregateOutputs(
+  documents: string,
+  headers: Record<string, string>,
+  operationId: string,
+  now: number,
+  request = fetch,
+) {
+  const queue = aggregateOutputQueuePath(operationId);
+  const rows = await runDueQuery(
+    documents,
+    headers,
+    {
+      from: [{ collectionId: "backgroundOutputs" }],
+      select: { fields: [{ fieldPath: "revision" }] },
+      where: {
+        fieldFilter: {
+          field: { fieldPath: "aggregateDueAt" },
+          op: "LESS_THAN_OR_EQUAL",
+          value: { integerValue: String(now) },
+        },
+      },
+    },
+    request,
+    `/${queue}`,
+  );
+  return rows.map(({ path, fields }) => ({ path, revision: fields.revision }));
 }
 
 /** Unverified preparations of the current context, across every queue. */
