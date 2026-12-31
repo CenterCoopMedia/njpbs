@@ -836,7 +836,7 @@
   },
   "workers/src/durable-post-withdrawals.ts": {
     "njpbs/raw-timer": {
-      "count": 1
+      "count": 2
     }
   },
   "workers/src/held-large-files.ts": {
@@ -854,16 +854,6 @@
       "count": 1
     }
   },
-  "workers/src/public-absence.ts": {
-    "njpbs/raw-timer": {
-      "count": 1
-    }
-  },
-  "workers/src/public-content-baseline.ts": {
-    "njpbs/raw-timer": {
-      "count": 1
-    }
-  },
   "workers/src/public-worker.ts": {
     "njpbs/raw-timer": {
       "count": 1
@@ -876,7 +866,7 @@
   },
   "workers/src/transitional-post-read-worker.ts": {
     "njpbs/raw-timer": {
-      "count": 2
+      "count": 1
     }
   }
 }
