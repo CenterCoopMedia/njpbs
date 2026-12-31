@@ -3,13 +3,14 @@
 // no Firebase client, and no rich-text runtime, because cms-api bundles this module.
 import type { AdminBlock } from "./block-factory";
 import { homeLayoutsEnabled } from "./home-layouts";
-import { recordsEqual } from "./record-equality";
 import { blocksForPublicPageSave } from "./public-page-block-ownership";
 import { parseBlocks } from "../../../packages/content-core/src/content-model";
 import { dataHubPageError } from "../../../packages/content-core/src/data-hub-composition";
 import { homeCompositionError } from "../../../packages/content-core/src/home-composition-contract";
 import type { SectionId } from "../../../packages/content-core/src/editor-admin";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
+
+export type DraftSaveIdentity = { id: string; requestId: number };
 
 export interface StoredPageContent {
   blocks: AdminBlock[];
@@ -113,7 +114,7 @@ export function readSaveBaseVersion(value: unknown): number | undefined {
 export function recordSaveRequest(
   kind: string,
   record: Record<string, unknown>,
-  options: { force?: boolean; idempotencyKey?: string } = {},
+  options: { idempotencyKey?: string; draftSave?: DraftSaveIdentity } = {},
 ) {
   // `section` leaves the document and rides the request envelope (#845). It is a
   // server-managed field: the save boundary strips it from the overlay, accepts it only
@@ -122,40 +123,19 @@ export function recordSaveRequest(
   // then be refused for having no section at all.
   const { id, version, section, slug, ...content } = record;
   const creating = typeof id !== "string";
+  const draft = creating ? options.draftSave : undefined;
+  const routeSlug = ["post", "program", "event"].includes(kind) && typeof slug === "string" ? slug : undefined;
   return {
     collection: "cmsPosts" as const,
-    slug: ["post", "program", "event"].includes(kind) && typeof slug === "string" ? slug : undefined,
-    id: typeof id === "string" ? id : undefined,
+    slug: draft ? routeSlug || undefined : routeSlug,
+    id: creating ? draft?.id : id,
     document: { ...content, type: kind },
-    baseVersion: creating ? undefined : readSaveBaseVersion(version),
+    baseVersion: draft ? 0 : creating ? undefined : readSaveBaseVersion(version),
+    requestId: draft?.requestId,
     idempotencyKey: creating ? options.idempotencyKey : undefined,
     section:
       (creating || record.unassignedDraft === true) && typeof section === "string" && section !== ""
         ? section
         : undefined,
-  };
-}
-
-/**
- * The form's record, moved onto the draft that a repeated create returned. The server fills in
- * fields on a create, such as the URL slug, and refuses or loses a later save that sends the empty
- * form value for them. So a field that has not changed since that create takes the stored value.
- */
-export function recordOnFoundDraft(
-  record: Record<string, unknown>,
-  sent: ReturnType<typeof recordSaveRequest>,
-  stored: Record<string, unknown>,
-): Record<string, unknown> {
-  const asSent: Record<string, unknown> = { ...sent.document, slug: sent.slug };
-  const unchanged = Object.keys(record).filter(
-    (key) =>
-      key !== "section" && Object.hasOwn(stored, key) && recordsEqual({ value: record[key] }, { value: asSent[key] }),
-  );
-  return {
-    ...record,
-    ...Object.fromEntries(unchanged.map((key) => [key, stored[key]])),
-    id: stored.id,
-    version: stored.version,
-    unassignedDraft: stored.unassignedDraft,
   };
 }

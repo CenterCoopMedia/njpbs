@@ -406,7 +406,7 @@ describe("PagesDirectory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create page" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That URL is already in use.");
-    // The form keeps its fields over a close, so the retry must keep its key too.
+    // The dialog keeps the same draft when it closes without a cancel.
     const form = screen.getByRole("dialog");
     fireEvent.pointerDown(form, { clientX: 10 });
     fireEvent.click(form, { clientX: 10 });
@@ -419,11 +419,10 @@ describe("PagesDirectory", () => {
       title: "Community Connections calendar",
       slug: "community",
       section: "news",
-      idempotencyKey: expect.any(String),
+      id: expect.stringMatching(/^page-/),
+      requestId: 1,
     });
-    expect(create.mock.calls[1][0].idempotencyKey).toBe(
-      create.mock.calls[0][0].idempotencyKey,
-    );
+    expect(create.mock.calls[1][0]).toEqual({ ...create.mock.calls[0][0], requestId: 2 });
     await waitFor(() => {
       expect(screen.getByTestId("current-path")).toHaveTextContent(
         "/content/pages/page-33333333333333333333333333333333/edit",
