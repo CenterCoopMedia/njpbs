@@ -640,7 +640,7 @@ async function renderRecordReply(
   };
 }
 
-/** Ends only a Home decision that never returns (#2624). */
+/** Ends only a Home decision that never returns. */
 const HOME_DECISION_STALL_MS = 10_000;
 const LIVE_LIST_SECONDS = 3600;
 const LIVE_LIST_RETRY_MS = 5_000;

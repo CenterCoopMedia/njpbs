@@ -49,7 +49,7 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
-/** Ends one CMS or edge cache call that never returns (#2624). */
+/** Ends one CMS or edge cache call that never returns. */
 const STALL_GUARD_MS = 10_000;
 /** An answer that only a publication changes stays until the purge of that publication. This limit
  * only bounds its storage: an address that it does not list, or a reader that names a newer change,

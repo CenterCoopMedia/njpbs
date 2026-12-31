@@ -240,7 +240,7 @@ export async function readKnownDurableWithdrawal<T>(
   }
 }
 
-/** Waits for one R2 or Assets read of stored content. The guard ends and reports only a stalled read (#2624). */
+/** Waits for one R2 or Assets read of stored content. The guard ends and reports only a stalled read. */
 export async function storedContentRead<T>(read: Promise<T>, name: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
