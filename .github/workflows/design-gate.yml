@@ -1,0 +1,58 @@
+# Fails a pull request that has a design stop without an answer. The source of
+# this file and its description are in jamditis/jawn-ops: docs/design.md.
+#
+# pull_request_target runs this file and the checker from the default branch, so
+# a pull request cannot change its own check. The code of the pull request is
+# only read as Git data. Nothing from it runs here.
+name: Design gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: design-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  design-gate:
+    runs-on: ubuntu-24.04
+    # The environment admits only the default branch, so a workflow on another
+    # branch cannot read the key.
+    environment:
+      name: design-gate
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jamditis/jawn-ops
+          ssh-key: ${{ secrets.JAWN_OPS_READ_KEY }}
+          path: checker
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: checker/go.mod
+          cache-dependency-path: checker/go.sum
+      - name: Build the checker
+        working-directory: checker
+        run: go build -o "$RUNNER_TEMP/jawn-ops" .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: change
+          fetch-depth: 0
+      - name: Check the design stops
+        working-directory: change
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
+          git fetch --quiet --no-tags origin "refs/pull/$NUMBER/head"
+          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
