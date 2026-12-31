@@ -16,6 +16,11 @@ const EXCEPTIONS = [
     "providerCall(label, call, { wait = pause",
     "the pause before a failed call repeats",
   ],
+  [
+    "scripts/lib/firebase-write-pace.mjs",
+    "wait = (ms) => new Promise((go) => setTimeout(go, ms))",
+    "the rest of the provider's minute, computed from the starts of the writes",
+  ],
 ];
 
 const ADVICE = [
