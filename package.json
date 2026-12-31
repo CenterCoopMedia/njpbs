@@ -67,13 +67,13 @@
     "test:staff-sites": "vitest run tests/staff-site-worker.test.ts tests/dev-staff-origin.test.ts tests/dev-preview-staff-origin.test.ts tests/functions/site-access-unit.test.js tests/transitional-post-read-worker.test.ts tests/live-blog-feed.test.ts tests/record-background-routing.test.ts tests/post-withdrawal-retirement-prep.test.ts tests/durable-post-withdrawals.test.ts"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^4",
+    "@firebase/rules-unit-testing": "^6",
     "@modelcontextprotocol/sdk": "1.32.0",
     "@playwright/mcp": "0.0.84",
     "@playwright/test": "1.65.0",
     "@tiptap/core": "3.33.1",
     "esbuild": "0.28.2",
-    "firebase": "^11",
+    "firebase": "^13",
     "firebase-admin": "14.5.0",
     "firebase-tools": "15.36.0",
     "imsc": "2.0.0",
@@ -88,7 +88,7 @@
   },
   "overrides": {
     "glob": "^14.0.6",
-    "tar": "^8.1.8",
+    "tar": "^8.2.3",
     "ws": "^8.23.0",
     "zod": "^4.6.6",
     "qs": "^6.16.1",
