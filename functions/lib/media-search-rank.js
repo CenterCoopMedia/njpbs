@@ -30,7 +30,7 @@ const LONE_WORDS = new Set(["a", "i"]);
 // Hyphens, apostrophes, periods and underscores stay inside a term, and the term matches as
 // typed: "b-roll" (184 production videos), "o'brien", "u.s.", "101526_news". Splitting them
 // would turn "b-roll" into a one-letter term that matches nearly every record. "dusk.harbor"
-// therefore does not find "Dusk harbor" (coordinator decision, Dec. 1, 2026, review round 3).
+// therefore does not find "Dusk harbor".
 //
 // A single letter or digit keeps a "+", "++" or "#" that ends it: "C++", "C#", "A+". Without
 // the sign it would be a term that matches nearly every record.

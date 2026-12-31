@@ -84,9 +84,9 @@ export function cloudEditorialPreviewRetention({
     // in the lease must not leave previews without editorial context until settle.
     // A lease-time failure keeps the normal backoff and attempt count. Settle
     // changes activeGeneration, which makes retention due again for the new
-    // generation; no attempt is refunded (coordinator ruling, Dec. 3, 2026).
+    // generation; no attempt is refunded.
     // A failed lease that returns to the same generation can leave an exhausted
-    // marker until the next public context; the same ruling accepts that case.
+    // marker until the next public context.
     if (
       pointerBefore?.activeCommitSha !== runtime.release ||
       queueBefore?.transport !== "public-context-no-build-v1" ||

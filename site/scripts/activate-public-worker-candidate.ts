@@ -815,7 +815,7 @@ async function activateOnce({
         // below decides whether the exact version is live or must reconcile.
         // Only a refused write is sent again: a lost one can still take effect,
         // also after a later release. A refused write is asked again with no
-        // deadline, the one such loop on this path (coordinator, Dec. 3, 2026):
+        // deadline, the one such loop on this path:
         // it took no effect, and ending it would leave the write record sent
         // with nothing sent. A failed lease read after a refusal leaves that
         // same record.

@@ -1,7 +1,5 @@
-// The finite query contract behind the two dynamic blocks from the 2026-08-18
-// editorial test (#1046): a TOPIC SHELF of related stories and an editorial VIDEO
-// PLAYLIST. Brent asked for reusable playlists and related-content groups driven by a
-// topic; Joe bounded that to approved tags and categories with a chosen order.
+// The finite query contract behind the two dynamic blocks: a TOPIC SHELF of related
+// stories and an editorial VIDEO PLAYLIST. A topic is an approved tag or category.
 //
 // Three properties are load-bearing and are enforced here rather than left to the
 // surfaces that call it:
@@ -117,12 +115,11 @@ export type ShelfItemLimit = (typeof SHELF_ITEM_LIMITS)[number];
 /**
  * The orders an editor may choose.
  *
- * NEEDS A DECISION: Joe asked for "newest or most active". `most_active` is not here
- * because nothing in this repository measures activity -- there is no analytics feed,
- * comment count, or play count the build can read -- and inventing a ranking would be
- * a number the page states and nobody can source. `curated` is the honest third mode:
- * the order the approved index itself carries. Adding `most_active` is one entry plus
- * a sourced signal on the snapshot.
+ * `most_active` is not here because nothing in this repository measures activity --
+ * there is no analytics feed, comment count, or play count the build can read -- and
+ * inventing a ranking would be a number the page states and nobody can source.
+ * `curated` is the honest third mode: the order the approved index itself carries.
+ * Adding `most_active` is one entry plus a sourced signal on the snapshot.
  */
 export const SHELF_SORTS = ["newest", "oldest", "curated"] as const;
 export type ShelfSort = (typeof SHELF_SORTS)[number];

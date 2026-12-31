@@ -276,8 +276,7 @@ export async function checkSignedInPreview(
     // state ends the wait at once: the progress state in the tab, or the error it shows in the
     // editor. A ready job is followed by the document. A failed session request and a closed
     // tab end it too.
-    // Coordinator ruling (Nov. 24, 2026, review of e74c821): this state-based wait and the
-    // backstop below are this change's scope, because a 60 s timer failed a working preview.
+    // A 60 s timer here failed a working preview.
     let stop;
     const stopped = new Promise((_, reject) => {
       stop = (code) => reject(new PreviewSmokeFailure(code));
@@ -824,7 +823,7 @@ const settledStates = new Set(["refresh-failed", "error", "session-slow", "updat
 const previewErrorStates = new Set(["refresh-failed", "error", "updating"]);
 
 // A fast session failure can arrive before Admin moves the tab, so give it up to 5 s to settle.
-// Coordinator ruling (Nov. 24, 2026): the tab can still show an earlier state after a refused
+// The tab can still show an earlier state after a refused
 // session when the job takes longer than 5 s; the session status already names that cause.
 async function describePopup(popup, origins) {
   if (!popup) return null;

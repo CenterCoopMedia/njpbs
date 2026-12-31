@@ -1351,7 +1351,7 @@ function PluginRequests({
       (result) => {
         if (!active) return;
         // A read that began before a clear can show that row again; its Clear then answers that it was
-        // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
+        // already cleared, and the next read drops it.
         setList(result);
         setCleared({});
         setSettled(true);

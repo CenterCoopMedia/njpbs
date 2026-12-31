@@ -11,7 +11,7 @@
 // it. Typing into a field the caret already sits in is not an activation, and neither is reading.
 // Component editing uses three deliberate actions: open its editor, focus the paragraph,
 // then choose Done to return to the canvas. Media uses three: open Choose lead media, select a
-// card, then Use as lead media, as Joe approved for #1490. Other stages keep their direct controls.
+// card, then Use as lead media. Other stages keep their direct controls.
 // Additional navigation or recovery actions remain outside the declared budget.
 //
 // Pure: no React and no router import, so the contract is readable on its own.

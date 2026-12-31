@@ -4,7 +4,7 @@ import { homeBandBackground, renderHomeBandBackground, type HomeBandAssets } fro
 import { adaptHomeDonorAction } from "./home-donor-source.ts";
 
 // Explicit authoring proposal using recorded Support copy. Never inserted on read
-// or conversion. Joe approved the editable default action label on October 13.
+// or conversion.
 export function createHomeDonorBlock(id: string): CardGridBlock {
   return {
     id,

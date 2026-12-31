@@ -204,8 +204,7 @@ function refuseGroupReach(regional, names) {
 // (exportsAt(sha) -> Set|null) say whether it was an export there. A rerun after a stopped retirement finds the same
 // names. A stamp whose exports cannot be read refuses: the Function would otherwise stay live unnoticed. Only this
 // codebase's Firebase-deployed Functions count, the ones inventoryRows can select.
-// The stamp, not a component receipt, is this path's predecessor: deploy-cms.mjs writes no receipt (coordinator
-// ruling, Nov. 30, 2026, #754).
+// The stamp, not a component receipt, is this path's predecessor: deploy-cms.mjs writes no receipt.
 export async function stampedPriorNames(functions, exportsAt, rawScope) {
   const scope = requireRetirementScope(rawScope),
     prefix = `projects/${scope.projectId}/locations/${scope.region}/functions/`;
