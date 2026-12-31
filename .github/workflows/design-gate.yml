@@ -1,6 +1,6 @@
-# Fails a pull request that has a design stop without an answer. The source of
-# this file and its description are in jamditis/jawn-ops: docs/design.md. Only
-# runs-on can differ between repositories.
+# Fails a pull request that has a design stop without an answer. The
+# checker repository has the source of this file and its description in
+# docs/design.md. Only runs-on can differ between repositories.
 #
 # pull_request_target runs this file and the checker from the default branch, so
 # a pull request cannot change its own check. The checker reads the change from
@@ -28,9 +28,18 @@ jobs:
       name: design-gate
       deployment: false
     steps:
+      - name: Require the checker repository
+        env:
+          CHECKER: ${{ vars.DESIGN_CHECKER_REPOSITORY }}
+        run: |
+          # checkout reads an empty name as this repository.
+          if [ -z "$CHECKER" ]; then
+            echo "::error title=Design gate::The variable DESIGN_CHECKER_REPOSITORY of the environment design-gate is empty. Set it to the owner/name of the checker repository."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: jamditis/jawn-ops
+          repository: ${{ vars.DESIGN_CHECKER_REPOSITORY }}
           ssh-key: ${{ secrets.JAWN_OPS_READ_KEY }}
           path: checker
           persist-credentials: false
