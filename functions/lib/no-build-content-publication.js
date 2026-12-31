@@ -1,5 +1,9 @@
 "use strict";
 
+// Saves, scheduling, and withdrawals use one owner decision so each path
+// uses the same publication contract for an item. Each family owner keeps
+// its own record format and handles preparation and delivery for that format.
+
 const { buildFreeRefusalMessage } = require("./build-free-refusal");
 const admission = require("./no-build-family-admission");
 const { isSpanishPostSlug } = require("./post-slug-contract");
