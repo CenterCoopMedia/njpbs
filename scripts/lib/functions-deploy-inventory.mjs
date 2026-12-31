@@ -116,6 +116,7 @@ export function functionDeployManifest(names, source) {
             eventFilters: endpoint.eventTrigger.eventFilters ?? {},
             eventFilterPathPatterns: endpoint.eventTrigger.eventFilterPathPatterns ?? {},
             triggerRegion: endpoint.eventTrigger.region,
+            ...(endpoint.eventTrigger.retry === true ? { retry: true } : {}),
           }
         : {}),
     }));
@@ -223,6 +224,31 @@ export function assertNoFunctionDeletions(manifest, functions, { projectId, code
     const source = desired.get(`${match[3]}:${match[2]}:${fn.platform}`);
     assertSameFunctionTrigger(source, fn, projectId);
   }
+}
+
+export function planFirebaseFunctions({ project, codebase, targets, manifest, inventory }) {
+  if (!manifest.length) throw new FunctionsDeployInventoryError("The source exports no Function");
+  if (!targets.length) return [];
+  assertNoFunctionDeletions(manifest, inventory, { projectId: project, codebase, only: targets });
+  const hasRetry = new Set(
+    inventory
+      .filter(
+        ({ eventTrigger }) => eventTrigger?.retryPolicy === "RETRY_POLICY_RETRY" || eventTrigger?.failurePolicy?.retry,
+      )
+      .map(({ name, platform }) => `${name}:${platform}`),
+  );
+  // Firebase prompts when an event Function enables retry and its live endpoint does not have it.
+  const needsForce = new Set(
+    manifest
+      .filter(
+        ({ name, region, platform, retry }) =>
+          retry && !hasRetry.has(`projects/${project}/locations/${region}/functions/${name}:${platform}`),
+      )
+      .map(({ name }) => name),
+  );
+  return [true, false]
+    .map((force) => ({ force, names: targets.filter((name) => needsForce.has(name) === force) }))
+    .filter(({ names }) => names.length);
 }
 
 export async function requestDeploymentInventory(client, url, pageToken, wait = pause) {

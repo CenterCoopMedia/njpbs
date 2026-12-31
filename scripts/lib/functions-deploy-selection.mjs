@@ -199,6 +199,11 @@ export const FALLBACK_REASONS = Object.freeze([
   "selection_unavailable",
 ]);
 
+export function requireFunctionTargets(selection) {
+  if (FALLBACK_REASONS.includes(selection.all)) throw new Error(`Cannot plan Functions deployment: ${selection.all}`);
+  return selection.targets;
+}
+
 // A repeat of the firebase step finds what an earlier attempt deployed unchanged; the record keeps every attempt.
 export function mergeSelections(earlier, next) {
   if (!earlier) return next;

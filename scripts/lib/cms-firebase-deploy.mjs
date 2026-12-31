@@ -1,37 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 import { readBackWrite } from "./provider-call.mjs";
 
-/**
- * The Firebase part of a CMS release: rules and indexes, then Functions.
- *
- * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
- * `changed(parts)` answers the parts whose live release differs from the file; the deploy completes the rules
- * only when it reads each one back equal (readBackWrite).
- *
- * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
- * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
- * codebase, parameter or secret changed; any change updates every Function. Firebase retries
- * each "Quota Exceeded" answer itself; the repeat below covers what it still reports as failed.
- * When a live Function that the source no longer exports is in the project, Firebase
- * asks before it deletes it and, without a terminal, stops before any change. The
- * release then names each export: Firebase considers only those, deploys every one
- * of them, and leaves the other live Functions in place. The functions-retirement step
- * of deploy-cms.mjs deletes those afterwards.
- * The whole-codebase deploy never uses --force: it would delete live indexes and Functions that the source
- * does not name. A Function that newly gets a failure policy (retry: true) makes Firebase ask first, and without
- * a terminal it stops before any change ("Pass the --force option to deploy functions with a failure policy").
- * The release then deploys exactly the exports that Firebase names, by name with --force, and repeats the step.
- * Firebase narrows a named deploy's live Functions to those it names (firebase-tools 15.36.0
- * lib/deploy/functions/release/planner.js, createDeploymentPlan: haveBackend keeps only wanted or filtered
- * endpoints), so --force there can delete only a live endpoint of a named Function that the source does not
- * deploy, for example in another region. Each name must be an export, and `checkForced(names)` (the inventory
- * check, assertNoFunctionDeletions) must pass before each forced attempt.
- *
- * `deploy(args)` runs one `npx --no-install <args>` and returns { ok, log, error }.
- */
 export function firebaseDeployArgs({ project, config, only, force = false }) {
   return [
     "firebase",
@@ -184,28 +155,12 @@ export function functionTargets(names, codebase) {
     .join(",");
 }
 
-const askedToDelete =
-  /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
-
-// The Functions Firebase stops for because they newly get a failure policy (firebase-tools prompts.js
-// promptForFailurePolicies), by export name; null when the log does not show that refusal.
-export function newlyRetried(log) {
-  const text = stripVTControlCharacters(log);
-  if (!text.includes("Pass the --force option to deploy functions with a failure policy")) return null;
-  const labels = text.match(
-    /will newly be retried in case of failure:\s+((?:[\w-]+:)?\w+\([\w-]+\)(?:,\s*(?:[\w-]+:)?\w+\([\w-]+\))*)/,
-  )?.[1];
-  if (!labels) throw new Error("Firebase asks for --force for a failure policy but names no Function");
-  return [...labels.matchAll(/(?:[\w-]+:)?(\w+)\([\w-]+\)/g)].map((match) => match[1]);
-}
-
 export async function deployFirebase({
   project,
   config,
   dev,
   codebase,
-  exported,
-  selected = null,
+  functions,
   rules = rulesTargets(dev),
   changed,
   deploy,
@@ -213,7 +168,6 @@ export async function deployFirebase({
   wait,
   say = console.log,
 }) {
-  const forced = new Set();
   if (rules.length) {
     await repeating(rules.join(","));
     await readBackWrite(
@@ -223,51 +177,26 @@ export async function deployFirebase({
     );
     say(`Read back the live ${rules.join(", ")}: each equals its file`);
   }
-  // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
-  if (selected) {
-    if (selected.length) await repeating(functionTargets(selected, codebase));
-    return;
-  }
-  const kept = await repeating("functions", true);
-  if (kept.length) {
-    say(
-      `Live Functions that the source does not export: ${kept.join(", ")}. They stay; each export is deployed by name.`,
-    );
-    await repeating(functionTargets(exported, codebase));
+  for (const { names, force } of functions) {
+    await repeating(functionTargets(names, codebase), names, force);
   }
 
-  async function repeating(first, whole = false, force = false) {
-    // The provider's next answer decides progress. The release operator can
-    // stop the run if the limit persists (#1211).
+  async function repeating(first, pending, force = false) {
     for (let only = first; ;) {
-      if (force) await checkForced(only.split(",").map((target) => target.split(":").at(-1)));
+      if (force) await checkForced(pending);
       const { ok, log = "", error } = await deploy(firebaseDeployArgs({ project, config, only, force }));
-      if (ok) return [];
-      const kept = [
-        ...(stripVTControlCharacters(log).match(askedToDelete)?.[1] ?? "").matchAll(/(\S+)\([\w-]+\)/g),
-      ].map((match) => match[1]);
-      // Firebase asks after a whole deploy planned its changes and before it makes any.
-      if (whole && only === first && kept.length) return kept;
-      // Firebase stops for a new failure policy while it prepares, before any change.
-      const retried = newlyRetried(log);
-      if (retried) {
-        const unknown = retried.filter((name) => !exported.includes(name) || forced.has(name));
-        if (unknown.length) {
-          throw new Error(
-            `Firebase asks for --force for ${unknown.join(", ")}, which the source does not export or which was already deployed with it`,
-          );
-        }
-        retried.forEach((name) => forced.add(name));
-        say(`New failure policy on ${retried.join(", ")}: deploying them by name with --force, then ${only} again`);
-        await repeating(functionTargets(retried, codebase), false, true);
-        continue;
-      }
-      const repeat = repeatAfterProviderLimit(log, only);
+      if (ok) return;
+      const repeat = repeatAfterProviderLimit(log);
       if (!repeat) throw error;
-      ({ only } = repeat);
-      say(
-        `${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${repeat.left.length ? repeat.left.join(", ") : "everything again"}`,
-      );
+      if (pending && repeat.left.length) {
+        const names = repeat.left.map((name) =>
+          name.startsWith(`${codebase}:`) ? name.slice(codebase.length + 1) : name,
+        );
+        if (names.some((name) => !pending.includes(name))) throw error;
+        pending = pending.filter((name) => names.includes(name));
+        only = functionTargets(pending, codebase);
+      }
+      say(`${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${only}`);
       await wait(60_000);
     }
   }
