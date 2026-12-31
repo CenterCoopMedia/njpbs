@@ -568,7 +568,7 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
-    it.each(["lost its fence", "failed", "missed the time limit"])("reads once more, with no 503, when the first read %s", async cause => {
+    it.each(["lost its fence", "failed", "stalled"])("reads once more, with no 503, when the first read %s", async cause => {
       const h = harness();
       const next = republished(h);
       let reads = 0;
@@ -576,14 +576,14 @@ describe("transitional public Post authority", () => {
         if (++reads === 1) {
           if (cause === "lost its fence") sharedPurge(h);
           if (cause === "failed") throw new Error("Authority unavailable");
-          if (cause === "missed the time limit") return new Promise(() => {});
+          if (cause === "stalled") return new Promise(() => {});
         }
         return structuredClone(next);
       });
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       // A second reader arrives during the first read.
       const both = Promise.all([h.request(), h.request()]);
-      await vi.advanceTimersByTimeAsync(3_000);
+      await vi.advanceTimersByTimeAsync(10_000);
       for (const response of await both) {
         expect(response!.status).toBe(200);
         expect(await response!.text()).toContain("New published version");
@@ -994,22 +994,19 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
-  it("bounds a cold authority timeout to three seconds and recovers after one second", async () => {
+  it("ends a stalled cold authority at the ten-second guard and recovers after one second", async () => {
     const h = harness();
     h.assets(404);
-    const held = deferred<NoBuildPostReply>();
     const started = deferred<void>();
-    h.authority(() => { started.resolve(); return held.promise; });
+    h.authority(() => { started.resolve(); return new Promise(() => {}); });
     const request = h.request();
     await started.promise;
-    await vi.advanceTimersByTimeAsync(3_000);
+    // The Post's own read starts after 3 s and has its own guard.
+    await vi.advanceTimersByTimeAsync(13_000);
     const failed = await request;
     expect(failed!.status).toBe(503);
     expect(failed!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
-    // The Post's own route read, started at the limit, ends at its own limit.
-    await vi.advanceTimersByTimeAsync(3_000);
     await h.drain();
-    held.resolve(catalog);
     h.authority(undefined);
     h.catalog(catalog);
     h.advance(1_000);
@@ -1017,22 +1014,79 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
+  it.each(["catalog", "route", "republished Post"])("waits for a late %s answer, then stores it", async late => {
+    const h = harness();
+    h.assets(404);
+    const next = structuredClone(post);
+    next.receipt!.generation = 2;
+    if (late === "republished Post") h.withdrawals(async () => ({ ...receipt, revision: 1, verifiedAt: 1234 }));
+    const started = deferred<void>();
+    const slow = late === "catalog" ? "/_publication.json" : path;
+    h.authority(async route => {
+      // The Post's own read cannot stand in for the late catalog here.
+      if (late === "catalog" && route === path && h.calls.length < 3) throw new Error("Private route outage");
+      if (route === slow) {
+        const answer = new Promise(resolve => setTimeout(resolve, 8_000));
+        started.resolve();
+        await answer;
+      }
+      return structuredClone(route === "/_publication.json" ? catalog : next);
+    });
+    const request = h.request();
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(8_000);
+    h.advance(1_000);
+    const response = (await request)!;
+    expect(response.status).toBe(200);
+    expect(response.headers.has("x-njpbs-publication-refresh")).toBe(false);
+    await h.drain();
+    const reads = h.calls.length;
+    expect((await h.request())!.status).toBe(200);
+    expect(h.calls.length).toBe(reads);
+    await h.drain();
+  });
+
+  it("gives the second read its full time after a publication purges the first", async () => {
+    const h = harness();
+    h.assets(404);
+    let catalogReads = 0;
+    const started = [deferred<void>(), deferred<void>()];
+    let answered = false;
+    h.authority(async route => {
+      if (route === path) {
+        // The Post's own read cannot stand in for the catalog here.
+        if (!answered) throw new Error("Private route outage");
+        return structuredClone(post);
+      }
+      const read = catalogReads++;
+      const answer = new Promise(resolve => setTimeout(resolve, 2_000));
+      started[read].resolve();
+      await answer;
+      if (read === 0) h.cache.purge(publicationPostCacheTag(publicationTarget("production"), "background"));
+      else answered = true;
+      return structuredClone(catalog);
+    });
+    const request = h.request();
+    for (const { promise } of started) {
+      await promise;
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    const response = (await request)!;
+    expect(response.status).toBe(200);
+    expect(response.headers.has("x-njpbs-publication-refresh")).toBe(false);
+    expect(catalogReads).toBe(2);
+    await h.drain();
+  });
+
   // #1061: after a release switch the whole-site catalog read passed 3 s for
   // minutes. A new Post answered 503 and a republished Post its old copy,
   // although the Post's own decision was ready.
-  it.each([[404, "a new Post"], [200, "a republished Post"]])("serves the Post's current decision while the catalog read times out (%s, %s)", async status => {
+  it.each([[404, "a new Post"], [200, "a republished Post"]])("serves the Post's current decision while the catalog read has no answer (%s, %s)", async status => {
     const h = harness();
     h.assets(status);
     const next = nextVersion().post;
     h.authority(async route => route === "/_publication.json" ? new Promise<NoBuildPostReply>(() => {}) : structuredClone(next));
-    // The first read reaches the limit on the catalog; it starts the route read.
-    const first = h.request();
-    await vi.advanceTimersByTimeAsync(3_000);
-    await first;
-    await h.drain();
-    for (const wait of [0, 1_000]) {
-      // Within the stored catalog failure, then on the next catalog timeout.
-      h.advance(wait);
+    for (let reader = 0; reader < 2; reader++) {
       const request = h.request();
       await vi.advanceTimersByTimeAsync(3_000);
       const response = (await request)!;
@@ -1040,8 +1094,11 @@ describe("transitional public Post authority", () => {
       expect(response.headers.get("x-njpbs-source-version")).toBe("8");
       expect(response.headers.get("x-njpbs-publication-refresh")).toBeNull();
       expect(await response.text()).toContain("New published version");
-      await h.drain();
     }
+    // Both readers share one catalog read and one read of the Post.
+    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await h.drain();
   });
 
   it("bounds unavailable route authority without discarding the warm catalog", async () => {
@@ -1465,9 +1522,11 @@ describe("transitional public Post authority", () => {
     // Native Web Crypto digests must settle while the lookup deadlines elapse.
     vi.useRealTimers();
     const cache = cacheBoundary();
-    cache.match = async () => {
+    const match = cache.match;
+    cache.match = async key => {
       if (mode === "failed") throw new Error("Cache lookup unavailable");
-      return new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 200));
+      await new Promise(resolve => setTimeout(resolve, 120));
+      return match(key);
     };
     const h = harness(cache);
     h.catalog(catalog);
@@ -1477,7 +1536,12 @@ describe("transitional public Post authority", () => {
     expect(response!.headers.has("x-njpbs-publication-refresh")).toBe(false);
     expect(await response!.text()).toContain("A published fixture");
     await h.drain();
-    for (const entry of cache.values()) expect(entry.headers.has("x-njpbs-authority-expires-at")).toBe(false);
+    // A slow lookup still proves the stored answer, so the next reader uses it.
+    const reads = h.calls.length;
+    expect((await h.request())!.status).toBe(200);
+    expect(h.calls.length > reads).toBe(mode === "failed");
+    await h.drain();
+    expect(cache.values().some(entry => entry.headers.has("x-njpbs-authority-expires-at"))).toBe(mode === "slow");
   });
 
   it("keeps concurrent uncached Post reads within three seconds during a cache write outage", async () => {

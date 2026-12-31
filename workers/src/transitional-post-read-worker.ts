@@ -49,6 +49,15 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
+/** Ends one CMS or edge cache call that never returns, and nothing else (#2624). The answer of the call is the signal
+ * that a reader waits for. A call that stalls sends no signal, so only time can end it. cms-api and the Page Worker use
+ * the same 10 s for the same calls. No stall has been measured. */
+const STALL_GUARD_MS = 10_000;
+/** A Post's own decision needs no catalog. A catalog that has not answered after this time does not lose its turn: the
+ * Post's own read starts beside it, and the first usable answer decides. The answer of the catalog is the only signal
+ * that it is slow. An own read for each request would double the CMS reads of addresses that no Post owns. The number is
+ * the time after which this read started before (#1091); no catalog time has been measured. */
+const OWN_READ_AFTER_MS = 3_000;
 /** An answer that only a publication changes stays until the purge of that publication. This limit
  * only bounds its storage: an address that it does not list, or a reader that names a newer change,
  * still needs an answer that is younger than TTL_MS. */
@@ -478,7 +487,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   };
   async function fencePresent(key: Request, fence: string): Promise<boolean | undefined> {
     try {
-      return !!(await timed(dependencies.cache.match(fenceKey(key, fence)), 100));
+      return !!(await timed(dependencies.cache.match(fenceKey(key, fence)), STALL_GUARD_MS));
     } catch {
       return undefined;
     }
@@ -495,11 +504,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
 
   async function read(key: Request): Promise<Entry | undefined> {
     try {
-      const response = await timed(dependencies.cache.match(key), 100);
+      const response = await timed(dependencies.cache.match(key), STALL_GUARD_MS);
       if (!response) return undefined;
       const deadline = Number(response.headers.get("x-njpbs-authority-expires-at"));
       if (!Number.isSafeInteger(deadline)) return undefined;
-      const value = await timed(boundedJson(response, dtoLimit(key)), 100);
+      const value = await timed(boundedJson(response, dtoLimit(key)), STALL_GUARD_MS);
       if (
         !object(value) ||
         value.schemaVersion !== 1 ||
@@ -552,7 +561,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           },
         }),
       ),
-      100,
+      STALL_GUARD_MS,
     );
   }
 
@@ -613,11 +622,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               headers: {
                 "Cache-Tag": purgeTag,
                 // The witness is written before the answer is known, so it must outlive a lasting one.
-                "cache-control": `public, max-age=${(AUTHORITY_TIMEOUT_MS + (path === "/_publication.json" || isHashedSearchFile(path) ? LASTING_MS : TTL_MS + STALE_MS)) / 1000}`,
+                "cache-control": `public, max-age=${(STALL_GUARD_MS + (path === "/_publication.json" || isHashedSearchFile(path) ? LASTING_MS : TTL_MS + STALE_MS)) / 1000}`,
               },
             }),
           ),
-          100,
+          STALL_GUARD_MS,
         );
         running.purgeFence = fence;
       } catch {
@@ -645,6 +654,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           Promise.resolve().then(() =>
             dependencies.getDecision(path, method, background ? { ...options, background } : options),
           ),
+          STALL_GUARD_MS,
         );
         if (
           !validReply(reply) ||
@@ -722,20 +732,21 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       return cached;
     }
-    // A cold colo and a purged route must read current ownership before Assets
-    // can answer. New Posts have no full-build detail to fall back to.
+    return coldDecision(key, path, method, catalogId);
+  }
+
+  /** A cold colo and a purged route must read current ownership before Assets
+   * can answer. New Posts have no full-build detail to fall back to. The reader
+   * waits for the answer; only the guard of each call ends a stalled one. */
+  async function coldDecision(key: Request, path: string, method: string, catalogId: string): Promise<Entry> {
     let withdrawal: ObservedWithdrawal | undefined;
     try {
-      return await timed(
-        (async () => {
-          let entry = await refresh(key, path, method, catalogId);
-          withdrawal = observedWithdrawal(entry);
-          if ((await current(key, entry)) !== true) entry = await refresh(key, path, method, catalogId);
-          return (await current(key, entry)) === true && (entry.state === "ready" || !withdrawal)
-            ? entry
-            : unavailableAuthority(catalogId, observedWithdrawal(entry) ?? withdrawal);
-        })(),
-      );
+      let entry = await refresh(key, path, method, catalogId);
+      withdrawal = observedWithdrawal(entry);
+      if ((await current(key, entry)) !== true) entry = await refresh(key, path, method, catalogId);
+      return (await current(key, entry)) === true && (entry.state === "ready" || !withdrawal)
+        ? entry
+        : unavailableAuthority(catalogId, observedWithdrawal(entry) ?? withdrawal);
     } catch {
       return unavailableAuthority(catalogId, withdrawal);
     }
@@ -871,9 +882,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   ): Promise<WithdrawalAuthority> {
     const key = withdrawalKeyFor(path);
     try {
-      const cached = await timed(dependencies.cache.match(key), 100);
+      const cached = await timed(dependencies.cache.match(key), STALL_GUARD_MS);
       if (cached) {
-        const entry = (await timed(boundedJson(cached, DTO_BYTES_MAX), 100)) as WithdrawalAuthority;
+        const entry = (await timed(boundedJson(cached, DTO_BYTES_MAX), STALL_GUARD_MS)) as WithdrawalAuthority;
         if (
           entry.schemaVersion === 1 &&
           Number.isSafeInteger(entry.expiresAt) &&
@@ -910,11 +921,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             new Response("1", {
               headers: {
                 "Cache-Tag": purgeTag,
-                "cache-control": `public, max-age=${WITHDRAWAL_AUTHORITY_TTL_MS / 1000 + 3}`,
+                "cache-control": `public, max-age=${(WITHDRAWAL_AUTHORITY_TTL_MS + STALL_GUARD_MS) / 1000}`,
               },
             }),
           ),
-          100,
+          STALL_GUARD_MS,
         );
         witnessed = true;
       } catch {
@@ -923,7 +934,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let entry: WithdrawalAuthority;
       try {
         pending.readOrder = ++authority.order;
-        const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, "GET")));
+        const reply = await timed(
+          Promise.resolve().then(() => dependencies.getDecision(path, "GET")),
+          STALL_GUARD_MS,
+        );
         if (
           !validReply(reply) ||
           (reply.kind !== "pass" &&
@@ -964,7 +978,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
                   },
                 }),
               ),
-              100,
+              STALL_GUARD_MS,
             );
           } catch {
             /* Cache writes do not extend this request's authority horizon. */
@@ -997,7 +1011,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     try {
       let authority = await withdrawalAuthority(path, withdrawal, slug, verifiedVisible);
       let absenceSeen = authority.absenceSeen;
-      // Any Post's publication ends this read's fence, and a busy CMS can miss the time limit. One more read decides
+      // Any Post's publication ends this read's fence, and a CMS call can fail or stall. One more read decides
       // before the reader gets a 503 (#114). A stored failure has not expired, so it still answers at once.
       if (!verifiedVisible && authority.expiresAt <= now()) {
         authority = await withdrawalAuthority(path, withdrawal, slug, true);
@@ -1366,24 +1380,32 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // same authoritative route cache serves it before an empty Post catalog.
       const independent = isIndependentPostBackgroundPath(path);
       const authorityKey = independent ? keyFor(path, "GET") : catalogKey;
-      // A Post read waits one authority timeout in all, catalog and route together.
-      let budgetTimer: ReturnType<typeof setTimeout> | undefined;
-      const budget = slug
-        ? new Promise<Entry>((done) => {
-            budgetTimer = setTimeout(() => done(unavailableAuthority("")), AUTHORITY_TIMEOUT_MS);
-          })
-        : null;
-      let catalog = await decision(authorityKey, independent ? path : "/_publication.json", "GET");
-      if (
-        slug &&
-        catalog.state === "ready" &&
-        catalog.expiresAt <= now() &&
-        (!withdrawalKnown || !catalogPosts(catalog.reply).some((post) => post.ownedSlugs.includes(slug)))
-      ) {
-        // A healthy refresh may add this slug. Await it before either Assets
-        // or refusal answers an unowned route; join the in-flight revalidation.
-        catalog = await refresh(catalogKey, "/_publication.json", "GET");
-      }
+      const readCatalog = async () => {
+        const answer = await decision(authorityKey, independent ? path : "/_publication.json", "GET");
+        return slug &&
+          answer.state === "ready" &&
+          answer.expiresAt <= now() &&
+          (!withdrawalKnown || !catalogPosts(answer.reply).some((post) => post.ownedSlugs.includes(slug)))
+          ? // A healthy refresh may add this slug. Await it before either Assets
+            // or refusal answers an unowned route; join the in-flight revalidation.
+            refresh(catalogKey, "/_publication.json", "GET")
+          : answer;
+      };
+      let ownRoute: Entry | undefined;
+      let ownRead: ReturnType<typeof setTimeout> | undefined;
+      let catalog = await (slug
+        ? Promise.race([
+            readCatalog(),
+            new Promise<Entry>((done) => {
+              ownRead = setTimeout(async () => {
+                const own = await decision(keyFor(path, "GET"), path, "GET");
+                if (own.state !== "ready" || own.reply.kind === "pass") return;
+                ownRoute = own;
+                done(unavailableAuthority(""));
+              }, OWN_READ_AFTER_MS);
+            }),
+          ]).finally(() => clearTimeout(ownRead))
+        : readCatalog());
       // Boardwalk names the newest change that it knows, and a release proof reads past a kept catalog, because its
       // release can build the same commit. Anyone can name a change, so a catalog younger than TTL_MS still answers.
       // It stays marked while it is older than the change.
@@ -1391,7 +1413,6 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         slug || independent ? 0 : url.searchParams.has("cms-code") ? now() - TTL_MS : Math.min(namedChange(url), now());
       const older = () => catalog.state === "ready" && (catalog.readAt ?? 0) < change;
       if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET");
-      if (catalog.state === "ready") clearTimeout(budgetTimer);
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
       if (catalog.state === "unavailable" && catalog.withdrawalBlocked) {
@@ -1419,20 +1440,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         path === "/_publication.json" ||
         (path === "/_content-status.json" && catalog.state === "ready" && catalog.reply.catalog !== undefined);
       const routeKey = independent ? authorityKey : fromCatalog ? catalogKey : keyFor(path, "GET");
-      // At the limit a stored route still answers. An unfinished route read
-      // still stores its answer for the next request.
       const route =
         routeKey.url === authorityKey.url
           ? catalog
-          : catalog.state === "ready"
-            ? await decision(routeKey, path, "GET", catalog.catalogId)
-            : await Promise.race([
-                decision(routeKey, path, "GET"),
-                budget!.then(async (miss) => {
-                  const stored = await read(routeKey);
-                  return stored?.state === "ready" && stored.reply.kind !== "gone" ? stored : miss;
-                }),
-              ]).finally(() => clearTimeout(budgetTimer));
+          : (catalog.state === "unavailable" && ownRoute) ||
+            (await decision(routeKey, path, "GET", catalog.state === "ready" ? catalog.catalogId : ""));
       if (route.state === "unavailable" && route.withdrawalBlocked) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
@@ -1814,7 +1826,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // The kept entry file can name an index that a newer one replaced (#2466). A search file that is gone
         // ends that answer, so the next search reads the present entry.
         if (response?.status === 404 && path?.startsWith("/pagefind/"))
-          await timed(dependencies.cache.delete(keyFor(SEARCH_ENTRY_PATH, "GET")), 100).catch(() => false);
+          await timed(dependencies.cache.delete(keyFor(SEARCH_ENTRY_PATH, "GET")), STALL_GUARD_MS).catch(() => false);
         return retain(request, response);
       }
       // No record or index can have this address, so no withdrawal can either.

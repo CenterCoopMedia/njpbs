@@ -558,7 +558,8 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
       body: JSON.stringify({ mode: "public-absence-v1", path }),
       redirect: "manual",
-      signal: AbortSignal.timeout(3_000),
+      // The public Worker ends a stalled check after 10 s and then refuses its copy. This later limit only stops the call.
+      signal: AbortSignal.timeout(12_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
     const value = (await boundedJson(response, 1024)) as { absent?: unknown };

@@ -6,6 +6,7 @@ export type UnavailableReason =
   | "unattributed"
   | "proof-version-mismatch"
   | "proof-serve-failed"
+  | "withdrawal-check-stalled"
   | "last-good-withdrawal-unknown"
   | "last-good-record-withdrawal-unknown"
   | "tombstone-authority-retry"

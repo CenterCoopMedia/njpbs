@@ -978,6 +978,29 @@ it.each([
     owner = async () => { throw new Error("CMS outage"); };
     expect(await (await read())!.text()).toBe(copy);
   }
+  // A late answer still decides, and a check that never answers shows no copy.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const [answer, status] of [[true, 410], [false, 200], [null, 503]] as const) {
+      const asked = Promise.withResolvers<void>();
+      owner = () => {
+        asked.resolve();
+        return new Promise(resolve => { if (answer !== null) setTimeout(() => resolve(answer), 9_000); });
+      };
+      const reading = read();
+      await asked.promise;
+      await vi.advanceTimersByTimeAsync(answer === null ? 10_000 : 9_000);
+      const late = (await reading)!;
+      expect(late.status).toBe(status);
+      expect(await late.text()).toBe(answer === false ? "Build copy" : "");
+      expect(late.headers.get("x-njpbs-unavailable-reason")).toBe(answer === null ? "withdrawal-check-stalled" : null);
+    }
+    expect(warn).toHaveBeenCalledWith("public-absence-read-stalled", { path });
+  } finally {
+    warn.mockRestore();
+    vi.useRealTimers();
+  }
   // A known removal does not depend on the build copy.
   owner = async () => true;
   for (buildCopy of [async () => { throw new Error("Assets outage"); }, () => new Promise<Response>(() => {})])
