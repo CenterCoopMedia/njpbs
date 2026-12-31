@@ -245,7 +245,16 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     "export const local = (setTimeout: () => void) => setTimeout();",
     "",
   ].join("\n"));
+  write("alias.cts", [
+    'import path = require("node:path");',
+    "import Parsed = path.ParsedPath;",
+    'import timers = require("node:timers");',
+    "timers.setTimeout(() => {}, 5); // raw",
+    "export type Result = Parsed;",
+    "",
+  ].join("\n"));
   write("eslint-suppressions.json", JSON.stringify({
+    "alias.cts": { "njpbs/raw-timer": { count: 1 } },
     "page.astro": { "njpbs/raw-timer": { count: 2 } },
     "timers.mts": { "njpbs/raw-timer": { count: 6 } },
   }));
@@ -256,6 +265,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
   assert.equal(report().status, 1);
   const { lint, timers } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
   assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
+    "alias.cts:4 njpbs/raw-timer",
     ...[2, 6].map((line) => `page.astro:${line} njpbs/raw-timer`),
     ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
   ]);

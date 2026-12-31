@@ -40,10 +40,13 @@ function loadsTimers(node) {
   return node?.type === "CallExpression" && node.callee.name === "require" && MODULES.test(node.arguments[0]?.value);
 }
 
+/** The module of an import declaration, or of TypeScript's import name = require("module"). */
+const importedModule = ({ source, moduleReference }) => (source ?? moduleReference?.expression)?.value;
+
 function isTimersBinding({ defs }) {
   return defs.some(({ type, node, parent }) =>
     type === "ImportBinding"
-      ? MODULES.test(parent.source.value)
+      ? MODULES.test(importedModule(parent))
       : type === "Variable" && loadsTimers(unwrap(node.init)),
   );
 }
