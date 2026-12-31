@@ -727,13 +727,6 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
       completeBytes &&
       (!anchor.data()?.preparationRecoveryOfQueueId ||
         verifiedPreparation(recoveryPreparation?.data(), runtime, job.publicContext.contextDigest));
-    const taskRefs = exact
-      ? states.flatMap((row) => {
-          const taskPath = row.data()?.taskPath;
-          return taskPath ? [firestore.doc(taskPath)] : [];
-        })
-      : [];
-    const tasks = taskRefs.length ? await transaction.getAll(...taskRefs) : [];
     if (complete) {
       const aliases = await contextAliases(transaction, firestore, operationId, runtime, job, current.data());
       const aggregateReceipt = aggregateContextReceipt({
@@ -758,6 +751,13 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
         current.data()?.contextDigest === job.publicContext.contextDigest &&
         ownsPublication(current.data(), runtime)
       ) {
+        const namespace = current.data().namespaceOperationId;
+        if (current.data().finalNamespaceOwner === true && anchor.data()?.status !== "success")
+          for (const row of states) {
+            const taskPath = row.data().taskPath;
+            if (taskPath === `cmsPublishQueue/${namespace}/backgroundOutputs/${row.id}`)
+              transaction.update(firestore.doc(taskPath), { aggregateDueAt: null });
+          }
         transaction.update(current.ref, {
           operationIds: aliases
             .filter((row) => row.id === current.data().operationId || needsConsumerConfirmation(row.data()))
@@ -768,6 +768,11 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
       }
     }
     if (!complete && exact) {
+      const taskRefs = states.flatMap((row) => {
+        const taskPath = row.data()?.taskPath;
+        return taskPath ? [firestore.doc(taskPath)] : [];
+      });
+      const tasks = taskRefs.length ? await transaction.getAll(...taskRefs) : [];
       const anchorId =
         current.data()?.contextDigest === job.publicContext.contextDigest && ownsPublication(current.data(), runtime)
           ? current.data().operationId
@@ -789,14 +794,14 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
               error: preparationFailed ? "background_preparation_failed" : "background_generation_failed",
             });
       }
-    }
-    for (const row of tasks) {
-      const task = row.data();
-      if (task?.contextOnly !== true || !ownsPublication(task, runtime) || task.contextDigest !== contextDigest)
-        continue;
-      const { aggregateDueAt } = aggregateOutputDue(task, {});
-      if (task.aggregateDueAt !== undefined && task.aggregateDueAt !== aggregateDueAt)
-        transaction.update(row.ref, { aggregateDueAt });
+      for (const row of tasks) {
+        const task = row.data();
+        if (task?.contextOnly !== true || !ownsPublication(task, runtime) || task.contextDigest !== contextDigest)
+          continue;
+        const { aggregateDueAt } = aggregateOutputDue(task, {});
+        if (task.aggregateDueAt !== undefined && task.aggregateDueAt !== aggregateDueAt)
+          transaction.update(row.ref, { aggregateDueAt });
+      }
     }
     if (
       exact &&
