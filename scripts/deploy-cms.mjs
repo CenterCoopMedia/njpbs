@@ -154,23 +154,18 @@ async function functionSource() {
 }
 
 // The live Functions of this codebase against this commit, after functions-build wrote the runtime variables.
-async function selectFunctions(client, codebase, exported) {
+async function selectFunctions(client, codebase, exported, inventory) {
   const { gitSelectionSource, selectFunctionDeploy } = await import("./lib/functions-deploy-selection.mjs");
   const { boundSecretVersionChanges } = await import("./lib/cms-release-plan.mjs");
+  const { requestBoundSecretVersion } = await import("./lib/functions-deploy-inventory.mjs");
   const { RUNTIME_PARAMETERS, servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
   const { loadUserEnvs } = require("firebase-tools/lib/functions/env");
-  const call = async (url) => (await client.request({ url })).data;
-  const live = [];
-  for (let page = ""; page !== undefined;) {
-    const list = await call(
-      `https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/us-central1/functions?pageSize=200${page && `&pageToken=${page}`}`,
-    );
-    if ((list.unreachable ?? []).length) throw new Error(`Functions list: unreachable ${list.unreachable.join(", ")}`);
-    live.push(
-      ...(list.functions ?? []).filter((fn) => (fn.labels?.["firebase-functions-codebase"] ?? "default") === codebase),
-    );
-    page = list.nextPageToken || undefined;
-  }
+  const live = inventory.filter(
+    (fn) =>
+      fn.inventoryApiVersion === "v2" &&
+      fn.name.startsWith(`projects/${project}/locations/us-central1/functions/`) &&
+      (fn.labels?.["firebase-functions-codebase"] ?? "default") === codebase,
+  );
   const active = live.filter((fn) => fn.state === "ACTIVE" && exported.includes(fn.name.split("/").at(-1)));
   requirePrivateInputs(
     active.map((fn) => fn.serviceConfig?.environmentVariables),
@@ -179,8 +174,7 @@ async function selectFunctions(client, codebase, exported) {
   const secretChanges = active.length
     ? await boundSecretVersionChanges(
         active,
-        (projectId, secret) =>
-          call(`https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`),
+        (projectId, secret) => requestBoundSecretVersion(client, projectId, secret),
         new Map(),
         project,
       )
@@ -279,26 +273,35 @@ const steps = {
       String(CLEANUP_POLICY_DAYS),
       "--force",
     ];
-    await npx(setCleanupPolicy);
-    // Firebase's own skip covers the whole codebase: any changed file redeploys every Function. The selection
-    // deploys only the Functions whose code or runtime inputs differ from their live deploy (functions-deploy-selection.mjs).
     const codebase = JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase;
-    const exported = Object.keys(await functionSource());
+    const source = await functionSource();
+    const exported = Object.keys(source);
     const { GoogleAuth } = require("google-auth-library");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-    const { describeSelection, mergeSelections, selectionRecord } =
+    const { describeSelection, mergeSelections, requireFunctionTargets, selectionRecord } =
       await import("./lib/functions-deploy-selection.mjs");
-    const selection = await selectFunctions(client, codebase, exported).catch((error) => {
-      // A wrong configuration stops here; only a failed read deploys every Function.
-      if (error.name === "FunctionsConfigurationError") throw error;
-      if (!dev) requirePrivateInputs(null, env);
-      console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
-      return {
-        all: "selection_unavailable",
-        targets: [...exported].sort(),
-        reasons: Object.fromEntries(exported.map((name) => [name, ["selection_unavailable"]])),
-      };
+    const {
+      assertNoFunctionDeletions,
+      functionDeployManifest,
+      planFirebaseFunctions,
+      readFunctionsDeployInventory,
+      requestDeploymentInventory,
+    } = await import("./lib/functions-deploy-inventory.mjs");
+    const readInventory = (includeMetadata) =>
+      readFunctionsDeployInventory(project, (url, pageToken) => requestDeploymentInventory(client, url, pageToken), {
+        includeMetadata,
+      });
+    const inventory = await readInventory(true);
+    const manifest = functionDeployManifest(exported, source);
+    const selection = await selectFunctions(client, codebase, exported, inventory);
+    const functions = planFirebaseFunctions({
+      project,
+      codebase,
+      targets: requireFunctionTargets(selection),
+      manifest,
+      inventory,
     });
+    const rules = await rulesChanged(client, undefined, { unreadIsChanged: true });
     functionsDeploy = {
       since: functionsDeploy?.since ?? new Date().toISOString(),
       selection: mergeSelections(functionsDeploy?.selection, selection),
@@ -306,34 +309,25 @@ const steps = {
     const line = describeSelection(selection, exported.length);
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-    const rules = await rulesChanged(client, undefined, { unreadIsChanged: true });
+    const forced = functions.find(({ force }) => force);
+    if (forced) console.log(`Functions with a new failure policy: ${forced.names.join(", ")}`);
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
+    await npx(setCleanupPolicy);
     await deployFirebase({
       project,
       config: target.firebaseConfig,
       dev,
       codebase,
-      exported,
-      selected: selection.all ? null : selection.targets,
+      functions,
       rules,
       changed: (parts) => rulesChanged(client, parts),
       answered: () => indexesAnswer({ client, project, config: target.firebaseConfig }),
-      // A forced deploy by name may delete a live endpoint of a named Function that the source does not deploy.
-      checkForced: async (names) => {
-        const {
-          assertNoFunctionDeletions,
-          functionDeployManifest,
-          readFunctionsDeployInventory,
-          requestDeploymentInventory,
-        } = await import("./lib/functions-deploy-inventory.mjs");
-        assertNoFunctionDeletions(
-          functionDeployManifest(exported, await functionSource()),
-          await readFunctionsDeployInventory(project, (url, pageToken) =>
-            requestDeploymentInventory(client, url, pageToken),
-          ),
-          { projectId: project, codebase, only: names },
-        );
-      },
+      checkForced: async (names) =>
+        assertNoFunctionDeletions(manifest, await readInventory(), {
+          projectId: project,
+          codebase,
+          only: names,
+        }),
       wait: (ms) => new Promise((done) => setTimeout(done, ms)),
       deploy: async (args) => {
         const step = running.getStore();

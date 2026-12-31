@@ -3,25 +3,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
-import { changedRules, deployFirebase, indexesAnswer, indexesUnchanged, indexQuery, newlyRetried, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { changedRules, deployFirebase, indexesAnswer, indexesUnchanged, indexQuery, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { planFirebaseFunctions } from "../../scripts/lib/functions-deploy-inventory.mjs";
+import { requireFunctionTargets } from "../../scripts/lib/functions-deploy-selection.mjs";
 import { discoveryQueries } from "../../functions/lib/media-discovery-query.js";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
-// Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
-const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following functions are found in your project but do not exist in your local source code:\n" +
-  "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
-// Firebase 15.36.0, the development release of 367e1fb7: two new triggers with retry: true (njpbs-site#4097).
-const retryAsked = "\u26a0  functions: The following functions will newly be retried in case of failure: \u001b[1mdev:onAlignmentAudioOwnerWrite(us-central1), dev:onTranscriptAudioOwnerWrite(us-central1)\u001b[22m. " +
-  "Retried executions are billed as any other execution, and functions are retried repeatedly until they either successfully execute or the maximum retry period has elapsed, which can be up to 7 days. " +
-  "For safety, you might want to ensure that your functions are idempotent; see https://firebase.google.com/docs/functions/retries to learn more.\n" +
-  "Error: Pass the --force option to deploy functions with a failure policy";
 const retrying = ["health", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"];
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
+const eventType = "google.cloud.firestore.document.v1.written";
 
 async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined, changed = async () => [],
-  checkForced = async () => {}) {
+  checkForced = async () => {}, inventory = []) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
-  await deployFirebase({ project, config, codebase, exported, selected, rules, changed, dev: target === "development", say: text => said.push(text),
+  const manifest = exported.map(name => ({ name, region: "us-central1", platform: "gcfv2",
+    ...(retrying.includes(name) && name !== "health" ? { eventType, retry: true } : {}) }));
+  const functions = planFirebaseFunctions({ project, codebase, targets: selected ?? exported, manifest, inventory });
+  await deployFirebase({ project, config, codebase, functions, rules, changed, dev: target === "development", say: text => said.push(text),
     answered: async () => { calls.push(["answered"]); },
     checkForced: async names => { calls.push(["checked", ...names]); await checkForced(names); },
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
@@ -30,8 +28,8 @@ async function release(target, attempts = [], exported = ["health", "cmsSaveCont
 
 describe("CMS Firebase deploy", () => {
   it("deploys only the rules parts that differ from the live release, and none when all are live", async () => {
-    expect((await release("production", [], undefined, null, ["storage"])).only).toEqual(["storage", "functions"]);
-    expect((await release("production", [], undefined, null, [])).only).toEqual(["functions"]);
+    expect((await release("production", [], undefined, [], ["storage"])).only).toEqual(["storage"]);
+    expect((await release("production", [], undefined, [], [])).only).toEqual([]);
   });
 
   it("completes the rules only when each deployed part reads back equal to its file", async () => {
@@ -41,7 +39,7 @@ describe("CMS Firebase deploy", () => {
     expect(reads).toEqual(Array(3).fill(["firestore:rules", "firestore:indexes"]));
     expect(run.waits).toEqual([5_000, 5_000]);
     expect(run.said).toContain("Read back the live firestore:rules, firestore:indexes: each equals its file");
-    expect((await release("production", [], undefined, null, [], async () => { throw new Error("no read"); })).only).toEqual(["functions"]);
+    expect((await release("production", [], undefined, [], [], async () => { throw new Error("no read"); })).only).toEqual([]);
   });
 
   it("reads every page of the live indexes and field overrides", async () => {
@@ -79,15 +77,15 @@ describe("CMS Firebase deploy", () => {
   });
 
   it.each([
-    ["development", "firestore:rules,firestore:indexes"],
-    ["production", "firestore:rules,firestore:indexes,storage"],
-  ])("deploys the whole codebase on %s, so Firebase skips unchanged Functions", async (target, rules) => {
+    ["development", "firestore:rules,firestore:indexes", "functions:dev:health,functions:dev:cmsSaveContent"],
+    ["production", "firestore:rules,firestore:indexes,storage", "functions:health,functions:cmsSaveContent"],
+  ])("plans all exports by name for a first deploy on %s", async (target, rules, only) => {
     const [project, config] = targets[target];
     const { calls } = await release(target);
     expect(calls).toEqual([
       ["firebase", "deploy", "--project", project, "--config", config, "--only", rules, "--non-interactive"],
       ["answered"],
-      ["firebase", "deploy", "--project", project, "--config", config, "--only", "functions", "--non-interactive"],
+      ["firebase", "deploy", "--project", project, "--config", config, "--only", only, "--non-interactive"],
     ]);
   });
 
@@ -102,18 +100,19 @@ describe("CMS Firebase deploy", () => {
   it.each([
     ["development", "functions:dev:health,functions:dev:cmsSaveContent"],
     ["production", "functions:health,functions:cmsSaveContent"],
-  ])("names each export on %s when Firebase would delete a live Function, and deletes nothing", async (target, named) => {
-    const { calls, only, said } = await release(target, [{ ok: true }, { ok: false, log: asked, error: new Error("exited 1") }]);
-    expect(only.slice(1)).toEqual(["functions", named]);
-    expect(said).toEqual(["Read back the live firestore:rules, firestore:indexes" + (target === "production" ? ", storage" : "") + ": each equals its file",
-      "Live Functions that the source does not export: cmsGetBroadcastSchedule, cmsGetPublishedSettings. They stay; each export is deployed by name."]);
+  ])("leaves live Functions outside the plan on %s", async (target, named) => {
+    const [project, , codebase] = targets[target];
+    const inventory = [{ name: `projects/${project}/locations/us-central1/functions/cmsGetBroadcastSchedule`,
+      platform: "gcfv2", labels: { "firebase-functions-codebase": codebase } }];
+    const { calls, only } = await release(target, [], undefined, null, undefined, undefined, undefined, inventory);
+    expect(only.slice(1)).toEqual([named]);
     expect(calls.flat()).not.toContain("--force");
     expect(calls.flat().join(" ")).not.toContain("functions:delete");
   });
 
   it("repeats only the Functions a provider limit left", async () => {
     const { only, waits } = await release("production", [{ ok: true }, { ok: false, log: quota, error: new Error("exited 1") }]);
-    expect(only).toEqual(["firestore:rules,firestore:indexes,storage", "functions", "functions:cmsSaveContent"]);
+    expect(only).toEqual(["firestore:rules,firestore:indexes,storage", "functions:health,functions:cmsSaveContent", "functions:cmsSaveContent"]);
     expect(waits).toEqual([60_000]);
   });
 
@@ -124,12 +123,12 @@ describe("CMS Firebase deploy", () => {
 
   it("stops when the named deploy still fails", async () => {
     const refused = new Error("firebase deploy exited 1");
-    await expect(release("production", [{ ok: true }, { ok: false, log: asked, error: new Error("exited 1") }, { ok: false, log: "Error: Permission denied", error: refused }]))
+    await expect(release("production", [{ ok: true }, { ok: false, log: "Error: Permission denied", error: refused }]))
       .rejects.toBe(refused);
   });
 
   it("refuses a source with no Function instead of deploying nothing by name", async () => {
-    await expect(release("production", [{ ok: true }, { ok: false, log: asked, error: new Error("exited 1") }], [])).rejects.toThrow("The source exports no Function");
+    await expect(release("production", [], [])).rejects.toThrow("The source exports no Function");
   });
 
   it("completes a workflow rules deploy only when the live rules read back equal to the file", async () => {
@@ -177,47 +176,54 @@ describe("CMS Firebase deploy", () => {
       log: () => {} })).toEqual([]);
   });
 
-  it("deploys exactly the new failure-policy Functions by name with --force, then repeats the whole deploy", async () => {
-    const refused = { ok: false, log: retryAsked, error: new Error("exited 1") };
-    const { calls, said } = await release("development", [{ ok: true }, refused], retrying);
+  it("plans the new failure policies before deployment and deploys each Function once", async () => {
+    const inventory = [{ name: "projects/njpbs-site-dev/locations/us-central1/functions/onAlignmentAudioOwnerWrite",
+      platform: "gcfv2", eventType, eventTrigger: { retryPolicy: "RETRY_POLICY_RETRY" },
+      labels: { "firebase-functions-codebase": "dev" } }];
+    const { calls } = await release("development", [], retrying, null, undefined, undefined, undefined, inventory);
     const deploy = (only, ...force) => ["firebase", "deploy", "--project", "njpbs-site-dev", "--config", "firebase.dev.json", "--only", only, ...force, "--non-interactive"];
     expect(calls.slice(2)).toEqual([
-      deploy("functions"),
-      ["checked", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"],
-      deploy("functions:dev:onAlignmentAudioOwnerWrite,functions:dev:onTranscriptAudioOwnerWrite", "--force"),
-      deploy("functions"),
+      ["checked", "onTranscriptAudioOwnerWrite"],
+      deploy("functions:dev:onTranscriptAudioOwnerWrite", "--force"),
+      deploy("functions:dev:health,functions:dev:onAlignmentAudioOwnerWrite"),
     ]);
-    expect(said).toContain("New failure policy on onAlignmentAudioOwnerWrite, onTranscriptAudioOwnerWrite: deploying them by name with --force, then functions again");
-    // A selection deploys its names the same way, and the forced names keep the provider-limit repeat.
-    const selected = await release("production", [{ ok: true }, refused, { ok: false, log: "Error: HTTP Error: 503, unavailable" }], retrying, ["onTranscriptAudioOwnerWrite"]);
-    expect(selected.only.slice(1)).toEqual(["functions:onTranscriptAudioOwnerWrite", "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite",
-      "functions:onAlignmentAudioOwnerWrite,functions:onTranscriptAudioOwnerWrite", "functions:onTranscriptAudioOwnerWrite"]);
+  });
+
+  it("rechecks the deletion guard and retries just the remaining forced target", async () => {
+    const limit = { ok: false, log: quota.replace("cmsSaveContent", "dev:onTranscriptAudioOwnerWrite") };
+    const selected = await release("development", [{ ok: true }, limit], retrying);
+    expect(selected.only.slice(1)).toEqual([
+      "functions:dev:onAlignmentAudioOwnerWrite,functions:dev:onTranscriptAudioOwnerWrite",
+      "functions:dev:onTranscriptAudioOwnerWrite",
+      "functions:dev:health",
+    ]);
     expect(selected.calls.filter(args => args.includes("--force")).length).toBe(2);
-    // The inventory check runs before each forced attempt, the repeat included.
-    expect(selected.calls.filter(args => args[0] === "checked").length).toBe(2);
+    expect(selected.calls.filter(args => args[0] === "checked")).toEqual([
+      ["checked", "onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"],
+      ["checked", "onTranscriptAudioOwnerWrite"],
+    ]);
   });
 
   it("stops before a forced deploy when the live inventory shows an endpoint the source does not deploy", async () => {
-    const refused = { ok: false, log: retryAsked, error: new Error("exited 1") };
     const deletes = new Error("Functions deployment would delete or rename a live function");
-    const run = release("development", [{ ok: true }, refused], retrying, null, undefined, async () => [], async () => { throw deletes; });
+    const run = release("development", [], retrying, null, undefined, async () => [], async () => { throw deletes; });
     await expect(run).rejects.toBe(deletes);
   });
 
-  it("never forces a name the source does not export, and stops when Firebase asks again after the forced deploy", async () => {
-    const refused = () => ({ ok: false, log: retryAsked, error: new Error("exited 1") });
-    // A forced name that the source does not export could delete that live Function.
-    const missing = await release("development", [{ ok: true }, refused()], ["health", "onTranscriptAudioOwnerWrite"]).catch(error => error);
-    expect(missing.message).toContain("onAlignmentAudioOwnerWrite, which the source does not export");
-    const again = await release("development", [{ ok: true }, refused(), { ok: true }, refused()], retrying).catch(error => error);
-    expect(again.message).toContain("already deployed with it");
+  it("refuses retry output that names a Function outside the current batch", async () => {
+    const error = new Error("outside the plan");
+    const outside = { ok: false, log: quota.replace("cmsSaveContent", "dev:health"), error };
+    await expect(release("development", [{ ok: true }, outside], retrying, ["onTranscriptAudioOwnerWrite"])).rejects.toBe(error);
   });
 
-  it("reads the Functions Firebase names for a new failure policy, in either codebase", () => {
-    expect(newlyRetried(retryAsked)).toEqual(["onAlignmentAudioOwnerWrite", "onTranscriptAudioOwnerWrite"]);
-    expect(newlyRetried("will newly be retried in case of failure: cmsSaveContent(us-central1). Retried\nError: Pass the --force option to deploy functions with a failure policy")).toEqual(["cmsSaveContent"]);
-    expect(newlyRetried(asked)).toBeNull();
-    expect(() => newlyRetried("Error: Pass the --force option to deploy functions with a failure policy")).toThrow("names no Function");
+  it.each(["secret_versions_unread", "function_graph_unavailable"])("refuses to plan when %s", all => {
+    expect(() => requireFunctionTargets({ all, targets: ["health"] })).toThrow(`Cannot plan Functions deployment: ${all}`);
+  });
+
+  it("rejects a planned endpoint change before the rules or Functions deploy", async () => {
+    const live = { name: "projects/njpbs-site/locations/us-east1/functions/health", platform: "gcfv2" };
+    await expect(release("production", [], undefined, null, undefined, undefined, undefined, [live]))
+      .rejects.toThrow("Functions deployment would delete or rename a live function");
   });
 });
 

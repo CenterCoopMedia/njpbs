@@ -1,4 +1,3 @@
-import { setTimeout as pause } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -116,6 +115,7 @@ export function functionDeployManifest(names, source) {
             eventFilters: endpoint.eventTrigger.eventFilters ?? {},
             eventFilterPathPatterns: endpoint.eventTrigger.eventFilterPathPatterns ?? {},
             triggerRegion: endpoint.eventTrigger.region,
+            ...(endpoint.eventTrigger.retry === true ? { retry: true } : {}),
           }
         : {}),
     }));
@@ -221,7 +221,40 @@ export function assertNoFunctionDeletions(manifest, functions, { projectId, code
   }
 }
 
-export async function requestDeploymentInventory(client, url, pageToken, wait = pause) {
+export function planFirebaseFunctions({ project, codebase, targets, manifest, inventory }) {
+  if (!manifest.length) throw new FunctionsDeployInventoryError("The source exports no Function");
+  if (!targets.length) return [];
+  assertNoFunctionDeletions(manifest, inventory, { projectId: project, codebase, only: targets });
+  const hasRetry = new Set(
+    inventory
+      .filter(
+        ({ eventTrigger }) => eventTrigger?.retryPolicy === "RETRY_POLICY_RETRY" || eventTrigger?.failurePolicy?.retry,
+      )
+      .map(({ name, platform }) => `${name}:${platform}`),
+  );
+  // Firebase prompts when an event Function enables retry and its live endpoint does not have it.
+  const needsForce = new Set(
+    manifest
+      .filter(
+        ({ name, region, platform, retry }) =>
+          retry && !hasRetry.has(`projects/${project}/locations/${region}/functions/${name}:${platform}`),
+      )
+      .map(({ name }) => name),
+  );
+  return [true, false]
+    .map((force) => ({ force, names: targets.filter((name) => needsForce.has(name) === force) }))
+    .filter(({ names }) => names.length);
+}
+
+export async function requestBoundSecretVersion(client, projectId, secret, wait) {
+  const url = `https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`;
+  const response = await providerCall("bound secret version metadata", () => client.request({ url, retry: false }), {
+    wait,
+  });
+  return response.data;
+}
+
+export async function requestDeploymentInventory(client, url, pageToken, wait) {
   try {
     // Bound retries here instead of multiplying them with the HTTP client's.
     return (
