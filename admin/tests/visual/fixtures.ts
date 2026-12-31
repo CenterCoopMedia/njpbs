@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { publicStatusBody } from "../public-site";
 import { startClock } from "./capture";
 export * from "@playwright/test";
 
@@ -17,8 +19,47 @@ export async function installProof(context: BrowserContext | Page): Promise<void
   });
 }
 
+// Addresses that specimen records and the Firestore SDK carry. The test gets a failed load, which no check depends on.
+const UNANSWERED = [
+  /^https:\/\/image\.pbs\.org\/contentchannels\//,
+  /^https:\/\/media\.njpbs\.org\/cms-media\//,
+  /^https:\/\/www\.youtube-nocookie\.com\/embed\//,
+  /^https:\/\/www\.google\.com\/images\/cleardot\.gif/, // the SDK's connection check, after the absent emulator
+  /^https?:\/\/[^/]+\.test\//,
+];
+
+/** Answers for the public site come from the repository. Any other request outside this machine is refused and listed. */
+async function keepLocal(context: BrowserContext, outside: string[]): Promise<void> {
+  await context.route(({ hostname }) => !["127.0.0.1", "localhost", "[::1]"].includes(hostname), route => {
+    const address = route.request().url();
+    const url = new URL(address);
+    const json = publicStatusBody(url);
+    if (json) return route.fulfill({ json });
+    if (url.origin === "https://njpbs.org" && url.pathname.startsWith("/brand/"))
+      return route.fulfill({ path: fileURLToPath(new URL(`../../../site/public${url.pathname}`, import.meta.url)) });
+    if (!UNANSWERED.some(known => known.test(address))) outside.push(`${route.request().method()} ${address}`);
+    return route.abort();
+  });
+}
+
 /** Visual proof uses the repository's open fonts instead of a live media server, and one fixed start time. */
-export const test = base.extend<{ proof: void }>({
+export const test = base.extend<{ proof: void; local: void }, { outside: string[] }>({
+  // Every context comes from this browser, also one that a test opens itself.
+  outside: [async ({ browser }, use) => {
+    const outside: string[] = [];
+    const open = browser.newContext.bind(browser);
+    browser.newContext = async options => {
+      const context = await open(options);
+      await keepLocal(context, outside);
+      return context;
+    };
+    await use(outside);
+  }, { scope: "worker", auto: true }],
+  local: [async ({ outside }, use) => {
+    outside.length = 0;
+    await use();
+    expect(outside, "Requests outside this machine. Answer them from a fixture.").toEqual([]);
+  }, { auto: true }],
   proof: [async ({ context }, use) => {
     await installProof(context);
     await use();

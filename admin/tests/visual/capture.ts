@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { publicStatusBody } from "../public-site";
 import { createHash } from "node:crypto";
 import type { VisualSpecimenPair } from "../../src/lib/visual-specimens";
 import { visualSpecimenUrl } from "../../src/lib/visual-specimens";
@@ -180,16 +181,14 @@ export async function routeGalleryFixtures(page: Page, id: string,
   // Gallery records are fixtures, not production records. Keep their public
   // evidence fixed too, so a live deployment cannot change visual assertions.
   const pageStatusFixture = id === "study-reference-page" || id === "home-editor-recovery";
-  const identity = { schemaVersion: 1, buildBatchId: "visual-gallery", generation: 1, commitSha: "a".repeat(40) };
-  await page.route(/^https:\/\/njpbs\.org\/_publication\.json(?:\?|$)/, route => route.fulfill({ json: identity }));
-  await page.route(/^https:\/\/njpbs\.org\/_content-status\.json(?:\?|$)/, route => route.fulfill({ json: {
-    ...identity, collections: ["cmsPages", "cmsPosts"], routes: [{
-      path: "/posts/station-update/", source: "cms", sourceVersion: 8,
-      contentKey: createHash("sha256").update("cmsPosts/post-station-update").digest("hex"),
-    }, ...(id === "study-reference-post" ? [{
-      path: "/posts/man-who-waged-delaney-hall-hunger-strike-released-from-ice-custody/", source: "cms", sourceVersion: 29,
-      contentKey: createHash("sha256").update("cmsPosts/study-post").digest("hex") }] : [])],
-  } }));
+  const routes = [{
+    path: "/posts/station-update/", source: "cms", sourceVersion: 8,
+    contentKey: createHash("sha256").update("cmsPosts/post-station-update").digest("hex"),
+  }, ...(id === "study-reference-post" ? [{
+    path: "/posts/man-who-waged-delaney-hall-hunger-strike-released-from-ice-custody/", source: "cms", sourceVersion: 29,
+    contentKey: createHash("sha256").update("cmsPosts/study-post").digest("hex") }] : [])];
+  await page.route(url => publicStatusBody(url) !== undefined,
+    route => route.fulfill({ json: publicStatusBody(new URL(route.request().url()), routes) }));
   if (pageStatusFixture) {
     const cors = { "access-control-allow-origin": "*" };
     await page.route("http://127.0.0.1:5001/**/cmsGetContent", route => route.fulfill({ headers: cors, json: {

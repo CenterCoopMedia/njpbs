@@ -56,6 +56,12 @@ jobs:
             echo '::error::Run npm run format:packages to fix shared package formatting.'
             exit 1
           fi
+      - name: Cache pinned public fonts
+        if: matrix.shard == 3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: site/public/brand/fonts
+          key: public-fonts-${{ hashFiles('site/scripts/public-fonts.json') }}
       - name: Admin build
         if: matrix.shard == 3
         env:
@@ -172,6 +178,11 @@ jobs:
             console.log(JSON.stringify({ chromiumSandbox: true, args: commandLine.split(String.fromCharCode(0)).filter(Boolean) }));
           } finally { await server.close(); }
           NODE
+      - name: Cache pinned public fonts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: site/public/brand/fonts
+          key: public-fonts-${{ hashFiles('site/scripts/public-fonts.json') }}
       - name: Admin visual regression
         # Split individual tests so the large specimens file cannot dominate a shard.
         # The config still limits each runner to one worker, preserving capture timing.

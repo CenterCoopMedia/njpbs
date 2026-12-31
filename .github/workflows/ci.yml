@@ -35,6 +35,7 @@ env:
   # npm and npx fetch packages at run time (npm ci, markdownlint, the Playwright installer); repeat a lost fetch (#954).
   NPM_CONFIG_FETCH_RETRIES: "5"
   WRANGLER_SEND_METRICS: "false"
+  ASTRO_TELEMETRY_DISABLED: "1"
   CANONICAL_GITHUB_REPOSITORY: ${{ vars.CANONICAL_GITHUB_REPOSITORY }}
   CANONICAL_GITHUB_REPOSITORY_ID: ${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}
   VITE_CANONICAL_GITHUB_REPOSITORY: ${{ vars.CANONICAL_GITHUB_REPOSITORY }}

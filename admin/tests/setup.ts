@@ -4,6 +4,13 @@ import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
 import { afterAll, beforeEach, vi } from "vitest";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
+import { publicStatusBody } from "./public-site";
+
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const body = publicStatusBody(new URL(input instanceof Request ? input.url : input, "http://localhost"));
+  return body ? Response.json(body) : nativeFetch(input, init);
+};
 
 // findBy and waitFor give up after 1 s by default. On a shared CI host a heavy
 // editor render can take longer, so allow 5 s before reporting a missing element.
