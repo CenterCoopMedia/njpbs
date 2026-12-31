@@ -264,7 +264,7 @@ reports and read their own reports. Cannot change content or upload media.
 
 ### Contributor
 
-Can draft, preview and submit their own work, and upload and manage media. Cannot
+Can draft and preview their own work, and upload and manage media. Cannot
 publish or edit another person's work.
 
 ### Editor
