@@ -455,6 +455,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           const keeps = typeof held === "string" && !result.record;
           /** @type {{digest: string, held: boolean} | null} */
           let file = null;
+          const prepared = withdrawnAddresses === true && !retainedAggregate ? result.prepared : undefined;
           const response =
             result.record?.visible === false
               ? new Response(null, {
@@ -476,6 +477,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
                       removesLinks: withdrawnLinks === true,
                     },
                     recordAuthority,
+                    prepared,
                     ...(keeps ? { held } : {}),
                     takeBytes: (value, { digest, size }) => {
                       taken = value ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : Buffer.alloc(0);
@@ -533,16 +535,19 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An aggregate catalog reply compares only its admission revision, so
           // the check reads that authority, not every Post again (#1140).
           const authorityOnly = !result.context && !postSlugForPath(path);
-          const current = await timeStage("recheck", () =>
-            (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
-              firestore,
-              path,
-              rendererSha,
-              probe,
-              log,
-              ...(authorityOnly ? { authorityOnly } : {}),
-            }),
-          );
+          const current =
+            prepared && !live && !result.record
+              ? result
+              : await timeStage("recheck", () =>
+                  (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
+                    firestore,
+                    path,
+                    rendererSha,
+                    probe,
+                    log,
+                    ...(authorityOnly ? { authorityOnly } : {}),
+                  }),
+                );
           const currentIdentity = current.context ?? current.catalog ?? current.receipt;
           const identityField = result.context ? "contextDigest" : "admissionRevision";
           // Sealed bytes have their own receipt/freshness check in owner.serve.

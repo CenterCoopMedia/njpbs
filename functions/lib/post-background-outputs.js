@@ -484,8 +484,9 @@ function createPostBackgroundOutputs({
     (output) => output !== "home" && (output !== "contentApi" || contentApiEnabled),
   );
   const stateRef = (output) => firestore.doc(`cmsBackgroundOutputs/${output}`);
-  async function currentContext(transaction, output) {
-    const context = await readContextInTransaction(transaction, output);
+  const currentContext = async (transaction, output) =>
+    validContext(await readContextInTransaction(transaction, output));
+  function validContext(context) {
     requireValue(
       /^[a-f0-9]{40}$/.test(context?.rendererSha) &&
         /^[a-f0-9]{64}$/.test(context?.digest) &&
@@ -1028,17 +1029,20 @@ function createPostBackgroundOutputs({
     await Promise.all(recoveryLanes(recoveryOutputs).map(recoverFamilies));
   }
 
-  async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate, withdrawalReader) {
-    const authority = await runReadOnlyTransaction(firestore, async (transaction) => {
-      const state = (await transaction.get(stateRef(output))).data();
-      if (!state) return null;
-      if (output === "home" && (await pageOwnsHomeInTransaction({ firestore, transaction, marker: state })))
-        return null;
-      const source = state.contextOnly
-        ? dependency(null)
-        : dependency((await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data());
-      return { state, source, context: await currentContext(transaction) };
-    });
+  async function authorizedState(output, assetPath, record, withdrawalOutput, reader) {
+    const { prepared, retainedAggregate, withdrawalReader } = reader;
+    const authority = prepared
+      ? { ...prepared, source: dependency(null), context: validContext(prepared.context) }
+      : await runReadOnlyTransaction(firestore, async (transaction) => {
+          const state = (await transaction.get(stateRef(output))).data();
+          if (!state) return null;
+          if (output === "home" && (await pageOwnsHomeInTransaction({ firestore, transaction, marker: state })))
+            return null;
+          const source = state.contextOnly
+            ? dependency(null)
+            : dependency((await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data());
+          return { state, source, context: await currentContext(transaction) };
+        });
     if (!authority) return null;
     const { state, source, context } = authority;
     if (assetPath) {
@@ -1080,10 +1084,12 @@ function createPostBackgroundOutputs({
    * @param {Request} request
    * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, withdrawalReader?: {recordReaderSha?: string, removesLinks?: boolean}, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
-   * }, takeBytes?: (bytes: Uint8Array | null, file: {digest: string, size: number}) => void, held?: string}} [options]
+   * }, takeBytes?: (bytes: Uint8Array | null, file: {digest: string, size: number}) => void, held?: string,
+   * prepared?: {state: any, context: any}}} [options]
    * `takeBytes` gets the bytes of a 200 answer to a GET, and the Response then has no body: a Response makes
    * its own copy of its bytes, twice. `held` is the digest of a file that the caller has. When that is the file
-   * of this answer, storage is not read and `takeBytes` gets null. Every other check stays (#2098).
+   * of this answer, storage is not read and `takeBytes` gets null. `prepared` is the authority that the caller read.
+   * It answers for a file that cannot change, and the Worker's purge removes an answer that a withdrawal overtakes.
    */
   async function serve(
     request,
@@ -1096,6 +1102,7 @@ function createPostBackgroundOutputs({
       retainedAggregate = false,
       withdrawalReader,
       recordAuthority,
+      prepared,
     } = {},
   ) {
     const reader = {
@@ -1106,6 +1113,7 @@ function createPostBackgroundOutputs({
       withdrawalReader,
       takeBytes,
       held,
+      prepared,
     };
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
@@ -1167,14 +1175,9 @@ function createPostBackgroundOutputs({
         !assetPath &&
         output !== "home" &&
         (output !== "search" || path === "/search/meaning-index.json");
-      let state = await authorizedState(
-        output,
-        assetPath,
-        record,
-        withdrawalOutput,
-        retainedAggregate,
-        reader.withdrawalReader,
-      );
+      const authorize = () =>
+        authorizedState(output, assetPath, record, withdrawalOutput, { ...reader, retainedAggregate });
+      let state = await authorize();
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
       // The CMS deploys before the Worker switch. An old Worker cannot prove
@@ -1204,14 +1207,7 @@ function createPostBackgroundOutputs({
             ? null
             : await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
         requireValue(bytes === null || bytes.length === file.size);
-        const current = await authorizedState(
-          output,
-          assetPath,
-          record,
-          withdrawalOutput,
-          retainedAggregate,
-          reader.withdrawalReader,
-        );
+        const current = await authorize();
         requireValue(current);
         const fence = withdrawalFence(current, reader);
         if (fence === false) return unavailable("background-withdrawal-unverified");

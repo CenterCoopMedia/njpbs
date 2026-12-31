@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Transaction } from "firebase-admin/firestore";
+import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { db } from "../../functions/lib/firebase.js";
 import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
@@ -54,8 +55,7 @@ beforeAll(() => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Use a local demo Firestore emulator");
 });
 beforeEach(async () => {
-  await Promise.all(["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts", "authors"].map(name => db.recursiveDelete(db.collection(name))));
-  await db.recursiveDelete(db.doc("system/publicDeployment"));
+  await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`, { method: "DELETE" }, db);
   await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
     activeCommitSha: release, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });
@@ -111,7 +111,7 @@ it("calls an author page as old as the list, and names the authors with archive 
   expect(slugs(live as unknown as Reply)).toEqual(["first-story", "second-story"]);
 });
 
-it("does not call a prepared list old when it was completed during the read", async () => {
+it("takes a prepared list and its age from one read when a newer list is completed during it", async () => {
   await prepare("A"); await change();
   let reads = 0;
   const readNoBuildPostFn = async (input: Parameters<typeof decision.readNoBuildPostDecision>[0]) => {
@@ -121,9 +121,12 @@ it("does not call a prepared list old when it was completed during the read", as
     return result;
   };
   const { body } = await request({ liveRecords: false }, { readNoBuildPostFn });
-  expect(reads).toBe(2); expect(body, JSON.stringify(log.error.mock.calls)).toMatchObject({ kind: "background", status: 200,
-    headers: { "x-njpbs-public-context-revision": "2", "x-njpbs-background-context-sha256": context.publicContextDigest(3) } });
-  expect(body.headers).not.toHaveProperty("x-njpbs-list-revision");
+  expect(reads).toBe(1); expect(body, JSON.stringify(log.error.mock.calls)).toMatchObject({ kind: "background", status: 200,
+    headers: { "x-njpbs-public-context-revision": "2", "x-njpbs-background-context-sha256": context.publicContextDigest(1),
+      "x-njpbs-list-revision": "2" } });
+  const next = (await request({ liveRecords: false })).body;
+  expect(next.headers["x-njpbs-background-context-sha256"]).toBe(context.publicContextDigest(3));
+  expect(next.headers).not.toHaveProperty("x-njpbs-list-revision");
 });
 
 it("leaves out a withdrawn Post at once", async () => {

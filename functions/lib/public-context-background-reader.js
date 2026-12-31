@@ -3,7 +3,11 @@
 const { assertPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { publicationRuntime } = require("./publication-runtime-owner");
 const { CURRENT_PATH, OUTPUTS } = require("./public-context-publication");
-const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
+const {
+  PUBLIC_CONTEXT_PATH,
+  readPublicBackgroundContextInTransaction,
+  publicContextDigest,
+} = require("./public-context-revision");
 const {
   backgroundOutputForPath: outputForPath,
   isBackgroundAssetPath,
@@ -23,7 +27,7 @@ const { outputWithdrawalDelta } = require("./listed-withdrawal");
 
 /** The registered aggregate namespaces keep their own cloud authority. Detail Post
  * ownership and new-operation admission do not govern their public readers.
- * @returns {Promise<{ kind: string, record?: any, recordIndex?: any, context?: any, aggregateAuthority?: any, backgroundBucket?: string } | null>} */
+ * @returns {Promise<{ kind: string, record?: any, recordIndex?: any, context?: any, aggregateAuthority?: any, prepared?: any, backgroundBucket?: string } | null>} */
 async function readPublicContextBackgroundInTransaction({ firestore, transaction, path, rendererSha }) {
   const output = outputForPath(path);
   const videoCatalog = output === VIDEO_CATALOG_OUTPUT;
@@ -87,6 +91,7 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     if (!owners.length) return { kind: "pass" };
     if (!owners.some((row) => outputs.includes(row.id))) return null;
   }
+  let prepared;
   if (output) {
     const state = (await transaction.get(firestore.doc(`cmsBackgroundOutputs/${output}`))).data();
     // The release's static catalog can answer while its first refresh is being
@@ -108,6 +113,11 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
         output,
       ) === 0;
     if (!recordFamily && !lastGood(state) && !established && unchangedWithdrawals) return null;
+    if (state?.contextOnly && output !== "home")
+      prepared = {
+        state,
+        context: await readPublicBackgroundContextInTransaction(transaction, firestore, [context, deployment]),
+      };
   }
   const revision = context.data()?.revision;
   const digest = publicContextDigest(revision);
@@ -167,6 +177,7 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
         }
       : {}),
     context: { contextRevision: revision, contextDigest: digest, rendererSha },
+    prepared,
     aggregateAuthority: {
       runtime: current.runtime,
       withdrawalRevision: context.data()?.withdrawalRevision ?? 0,
