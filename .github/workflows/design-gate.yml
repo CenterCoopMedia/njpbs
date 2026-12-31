@@ -35,10 +35,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: checker/go.mod
-          cache-dependency-path: checker/go.sum
+          # Any pull request can restore a cache of the default branch, and the
+          # code of the checker is private.
+          cache: false
       - name: Build the checker
         working-directory: checker
-        run: go build -o "$RUNNER_TEMP/jawn-ops" .
+        run: |
+          # This log can be public, so it does not show compiler output.
+          if ! go build -o "$RUNNER_TEMP/jawn-ops" . > /dev/null 2>&1; then
+            echo "::error title=Design gate::The checker did not build. Build the default branch of jawn-ops to see why."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: change
@@ -55,4 +62,12 @@ jobs:
         run: |
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
           git fetch --quiet --no-tags origin "refs/pull/$NUMBER/head"
-          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          code=0
+          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/result.txt" 2>&1 || code=$?
+          if [ "$code" -gt 1 ]; then
+            # A crash prints names from the private checker.
+            echo "::error title=Design gate::The checker stopped with exit $code. Run jawn-ops design check on this change to see why."
+            exit 1
+          fi
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/result.txt"
+          exit "$code"
