@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { contractRecipe } from "./scripts/lib/functions-contracts.mjs";
-import { rawTimers } from "./scripts/lib/raw-timers.mjs";
+import { countedRules } from "./scripts/lib/counted-rules.mjs";
 
 const fromFunctions = createRequire(new URL("./functions/package.json", import.meta.url));
 const fromSite = createRequire(new URL("./site/package.json", import.meta.url));
@@ -84,7 +84,7 @@ function reportConfig() {
         complexity: ["warn", 20],
       },
     },
-    rawTimers,
+    countedRules,
   );
 }
 

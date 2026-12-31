@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RAW_TIMER_RULE } from "../../scripts/lib/raw-timers.mjs";
+import { COUNTED_RULES } from "../../scripts/lib/counted-rules.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = join(root, "functions/tsconfig.checkjs.json");
@@ -85,8 +85,8 @@ async function capture(cwd, ESLint, ts) {
   const eslint = new ESLint({ cwd, overrideConfigFile: join(root, "eslint.config.mjs") });
   const results = await eslint.lintFiles(lintFiles);
   const lint = results.flatMap(({ filePath, messages: reported, suppressedMessages }) => {
-    // An inline disable comment does not hide a raw timer.
-    const messages = [...reported, ...suppressedMessages.filter(({ ruleId }) => ruleId === RAW_TIMER_RULE)];
+    // An inline disable comment does not hide a finding of a counted rule.
+    const messages = [...reported, ...suppressedMessages.filter(({ ruleId }) => COUNTED_RULES.includes(ruleId))];
     const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
     return messages.map(({ ruleId, severity, line, endLine, message }) => ({
       file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
@@ -233,19 +233,20 @@ export function compare(baseline, current, changes = new Map()) {
   };
 }
 
-// Raw timers against the number eslint-suppressions.json records for each file. A new timer
-// is already a new lint problem, so a raised number does not admit one.
-export function timerCountFindings(lint, recorded) {
-  const counts = new Map(Object.keys(recorded).map((file) => [file, 0]));
-  for (const { file, rule } of lint) if (rule === RAW_TIMER_RULE) counts.set(file, (counts.get(file) ?? 0) + 1);
-  return [...counts].flatMap(([file, count]) => {
-    const limit = recorded[file]?.[RAW_TIMER_RULE]?.count ?? 0;
-    if (count === limit) return [];
-    const message = count < limit
-      ? `${count} raw timers, ${limit} recorded. Run npx eslint --prune-suppressions ${file}, or remove the entry of a deleted file.`
-      : `${count} raw timers, ${limit} recorded. Remove the new one. If the timer only moved here, move its number too.`;
-    return [{ file: "eslint-suppressions.json", line: null, rule: RAW_TIMER_RULE, message: `${file}: ${message}` }];
-  });
+// The findings of each counted rule against the number eslint-suppressions.json records for
+// each file. A new finding is already a new lint problem, so a raised number does not admit one.
+export function countFindings(lint, recorded) {
+  const findings = Map.groupBy(lint, ({ file }) => file);
+  return [...new Set([...Object.keys(recorded), ...findings.keys()])].flatMap((file) =>
+    COUNTED_RULES.flatMap((rule) => {
+      const count = findings.get(file)?.filter((finding) => finding.rule === rule).length ?? 0;
+      const limit = recorded[file]?.[rule]?.count ?? 0;
+      if (count === limit) return [];
+      const message = count < limit
+        ? `${count} found, ${limit} recorded. Run npx eslint --prune-suppressions ${file}, or remove the entry of a deleted file.`
+        : `${count} found, ${limit} recorded. Remove the new one. If the code only moved here, move its number too.`;
+      return [{ file: "eslint-suppressions.json", line: null, rule, message: `${file}: ${message}` }];
+    }));
 }
 
 function lintSuppressions(lint) {
@@ -287,7 +288,7 @@ async function main(output, candidate, base) {
   const recorded = JSON.parse(readFileSync(join(candidate, "eslint-suppressions.json"), "utf8"));
   const findings = {
     ...compare(baseline, current, base ? changedFiles(candidate, baseline.sha) : new Map()),
-    timers: timerCountFindings(current.lint, recorded),
+    counts: countFindings(current.lint, recorded),
   };
   save("new-findings", findings);
   console.log("New problems:", Object.fromEntries(

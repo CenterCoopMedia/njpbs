@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { compare, newFindingLines, sourceLines, timerCountFindings } from "./report-code-health.mjs";
+import { countedRules } from "../../scripts/lib/counted-rules.mjs";
+import { compare, countFindings, newFindingLines, sourceLines } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -263,24 +265,41 @@ test("the report exits nonzero for a new lint or type error and saves the findin
   write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
   commit();
   assert.equal(report().status, 1);
-  const { lint, timers } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
+  const { lint, counts } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
   assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
     ...[1, 3].map((line) => `alias.cts:${line} @typescript-eslint/no-require-imports`),
     "alias.cts:4 njpbs/raw-timer",
     ...[2, 6].map((line) => `page.astro:${line} njpbs/raw-timer`),
     ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
   ]);
-  assert.deepEqual(timers, []);
+  assert.deepEqual(counts, []);
 });
 
-test("the recorded number of raw timers follows each file down", () => {
+test("the recorded number of a counted rule follows each file down", () => {
   const timer = { file: "a.ts", rule: "njpbs/raw-timer" };
   const messages = (lint, count) =>
-    timerCountFindings(lint, { "a.ts": { "njpbs/raw-timer": { count } } }).map(({ message }) => message);
+    countFindings(lint, { "a.ts": { "njpbs/raw-timer": { count } } }).map(({ message }) => message);
   assert.deepEqual(messages([timer], 1), []);
-  assert.match(messages([timer], 2)[0], /^a\.ts: 1 raw timers, 2 recorded\. Run npx eslint --prune-suppressions a\.ts/);
-  assert.match(messages([timer, timer], 1)[0], /^a\.ts: 2 raw timers, 1 recorded\. Remove the new one\./);
-  assert.match(messages([], 1)[0], /^a\.ts: 0 raw timers, 1 recorded\./);
+  assert.match(messages([timer], 2)[0], /^a\.ts: 1 found, 2 recorded\. Run npx eslint --prune-suppressions a\.ts/);
+  assert.match(messages([timer, timer], 1)[0], /^a\.ts: 2 found, 1 recorded\. Remove the new one\./);
+  assert.match(messages([], 1)[0], /^a\.ts: 0 found, 1 recorded\./);
+});
+
+test("a comment that records history is a finding, and a fact or an example is not", () => {
+  const { Linter } = createRequire(new URL("../../site/package.json", import.meta.url))("eslint");
+  const found = (code) =>
+    new Linter().verify(code, countedRules, "a.js").map(({ line, message }) => [line, message.split('" in a')[0].slice(1)]);
+  assert.deepEqual(found("// Waits for the lock (#1234).\nrun(); /* Coordinator ruling */"),
+    [[1, "#1234"], [2, "Coordinator ruling"]]);
+  assert.deepEqual(found("/**\n * The dev release stopped on Dec.\n * 1, 2026.\n */\n// Checked 2026-12-01\n"),
+    [[2, "Dec. 1, 2026"], [5, "2026-12-01"]]);
+  assert.deepEqual(found("// See github.com/a/b/pull/7 for the review finding."),
+    [[1, "github.com/a/b/pull/7"], [1, "review finding"]]);
+  assert.deepEqual(found([
+    '// Shows "Aug 21, 2026" for a day. WNET ran it until July 1, 2011. A non-leap Feb 29 fails.',
+    "// The staff request waits. The color is #123456, and the entity is &#8217;.",
+    'const text = "#1234, Dec. 1, 2026";',
+  ].join("\n")), []);
 });
 
 test("names each new finding in one log line", () => {

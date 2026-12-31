@@ -51,7 +51,7 @@ function isTimersBinding({ defs }) {
   );
 }
 
-const rule = {
+export const rawTimer = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode, cwd, physicalFilename } = context;
@@ -99,12 +99,4 @@ const rule = {
       },
     };
   },
-};
-
-export const RAW_TIMER_RULE = "njpbs/raw-timer";
-export const rawTimers = {
-  files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,astro}"],
-  ignores: ["**/{test,tests,tests-e2e,render-tests,browser-tests,e2e,fixtures,__tests__}/**", "**/*.{test,spec}.*"],
-  plugins: { njpbs: { rules: { "raw-timer": rule } } },
-  rules: { [RAW_TIMER_RULE]: "error" },
 };
