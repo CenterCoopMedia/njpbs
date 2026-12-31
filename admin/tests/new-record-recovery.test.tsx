@@ -6,7 +6,7 @@ import type { RecordKind } from "../../packages/content-core/src/editor-admin";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { EditorWorkspace } from "../src/components/EditorWorkspace";
 import { NewRecordRecoveryNotice } from "../src/components/NewRecordRecoveryNotice";
-import { canCreateEditableRecord, heldNewRecords, holdNewRecord } from "../src/lib/new-record-recovery";
+import { canCreateEditableRecord, heldNewRecords, holdNewRecord, type DraftSaveIdentity } from "../src/lib/new-record-recovery";
 import { clearSessionEnded, markSessionEnded } from "../src/lib/session-ended";
 import { contentLibraryPath, createRecordPath, editRecordPath, mountedSurfaceForRoute, parseContentPath } from "../src/lib/routes";
 
@@ -17,8 +17,8 @@ const areas = [
   { id: "other", label: "Other" },
 ];
 
-function mountStudio(path: string, principal = editor, pendingCreateNonce?: string, areasUnavailable = false) {
-  const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>, _options?: { createNonce?: string }) =>
+function mountStudio(path: string, principal = editor, pendingDraft?: DraftSaveIdentity, areasUnavailable = false) {
+  const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) =>
     ({ ...record, id: "saved-record", version: 1, status: "draft" }));
   function Studio() {
     const { pathname } = useLocation();
@@ -34,7 +34,7 @@ function mountStudio(path: string, principal = editor, pendingCreateNonce?: stri
           if (next.kind === "record" && next.id) navigate(editRecordPath(next.record, next.id), { replace: true });
         }}
         saveRecord={saveRecord}
-        pendingRecordCreateNonce={() => pendingCreateNonce}
+        pendingRecordDraft={() => pendingDraft}
         contentSections={areas}
         newRecordRecoveryAreas={{
           status: areasUnavailable ? "unavailable" : "ready",
@@ -55,7 +55,8 @@ afterEach(() => {
 });
 
 it("holds a new Post away from its create route and restores it through the banner with autosave paused", async () => {
-  const original = mountStudio(createRecordPath("post"), editor, "fixture-create-nonce");
+  const draftSave = { id: "1f32044c-cd0d-4ab3-bbab-5898a98b3ae2", requestId: 2 };
+  const original = mountStudio(createRecordPath("post"), editor, draftSave);
   fireEvent.change(screen.getByRole("textbox", { name: "Post title" }), { target: { value: "Notes for a new Post" } });
   fireEvent.click(screen.getByRole("link", { name: /^Library$/ }));
   act(() => markSessionEnded());
@@ -77,7 +78,7 @@ it("holds a new Post away from its create route and restores it through the bann
 
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saveRecord).toHaveBeenCalledWith(
-    "post", expect.objectContaining({ title: "Notes for a new Post" }), { createNonce: "fixture-create-nonce" },
+    "post", expect.objectContaining({ title: "Notes for a new Post" }), { draftSave },
   ));
   await waitFor(() => expect(heldNewRecords(editor.id, "post")).toEqual([]));
 });
@@ -101,7 +102,7 @@ it("lets a scoped editor choose among permitted areas before revealing and savin
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saveRecord).toHaveBeenCalledWith(
     "sponsor", expect.objectContaining({ name: "Sample sponsor", section: "station" }),
-    { createNonce: expect.any(String) },
+    { draftSave: { id: expect.any(String), requestId: 0 } },
   ));
   await waitFor(() => expect(heldNewRecords(editor.id, "sponsor")).toEqual([]));
 });

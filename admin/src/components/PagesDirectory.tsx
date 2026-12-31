@@ -56,7 +56,13 @@ export interface PageDirectoryEntry {
 export interface PageDirectoryApi {
   // Keep stable for presentation changes; replace when read authority changes.
   load(): Promise<PageDirectoryEntry[]>;
-  create(input: { title: string; slug: string; section: string; idempotencyKey: string }): Promise<{ id: string }>;
+  create(input: {
+    title: string;
+    slug: string;
+    section: string;
+    id: string;
+    requestId: number;
+  }): Promise<{ id: string }>;
   sections: readonly { id: string; label: string }[];
   canCreate: boolean;
   canOpenBuiltIn?: (id: string) => boolean;
@@ -222,7 +228,7 @@ function PageCreateControl({
   const createDisabledId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const createInFlightRef = useRef(false);
-  const idempotencyKeyRef = useRef<string | null>(null);
+  const draft = useRef<{ id: string; requestId: number } | null>(null);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugCustomized, setSlugCustomized] = useState(false);
@@ -236,7 +242,7 @@ function PageCreateControl({
     setSlug("");
     setSlugCustomized(false);
     setSection("");
-    idempotencyKeyRef.current = null;
+    draft.current = null;
   }
 
   function openDialog() {
@@ -269,13 +275,13 @@ function PageCreateControl({
     setCreating(true);
     setCreateError(null);
     try {
-      const idempotencyKey = idempotencyKeyRef.current ?? crypto.randomUUID();
-      idempotencyKeyRef.current = idempotencyKey;
+      draft.current ??= { id: `page-${crypto.randomUUID().replaceAll("-", "")}`, requestId: 0 };
+      draft.current.requestId += 1;
       const created = await api.create({
         title: cleanTitle,
         slug: cleanSlug,
         section: cleanSection,
-        idempotencyKey,
+        ...draft.current,
       });
       const dialog = dialogRef.current;
       if (dialog) closeModal(dialog);

@@ -7,7 +7,7 @@ import contract from "../../functions/lib/author-profile-contract.js";
 import { blockEditorReducer, initialBlockEditorState, type BlockEditorAction } from "../../admin/src/lib/block-editor-state";
 import { createBlock, type AdminBlock } from "../../admin/src/lib/block-factory";
 import { editableBlocksForPublicPage } from "../../admin/src/lib/public-page-block-ownership";
-import { pageBlocksSaveRequest, recordOnFoundDraft, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
+import { pageBlocksSaveRequest, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
 import { defaultValueForField } from "../../admin/src/lib/field-defaults";
 import { recordFieldsFor, type RecordKind } from "../../packages/content-core/src/editor-admin";
 import { moveStoryCredit, type StoryCredit } from "../../packages/content-core/src/story-credits";
@@ -32,6 +32,8 @@ const FUNCTIONS_ORIGIN = "https://functions.invalid";
 const AGENT = "agent-1";
 const STAFF = "editor-1";
 const PAGE = "page-0123456789abcdef0123456789abcdef" as PublicPageId;
+const DRAFT_PAGE = "page-1f32044ccd0d4ab3bbab5898a98b3ae2";
+const DRAFT = "1f32044c-cd0d-4ab3-bbab-5898a98b3ae2";
 const ADA = mintAuthorId("a".repeat(32));
 const BEN = mintAuthorId("b".repeat(32));
 const NOW = "2026-11-03T20:00:00.000Z";
@@ -55,6 +57,10 @@ async function call(handler: (req: unknown, res: unknown) => Promise<void>, body
     json(payload: Record<string, unknown>) { this.body = payload; this.headersSent = true; return this; } };
   await handler({ method: "POST", body, headers: {}, ip: "203.0.113.9" }, res);
   return res;
+}
+
+function pendingRecord(kind: RecordKind, form: Record<string, unknown>, requestId = 1) {
+  return JSON.parse(JSON.stringify(recordSaveRequest(kind, form, { draftSave: { id: DRAFT, requestId } })));
 }
 
 // A fresh minter for every save gives a dry run and its apply the same canonical ids.
@@ -449,7 +455,7 @@ describe("newer text after a first save that got no answer", () => {
     const form: Record<string, unknown> = { ...empty, ...filled[kind], section: "station" };
     const nameKey = "title" in filled[kind] ? "title" : "name";
     const handler = saveHandler(STAFF);
-    const create = recordSaveRequest(kind, form, { idempotencyKey: "create-attempt-0001" });
+    const create = pendingRecord(kind, form);
     const lost = await call(handler, create);
     expect(lost.statusCode, String(lost.body.error)).toBe(200);
     const replay = await call(handler, create);
@@ -457,33 +463,58 @@ describe("newer text after a first save that got no answer", () => {
     const stored = replay.body.document as Record<string, unknown>;
 
     const changed = { ...form, [nameKey]: "Newer text" };
-    const edit = await call(handler, recordSaveRequest(kind, recordOnFoundDraft(changed, create, stored)));
+    const edit = await call(handler, pendingRecord(kind, changed, 2));
     expect(edit.statusCode, String(edit.body.error)).toBe(200);
     expect(edit.body.id).toBe(lost.body.id);
     expect(edit.body.document).toMatchObject({ [nameKey]: "Newer text", version: 2, slug: stored.slug,
       previousSlugs: stored.previousSlugs, locale: stored.locale, publishAt: stored.publishAt });
+    expect((await db.collection("cmsPosts").get()).docs.map((doc) => doc.id).sort()).toEqual([DRAFT, "post-1", "post-live"]);
   });
 
   it("keeps a URL slug that staff type after the lost answer", async () => {
     const form = { title: "Budget vote", slug: "", section: "station", blocks: [] };
-    const create = recordSaveRequest("post", form, { idempotencyKey: "create-attempt-0001" });
-    const { body } = await call(saveHandler(STAFF), create);
-    const edit = await call(saveHandler(STAFF), recordSaveRequest("post",
-      recordOnFoundDraft({ ...form, slug: "my-own-address" }, create, body.document as Record<string, unknown>)));
+    const handler = saveHandler(STAFF);
+    expect((await call(handler, pendingRecord("post", form))).statusCode).toBe(200);
+    const edit = await call(handler, pendingRecord("post", { ...form, slug: "my-own-address" }, 2));
     expect(edit.statusCode, String(edit.body.error)).toBe(200);
     expect(edit.body.document).toMatchObject({ slug: "my-own-address", version: 2 });
   });
 
   it.each(["budget", "budget-2027"])("saves a page's new title at the address %s", async (slug) => {
-    const create = { collection: "cmsPages", slug: "budget", section: "station", idempotencyKey: "create-attempt-0001",
+    const create = { collection: "cmsPages", id: DRAFT_PAGE, slug: "budget", section: "station", requestId: 1, baseVersion: 0,
       document: { title: "Budget", template: "genericPage", blocks: [] } };
     const lost = await call(saveHandler(STAFF), create);
     expect(lost.statusCode, String(lost.body.error)).toBe(200);
-    const replay = await call(saveHandler(STAFF), create);
-    const edit = await call(saveHandler(STAFF), { collection: "cmsPages", id: replay.body.id, slug,
-      document: { title: "Newer title" }, baseVersion: (replay.body.document as { version: number }).version });
+    const edit = await call(saveHandler(STAFF), { ...create, slug, requestId: 2,
+      document: { ...create.document, title: "Newer title" } });
     expect(edit.statusCode, String(edit.body.error)).toBe(200);
     expect(edit.body.id).toBe(lost.body.id);
     expect(edit.body.document).toMatchObject({ title: "Newer title", slug, version: 2 });
+  });
+
+  it("refuses an older request and preserves a coworker's newer draft version", async () => {
+    const form = { title: "Budget", section: "station", blocks: [] };
+    const handler = saveHandler(STAFF);
+    const coworkerSave = saveHandler("coworker-1");
+    expect((await call(handler, pendingRecord("post", form, 2))).statusCode).toBe(200);
+    expect((await call(handler, pendingRecord("post", { ...form, title: "Older text" }))).statusCode).toBe(409);
+    expect((await call(handler, pendingRecord("post", { ...form, title: "Reused ID" }, 2))).statusCode).toBe(409);
+    expect((await call(handler, pendingRecord("post", { ...form, section: "news" }, 3))).statusCode).toBe(400);
+    expect((await call(coworkerSave, pendingRecord("post", form, 3))).statusCode).toBe(409);
+    const coworker = await call(coworkerSave, {
+      collection: "cmsPosts", id: DRAFT, baseVersion: 1, document: { title: "Coworker's new text" },
+    });
+    expect(coworker.statusCode, String(coworker.body.error)).toBe(200);
+    expect((await call(handler, pendingRecord("post", form, 4))).statusCode).toBe(409);
+    expect((await db.doc(`cmsPosts/${DRAFT}`).get()).data()).toMatchObject({ title: "Coworker's new text", version: 2 });
+  });
+
+  it("creates the draft with the corrected text after the first invalid request", async () => {
+    const handler = saveHandler(STAFF);
+    const form = { name: "Sample sponsor", href: "invalid", section: "station" };
+    expect((await call(handler, pendingRecord("sponsor", form))).statusCode).toBe(400);
+    const saved = await call(handler, pendingRecord("sponsor", { ...form, href: "https://example.org/" }, 2));
+    expect(saved.statusCode, String(saved.body.error)).toBe(200);
+    expect(saved.body.document).toMatchObject({ id: DRAFT, version: 1, href: "https://example.org/" });
   });
 });
