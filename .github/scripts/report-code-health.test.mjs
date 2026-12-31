@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { compare, newFindingLines, sourceLines } from "./report-code-health.mjs";
+import { compare, newFindingLines, sourceLines, timerCountFindings } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -187,6 +187,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
 
   mkdirSync(join(candidate, "functions"), { recursive: true });
   git("init", "-q");
+  write("eslint-suppressions.json", "{}\n");
   write("existing.cjs", "exports.kept = 1;\nmodule.exports = existingUndefinedName;\n");
   const pair = (call) => `/**\n * @param {number} a\n * @param {number} b\n */\nconst f = (a, b) => a + b;\nconst x = "s";\nmodule.exports = ${call};\n`;
   write("functions/pair.js", pair("[f(1, x), f(1, 1)]"));
@@ -227,6 +228,42 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     assert.equal(Object.values(findings).flat().length, 1);
     git("reset", "--hard", "HEAD^1");
   }
+
+  // Each line marked "raw" is one timer. A disable comment and a raised number do not admit it.
+  write("timers.mts", [
+    'import { setTimeout as pause } from "node:timers/promises";',
+    "type Handle = ReturnType<typeof setTimeout>;",
+    "declare const deps: { sleep(ms: number): Promise<void> };",
+    "export const handle: Handle = setTimeout(() => {}, 5); // raw",
+    "globalThis.setInterval(() => {}, 5); // raw",
+    "await pause(5); // raw",
+    "await deps.sleep(5); // raw",
+    "export const wait = pause; // raw",
+    "// eslint-disable-next-line njpbs/raw-timer -- Not accepted.",
+    "setTimeout(() => {}, 5); // raw",
+    "clearTimeout(handle);",
+    "export const local = (setTimeout: () => void) => setTimeout();",
+    "",
+  ].join("\n"));
+  write("eslint-suppressions.json", JSON.stringify({ "timers.mts": { "njpbs/raw-timer": { count: 6 } } }));
+  mkdirSync(join(candidate, "tests"));
+  write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
+  commit();
+  assert.equal(report().status, 1);
+  const { lint, timers } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
+  assert.deepEqual(lint.map(({ rule, line }) => [rule, line]).sort((a, b) => a[1] - b[1]),
+    [4, 5, 6, 7, 8, 10].map((line) => ["njpbs/raw-timer", line]));
+  assert.deepEqual(timers, []);
+});
+
+test("the recorded number of raw timers follows each file down", () => {
+  const timer = { file: "a.ts", rule: "njpbs/raw-timer" };
+  const messages = (lint, count) =>
+    timerCountFindings(lint, { "a.ts": { "njpbs/raw-timer": { count } } }).map(({ message }) => message);
+  assert.deepEqual(messages([timer], 1), []);
+  assert.match(messages([timer], 2)[0], /^a\.ts: 1 raw timers, 2 recorded\. Run npx eslint --prune-suppressions a\.ts/);
+  assert.match(messages([timer, timer], 1)[0], /^a\.ts: 2 raw timers, 1 recorded\. Remove the new one\./);
+  assert.match(messages([], 1)[0], /^a\.ts: 0 raw timers, 1 recorded\./);
 });
 
 test("names each new finding in one log line", () => {

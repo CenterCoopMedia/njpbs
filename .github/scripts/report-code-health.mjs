@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RAW_TIMER_RULE } from "../../scripts/lib/raw-timers.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = join(root, "functions/tsconfig.checkjs.json");
@@ -83,7 +84,9 @@ async function capture(cwd, ESLint, ts) {
   const lintFiles = [...sizes.keys()].filter((file) => !file.endsWith(".css"));
   const eslint = new ESLint({ cwd, overrideConfigFile: join(root, "eslint.config.mjs") });
   const results = await eslint.lintFiles(lintFiles);
-  const lint = results.flatMap(({ filePath, messages }) => {
+  const lint = results.flatMap(({ filePath, messages: reported, suppressedMessages }) => {
+    // An inline disable comment does not hide a raw timer.
+    const messages = [...reported, ...suppressedMessages.filter(({ ruleId }) => ruleId === RAW_TIMER_RULE)];
     const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
     return messages.map(({ ruleId, severity, line, endLine, message }) => ({
       file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
@@ -230,6 +233,21 @@ export function compare(baseline, current, changes = new Map()) {
   };
 }
 
+// Raw timers against the number eslint-suppressions.json records for each file. A new timer
+// is already a new lint problem, so a raised number does not admit one.
+export function timerCountFindings(lint, recorded) {
+  const counts = new Map(Object.keys(recorded).map((file) => [file, 0]));
+  for (const { file, rule } of lint) if (rule === RAW_TIMER_RULE) counts.set(file, (counts.get(file) ?? 0) + 1);
+  return [...counts].flatMap(([file, count]) => {
+    const limit = recorded[file]?.[RAW_TIMER_RULE]?.count ?? 0;
+    if (count === limit) return [];
+    const message = count < limit
+      ? `${count} raw timers, ${limit} recorded. Run npx eslint --prune-suppressions ${file}, or remove the entry of a deleted file.`
+      : `${count} raw timers, ${limit} recorded. Remove the new one. If the timer only moved here, move its number too.`;
+    return [{ file: "eslint-suppressions.json", line: null, rule: RAW_TIMER_RULE, message: `${file}: ${message}` }];
+  });
+}
+
 function lintSuppressions(lint) {
   const files = new Map();
   for (const finding of lint) {
@@ -266,7 +284,11 @@ async function main(output, candidate, base) {
   save("eslint-suppressions", lintSuppressions(baseline.lint));
   console.log("Baseline code health:", summarize(baseline));
 
-  const findings = compare(baseline, current, base ? changedFiles(candidate, baseline.sha) : new Map());
+  const recorded = JSON.parse(readFileSync(join(candidate, "eslint-suppressions.json"), "utf8"));
+  const findings = {
+    ...compare(baseline, current, base ? changedFiles(candidate, baseline.sha) : new Map()),
+    timers: timerCountFindings(current.lint, recorded),
+  };
   save("new-findings", findings);
   console.log("New problems:", Object.fromEntries(
     Object.entries(findings).map(([check, entries]) => [check, entries.length])));

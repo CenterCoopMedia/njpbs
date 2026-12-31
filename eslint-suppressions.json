@@ -1,0 +1,882 @@
+{
+  ".github/scripts/report-relay.mjs": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/public/guide-video-sw.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/AdminUpdateNotice.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/BootstrapView.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/BuildMilestoneStatus.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/ContentLibrary.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/DataHubReportingEditor.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/EditorVideoExports.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/EditorWorkspace.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/ElectionResultsSourcePanel.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HideAfterControl.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomeCuratedShelfEditor.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomeHeroEditor.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomeNewscastEditor.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomeNewsletterEditor.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomePostSectionControl.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/HomeShelfLayoutPreview.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/InlineDataTable.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/LifecycleActionsPanel.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/LiveProductionDevices.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/MediaMeaningResults.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/PublishedVersionStatus.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/QueueTab.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/RateLimitNotice.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/RecordPickerDialog.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/SavedPreview.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/VideoMeaningSearch.tsx": {
+    "njpbs/raw-timer": {
+      "count": 7
+    }
+  },
+  "admin/src/components/VideoProcessingStatus.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/VideoProductionTools.tsx": {
+    "njpbs/raw-timer": {
+      "count": 4
+    }
+  },
+  "admin/src/components/analytics/analytics-model.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/cuez-transfer-workspace.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/live-production/RundownIntake.tsx": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/src/components/media/MediaSearchField.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/media/RecycleBin.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/media/VideoReplaceButton.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/ui/BoardwalkTip.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/components/ui/HoverCard.tsx": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/src/components/ui/SuccessNoticeRegion.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/components/ui/Tooltip.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/context/PublicContentStatusContext.tsx": {
+    "njpbs/raw-timer": {
+      "count": 4
+    }
+  },
+  "admin/src/dev/ElectionResultsSpecimen.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/dev/FirstLoadSpecimen.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/dev/SettingsWorkspaceSpecimen.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/dev/StoryListsEntry.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/dev/gallery-media-transport.ts": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/src/dev/gallery.tsx": {
+    "njpbs/raw-timer": {
+      "count": 6
+    }
+  },
+  "admin/src/hooks/useDelayedFlag.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/hooks/useDraftAutosave.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/hooks/useEditorLock.ts": {
+    "njpbs/raw-timer": {
+      "count": 4
+    }
+  },
+  "admin/src/hooks/useReorder.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/hooks/useSettingsPublication.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/account-display.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/app-check-failure.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/boardwalk-usage.ts": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/src/lib/client-error-reports.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/functions.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/guide-video-worker.ts": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "admin/src/lib/library-upload.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/media-comment-csv.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/media-download.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/media-upload.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/navigation-shares-store.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/lib/page-file-load.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/publishing-status.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/lib/rate-limit.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/route-prefetch.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/saved-preview-operation.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/source-media-upload.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/lib/staff-site.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/use-clear-filter-undo.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/use-media-filter-draft.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/use-media-library-list.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/use-media-processing-poll.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/use-metadata-batch.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/lib/use-source-media-asset-refresh.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/video-search-shards.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/lib/wait-for-connection.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/lib/workspace-stylesheet.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/BoardwalkGuideRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/CostLedgerRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/LiveProductionRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/routes/MediaCollectionsLibrary.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/MediaFavoritesLibrary.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/MediaRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/ReportsRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/ShellLayout.tsx": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "admin/src/routes/SourceMediaLibrary.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/routes/StoryListsRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "admin/src/routes/VoiceoverLibraryRoute.tsx": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "agents/vmix/src/backend.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "agents/vmix/src/command-stream.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "agents/vmix/src/credential-store.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "agents/vmix/src/service.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "cms-api/src/content-ops-route.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "cms-api/src/live-production-relay.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "cms-api/src/public-release-rate-control.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/bug-report-slack.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/cloud-client-limits.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/cost-pullers.js": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/lib/cuez-transfer-storydesk.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/election-source-poller.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/no-build-post-recovery.js": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/lib/pbs/schedule-proxy.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/post-background-outputs.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/post-route-readback.js": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/lib/preview-status-wait.js": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/lib/public-runtime-publication.js": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "functions/lib/record-card-warnings.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/lib/video-transcript-byok-storage.js": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "functions/lib/video-transcript-elevenlabs.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/media-purge-sweep.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/published-post-reader.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "functions/source-media.js": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "ops/nobuild-trial/probe.mjs": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "packages/browser-search/index.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "publisher/withdrawal-catalog.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "qa/public-cls.mjs": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "scripts/admin-e2e-local.mjs": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "scripts/alt-text-sweep.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/cms-debug-browser.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/cms-diagnostics.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/deploy-cms-function-batches.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/deploy-cms-renderer.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/deploy-cms.mjs": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "scripts/deploy-dev-preview-gateways.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/election-night-load-check.mjs": {
+    "njpbs/raw-timer": {
+      "count": 4
+    }
+  },
+  "scripts/guard-dev-routing-change.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/admin-e2e-browser.mjs": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "scripts/lib/admin-e2e-process.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/cloudflare-worker-readback.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/cms-component-receipt.mjs": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "scripts/lib/development-install-credentials.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/functions-base-image.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/functions-deploy-inventory.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/network-fault.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "scripts/lib/preview-renderer-deploy.mjs": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "scripts/smoke-signed-in-preview.mjs": {
+    "njpbs/raw-timer": {
+      "count": 10
+    }
+  },
+  "site/scripts/activate-public-worker-candidate.ts": {
+    "njpbs/raw-timer": {
+      "count": 5
+    }
+  },
+  "site/scripts/cloud-external-refresh.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/cms-preview-cloud-storage.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/deploy-cms-preview-cloud.ts": {
+    "njpbs/raw-timer": {
+      "count": 5
+    }
+  },
+  "site/scripts/deployment-lease-hold.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/no-build-post-maintenance-service.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/process-cms-preview.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/public-worker-deployment-reconciliation-owner.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/release-post-check.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/release-post-serving.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/spotlight-image-cache.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/sync-home-newscast.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/sync-launch-content.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/sync-schedule.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/sync-spotlight-news.mjs": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/scripts/upload-public-worker-candidate.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/share-intake/share-intake.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/components/GuideSearch.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/components/NativeSchedule.astro": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "site/src/components/PublicSubpage.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/components/ScheduleNowNext.astro": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "site/src/islands/NJHero.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/islands/ReportProblemDialog.astro": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "site/src/islands/ShareSubmission.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/lib/home-hero-client.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/lib/live-blog-updates.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  },
+  "site/src/lib/site-search.ts": {
+    "njpbs/raw-timer": {
+      "count": 3
+    }
+  },
+  "site/src/pages/_design-system.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/pages/index.astro": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "site/src/search/model.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/durable-post-withdrawals.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/held-large-files.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/no-build-page-worker.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/no-build-post-worker.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/public-absence.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/public-content-baseline.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/public-worker.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/retained-byte-proof.ts": {
+    "njpbs/raw-timer": {
+      "count": 1
+    }
+  },
+  "workers/src/transitional-post-read-worker.ts": {
+    "njpbs/raw-timer": {
+      "count": 2
+    }
+  }
+}
