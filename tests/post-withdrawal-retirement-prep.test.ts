@@ -21,10 +21,10 @@ const receipt = {
 // The durable-withdrawal suite proves known tombstones cannot expose that copy.
 describe("Post withdrawal retained outage behavior", () => {
   it.each(receipt.ownedSlugs.flatMap(slug => ["GET", "HEAD"].flatMap(method =>
-    ["catalog", "route", "both", "cold"].map(outage => ({ slug, method, outage })))))(
+    ["route", "cold"].map(outage => ({ slug, method, outage })))))(
     "keeps the static copy with $outage unavailable authority and no durable tombstone ($slug/$method)",
     async ({ slug, method, outage }) => {
-      let now = Date.parse("2026-10-12T12:00:00Z");
+      const now = Date.parse("2026-10-12T12:00:00Z");
       let unavailable = false;
       const entries = new Map<string, Response>();
       const pending: Promise<unknown>[] = [];
@@ -58,11 +58,11 @@ describe("Post withdrawal retained outage behavior", () => {
       const drain = async () => {
         while (pending.length) await Promise.all(pending.splice(0));
       };
-      const expire = async (kind: "catalog" | "route") => {
+      const expire = async () => {
         let expired = 0;
         for (const [url, response] of entries) {
           const key = new URL(url);
-          if (key.searchParams.get("kind") !== kind || key.searchParams.has("purge-fence")) continue;
+          if (key.searchParams.get("kind") !== "route" || key.searchParams.has("purge-fence")) continue;
           const entry = await response.clone().json();
           entry.expiresAt = now - 1;
           entry.staleUntil = now - 1;
@@ -85,8 +85,7 @@ describe("Post withdrawal retained outage behavior", () => {
         }
         expect(confirmed?.status).toBe(410);
         expect(confirmed?.headers.get("x-njpbs-publication-operation")).toBe(receipt.operationId);
-        if (outage === "catalog" || outage === "both") await expire("catalog");
-        if (outage === "route" || outage === "both") await expire("route");
+        await expire();
       } else {
         // This worker has never made a request; authority is already down.
         expect(entries.size).toBe(0);
@@ -97,22 +96,13 @@ describe("Post withdrawal retained outage behavior", () => {
       unavailable = true;
       const stale = await request();
       await drain();
-      if (outage === "catalog") {
-        // The Post's own stored withdrawal still decides without the catalog,
-        // as it does with one: no copy while its refresh fails (#1061).
-        expect(stale?.status).toBe(503);
-        expect(stale?.headers.get("x-njpbs-unavailable-reason")).toBe("post-withdrawal-retry");
-        expect(assetRequests).toHaveLength(0);
-        expect(authorityRequests).toEqual(["/_publication.json", `/posts/${slug}/`]);
-        return;
-      }
       expect(stale?.status).toBe(200);
       expect(assetRequests).toHaveLength(1);
       const body = await stale!.text();
       expect(body).toBe(method === "HEAD" ? "" : "Old withdrawn story in Assets");
       expect(stale?.headers.get("cache-control")).toBe("no-store");
       expect(stale?.headers.has("x-njpbs-publication-operation")).toBe(false);
-      expect(authorityRequests).toEqual(outage === "route" ? [`/posts/${slug}/`] : ["/_publication.json", `/posts/${slug}/`]);
+      expect(authorityRequests).toEqual([`/posts/${slug}/`]);
     },
   );
 
@@ -183,8 +173,7 @@ describe("Post withdrawal retained outage behavior", () => {
       waitUntil(task) { pending.push(task); },
       async getDecision() {
         if (outage) throw new Error("Unknown current ownership");
-        return { kind: "receipts", catalog: { schemaVersion: 1, rendererSha, generation: 1,
-          contextDigest: receipt.contextDigest, admissionRevision: 1, posts: [receipt] } };
+        return { kind: "pass" };
       },
       async fetchAsset(request) { if (request.url.includes("/posts/")) assets++; return new Response("Old unlisted Post"); },
       async render() { throw new Error("Unexpected render"); },

@@ -17,7 +17,7 @@ it("names a 503 and leaves other statuses unchanged", async () => {
   expect(response.headers.get(UNAVAILABLE_REASON_HEADER)).toBe("post-decision-pending");
   expect(response.headers.get("retry-after")).toBe("1");
   const gone = new Response(null, { status: 410 });
-  expect(withUnavailableReason(gone, "post-refused")).toBe(gone);
+  expect(withUnavailableReason(gone, "post-decision-pending")).toBe(gone);
   expect(gone.headers.has(UNAVAILABLE_REASON_HEADER)).toBe(false);
   const copied = withUnavailableReason(immutable(503), "post-assets-unavailable");
   expect([copied.status, copied.headers.get(UNAVAILABLE_REASON_HEADER), copied.headers.get("retry-after"), await copied.text()])
@@ -25,8 +25,8 @@ it("names a 503 and leaves other statuses unchanged", async () => {
 });
 
 it("attributes only an unnamed 503 at the shared exit", async () => {
-  const named = withUnavailableReason(new Response(null, { status: 503 }), "post-refused");
-  expect(attributeUnavailable(named).headers.get(UNAVAILABLE_REASON_HEADER)).toBe("post-refused");
+  const named = withUnavailableReason(new Response(null, { status: 503 }), "post-decision-pending");
+  expect(attributeUnavailable(named).headers.get(UNAVAILABLE_REASON_HEADER)).toBe("post-decision-pending");
   expect(attributeUnavailable(new Response(null, { status: 503 })).headers.get(UNAVAILABLE_REASON_HEADER)).toBe("unattributed");
   const ok = new Response("ok");
   expect(attributeUnavailable(ok)).toBe(ok);

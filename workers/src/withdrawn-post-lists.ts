@@ -1,8 +1,10 @@
 import { postRoutePaths, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import { PUBLIC_SITE_ORIGIN } from "../../packages/content-core/src/public-pages";
 import type { PublicFeedItem, RssFeed } from "../../packages/content-core/src/rss-feed-packet";
-import type { ReadAbsence } from "./public-absence";
 import type { WithdrawnSlugs } from "./durable-post-withdrawals";
+
+/** Asks the CMS whether the content at this path is withdrawn now. */
+export type ReadAbsence = (path: string) => Promise<boolean>;
 
 /** The address that identifies an entry, and the elements that can be removed
  * with it. Links inside an article's own text do not identify an entry. */

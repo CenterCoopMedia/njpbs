@@ -25,7 +25,6 @@ import {
   cacheablePageDecision,
   pageDecisionIdentity,
 } from "./public-page-response-cache";
-import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import {
   REPUBLISHED_AFTER_HEADER,
   copyAfterWithdrawal,
@@ -222,7 +221,6 @@ export function createNoBuildPageWorker(deps: {
   renderContext?(content: PublicPageContextContent): Promise<string>;
   fetchAsset(request: Request): Promise<Response>;
   readWithdrawal?(path: string): Promise<PageWithdrawal | null>;
-  readAbsence?: ReadAbsence;
   withdrawalsOnly?: boolean;
   scheduleProof?: boolean;
   lastGood?: PublicContentLastGood;
@@ -455,9 +453,7 @@ export function createNoBuildPageWorker(deps: {
         finishRender();
         const copy = async () =>
           goneSeen ? unavailable(head, "page-withdrawal-unknown") : fallback(request, observed, measure);
-        return measure("fallback", () =>
-          publicPageRequest && path !== "/" ? unlessWithdrawn(path, deps.readAbsence, copy) : copy(),
-        );
+        return measure("fallback", copy);
       };
       // A reload and each CMS publication check ask for the newest page, not the stored one.
       const explicitRefresh = /no-cache|no-store|max-age=0/i.test(request.headers.get("cache-control") ?? "");

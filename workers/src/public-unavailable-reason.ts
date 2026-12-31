@@ -19,7 +19,6 @@ export type UnavailableReason =
   | "post-decision-pending"
   | "post-assets-unavailable"
   | "post-withdrawal-unknown"
-  | "post-refused"
   | "post-withdrawal-retry"
   | "post-retry-purged"
   | "post-decision-expired"

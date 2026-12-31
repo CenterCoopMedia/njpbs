@@ -62,12 +62,23 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** The CMS finds the owner of a Post address by itself. It answers "pass" when no Post owns it, and fails for a refused Post. */
+function ownReply(catalogReply: NoBuildPostReply, routeReply: NoBuildPostReply, pathname: string, routeSet: boolean): NoBuildPostReply {
+  const slug = /^\/(?:es\/)?(?:posts|njspotlight)\/([^/]+)\/$/.exec(pathname)?.[1];
+  if (!slug) return routeReply;
+  if (catalogReply.catalog?.refusedPosts?.some(owner => owner.ownedSlugs.includes(slug))) throw new Error("Refused Post");
+  if (routeSet && routeReply.receipt?.ownedSlugs?.includes(slug)) return routeReply;
+  const owned = (catalogReply.catalog?.posts ?? (catalogReply.receipt ? [catalogReply.receipt] : [])).some(owner => owner.ownedSlugs?.includes(slug));
+  return owned ? routeReply : { kind: "pass" };
+}
+
 function harness(cache = cacheBoundary()) {
   let clock = Date.parse("2026-10-11T12:00:00.000Z");
   let catalogReply: NoBuildPostReply = { kind: "pass" };
   let routeReply: NoBuildPostReply = structuredClone(post);
   let authority: ((path: string, method: string, probe?: { buildBatchId: string; versionId: string }) => Promise<NoBuildPostReply>) | undefined;
   let render = async (content: PublishedPostContent) => `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+  let routeSet = false;
   let assetStatus = 200, onAsset: (() => void) | undefined;
   let assetStatusAt: ((pathname: string) => number | undefined) | undefined;
   let codeInventory: unknown = { schemaVersion: 1, commitSha: rendererSha, generation: 1,
@@ -84,7 +95,7 @@ function harness(cache = cacheBoundary()) {
       async getDecision(path, method, probe) {
         calls.push({ path, method, probe });
         if (authority) return authority(path, method, probe);
-        return structuredClone(path === "/_publication.json" ? catalogReply : routeReply);
+        return structuredClone(path === "/_publication.json" ? catalogReply : ownReply(catalogReply, routeReply, path, routeSet));
       },
       async fetchAsset(request) {
         onAsset?.();
@@ -106,7 +117,7 @@ function harness(cache = cacheBoundary()) {
     codeInventory(value: unknown) { codeInventory = value; },
     advance(ms: number) { clock += ms; },
     catalog(value: NoBuildPostReply) { catalogReply = structuredClone(value); },
-    route(value: NoBuildPostReply) { routeReply = structuredClone(value); },
+    route(value: NoBuildPostReply) { routeReply = structuredClone(value); routeSet = true; },
     authority(value: typeof authority) { authority = value; },
     render(value: typeof render) { render = value; },
     codePosts(value: typeof codeReader) { codeReader = value; },
@@ -119,15 +130,18 @@ function harness(cache = cacheBoundary()) {
 beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
-it("keeps a refused catalog owner's routes away from static Assets while serving a verified Post", async () => {
+it("gives a refused Post's address only an outage copy while serving a verified Post", async () => {
   const h = harness();
   h.catalog({ kind: "partial-receipts", catalog: { ...catalog.catalog!,
     refusedPosts: [{ postId: "refused-post", ownedSlugs: ["refused-post", "refused-alias"] }] } });
   const site = h.worker();
   for (const slug of ["refused-post", "refused-alias"]) {
-    expect((await h.request(site, `/posts/${slug}/`))?.status).toBe(503);
+    const response = (await h.request(site, `/posts/${slug}/`))!;
+    expect([response.status, response.headers.get("x-njpbs-publication-refresh")]).toEqual([200, "pending"]);
+    h.assets(404);
+    expect((await h.request(site, `/posts/${slug}/`))!.status).toBe(503);
+    h.assets(200);
   }
-  expect(h.assetPaths).toEqual([]);
   expect((await h.request(site))?.headers.get("x-njpbs-content-source")).toBe("cms-no-build");
 });
 
@@ -199,7 +213,8 @@ it("reads current Post authority when the code context encounters a retained old
   h.codePosts(async () => new Response(null, { status: 410 }));
   const next = nextVersion().post;
   next.receipt!.generation = receipt.generation + 1;
-  h.route(next);
+  // The Post becomes public again while its code context is read.
+  h.authority(async () => h.calls.length === 1 ? { kind: "pass" } : structuredClone(next));
   const response = await h.request();
   expect(response!.status).toBe(200);
   expect(response!.headers.get("x-njpbs-source-version")).toBe("8");
@@ -345,11 +360,12 @@ it.each(["unknown", "no-joins", "overflow", "old-release", "oversized"])("skips 
   if (mode === "overflow") h.codeInventory({ ...eligible, routes: Array(10_001).fill(eligible.routes[0]) });
   if (mode === "old-release") h.codeInventory({ ...eligible, commitSha: "f".repeat(40) });
   if (mode === "oversized") h.codeInventory({ ...eligible, padding: "x".repeat(2 * 1024 * 1024) });
-  const response = await h.request(h.worker(), mode === "unknown" ? "/posts/unknown/" : path);
+  const asked = mode === "unknown" ? "/posts/unknown/" : path;
+  const response = await h.request(h.worker(), asked);
   expect(await response!.text()).toBe("Full-build Assets");
   expect(reads).toBe(0);
   expect(response!.headers.has("x-njpbs-publication-refresh")).toBe(false);
-  expect(h.calls.map(call => call.path)).toEqual(["/_publication.json"]);
+  expect(h.calls.map(call => call.path)).toEqual([asked]);
 });
 
 it("retains static Assets when optional CODE context exceeds its three-second deadline", async () => {
@@ -568,7 +584,7 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
-    it.each(["lost its fence", "failed", "missed the time limit"])("reads once more, with no 503, when the first read %s", async cause => {
+    it.each(["lost its fence", "failed", "stalled"])("reads once more, with no 503, when the first read %s", async cause => {
       const h = harness();
       const next = republished(h);
       let reads = 0;
@@ -576,14 +592,14 @@ describe("transitional public Post authority", () => {
         if (++reads === 1) {
           if (cause === "lost its fence") sharedPurge(h);
           if (cause === "failed") throw new Error("Authority unavailable");
-          if (cause === "missed the time limit") return new Promise(() => {});
+          if (cause === "stalled") return new Promise(() => {});
         }
         return structuredClone(next);
       });
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       // A second reader arrives during the first read.
       const both = Promise.all([h.request(), h.request()]);
-      await vi.advanceTimersByTimeAsync(3_000);
+      await vi.advanceTimersByTimeAsync(10_000);
       for (const response of await both) {
         expect(response!.status).toBe(200);
         expect(await response!.text()).toContain("New published version");
@@ -795,14 +811,13 @@ describe("transitional public Post authority", () => {
     h.assets(404);
     const held = deferred<NoBuildPostReply>();
     const started = deferred<void>();
-    h.authority(async route => {
-      if (route !== "/_publication.json") return post;
+    h.authority(async () => {
       started.resolve();
       return held.promise;
     });
     const response = h.request();
     await started.promise;
-    held.resolve(catalog);
+    held.resolve(post);
     const result = await response;
     expect(result!.status).toBe(200);
     expect(result!.headers.has("x-njpbs-publication-refresh")).toBe(false);
@@ -810,17 +825,17 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
-  it("keeps unowned detail catalog warm while checking independent aggregate ownership", async () => {
+  it("reads each unowned address once in ten seconds", async () => {
     const h = harness();
     h.route({ kind: "pass" });
     for (const pathname of [path, "/posts/another-post/", "/authors/ada/", "/feeds/news.xml", "/_content-status.json", "/"]) {
       expect(await (await h.request(h.worker(), pathname))!.text()).toBe("Full-build Assets");
     }
-    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", "/authors/ada/", "/feeds/news.xml"]);
+    expect(h.calls.map(call => call.path)).toEqual([path, "/posts/another-post/", "/authors/ada/", "/feeds/news.xml", "/_publication.json"]);
     h.advance(10_000);
     expect(await (await h.request())!.text()).toBe("Full-build Assets");
     await h.drain();
-    expect(h.calls).toHaveLength(4);
+    expect(h.calls).toHaveLength(6);
   });
 
   it("serves context-owned feed/search bytes without any Post ownership and preserves the Assets outage copy", async () => {
@@ -898,7 +913,7 @@ describe("transitional public Post authority", () => {
     expect((await h.request())!.status).toBe(200);
     await h.drain();
     const renewed = h.calls.slice(cold).filter(call => (call.probe as { background?: true } | undefined)?.background);
-    expect(renewed.map(call => call.path)).toContain("/_publication.json");
+    expect(renewed.map(call => call.path)).toEqual([path]);
   });
 
   it("awaits healthy catalog revalidation before serving an unowned static Post", async () => {
@@ -938,18 +953,16 @@ describe("transitional public Post authority", () => {
     h.assets(404);
     const held = deferred<NoBuildPostReply>();
     const started = deferred<void>();
-    h.authority(async route => {
-      if (route !== "/_publication.json") return post;
+    h.authority(async () => {
       started.resolve();
       return held.promise;
     });
     const responses = Promise.all(Array.from({ length: 6 }, () => h.request(h.worker())));
     await started.promise;
-    held.resolve(catalog);
+    held.resolve(post);
     expect((await responses).every(response => response!.status === 200)).toBe(true);
     await h.drain();
-    expect(h.calls.filter(call => call.path === "/_publication.json")).toHaveLength(1);
-    expect(h.calls.filter(call => call.path === path)).toHaveLength(1);
+    expect(h.calls.map(call => call.path)).toEqual([path]);
   });
 
   it("negative-caches sanitized failures for only one second", async () => {
@@ -961,7 +974,7 @@ describe("transitional public Post authority", () => {
     expect([failed!.headers.get("x-njpbs-publication-refresh"), failed!.headers.get("x-njpbs-unavailable-reason")]).toEqual(["pending", "post-decision-pending"]);
     await h.drain();
     for (let index = 0; index < 4; index++) expect((await h.request())!.status).toBe(503);
-    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
+    expect(h.calls.map(call => call.path)).toEqual([path]);
     for (const entry of h.cache.values()) expect(await entry.text()).not.toContain("Private provider error");
     h.catalog(catalog);
     h.authority(undefined);
@@ -971,12 +984,12 @@ describe("transitional public Post authority", () => {
   });
 
   it("refuses malformed and oversized authority and retries after one second", async () => {
-    for (const reply of [{ kind: "receipts" }, { kind: "pass", unexpected: "a".repeat(2 * 1024 * 1024) }]) {
+    for (const reply of [{ kind: "unknown" }, { kind: "pass", unexpected: "a".repeat(2 * 1024 * 1024) }]) {
       const h = harness();
       h.authority(async () => reply as NoBuildPostReply);
       expect(await (await h.request())!.text()).toBe("Full-build Assets");
       expect(await (await h.request())!.text()).toBe("Full-build Assets");
-      expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
+      expect(h.calls.map(call => call.path)).toEqual([path]);
       h.advance(1_000);
       h.authority(undefined);
       await warm(h);
@@ -994,22 +1007,18 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
-  it("bounds a cold authority timeout to three seconds and recovers after one second", async () => {
+  it("ends a stalled cold authority at the ten-second guard and recovers after one second", async () => {
     const h = harness();
     h.assets(404);
-    const held = deferred<NoBuildPostReply>();
     const started = deferred<void>();
-    h.authority(() => { started.resolve(); return held.promise; });
+    h.authority(() => { started.resolve(); return new Promise(() => {}); });
     const request = h.request();
     await started.promise;
-    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     const failed = await request;
     expect(failed!.status).toBe(503);
     expect(failed!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
-    // The Post's own route read, started at the limit, ends at its own limit.
-    await vi.advanceTimersByTimeAsync(3_000);
     await h.drain();
-    held.resolve(catalog);
     h.authority(undefined);
     h.catalog(catalog);
     h.advance(1_000);
@@ -1017,34 +1026,76 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
-  // #1061: after a release switch the whole-site catalog read passed 3 s for
-  // minutes. A new Post answered 503 and a republished Post its old copy,
-  // although the Post's own decision was ready.
-  it.each([[404, "a new Post"], [200, "a republished Post"]])("serves the Post's current decision while the catalog read times out (%s, %s)", async status => {
+  it.each(["Post", "republished Post"])("waits for a late answer about a %s, then stores it", async late => {
     const h = harness();
-    h.assets(status);
-    const next = nextVersion().post;
-    h.authority(async route => route === "/_publication.json" ? new Promise<NoBuildPostReply>(() => {}) : structuredClone(next));
-    // The first read reaches the limit on the catalog; it starts the route read.
-    const first = h.request();
-    await vi.advanceTimersByTimeAsync(3_000);
-    await first;
+    h.assets(404);
+    const next = structuredClone(post);
+    next.receipt!.generation = 2;
+    if (late === "republished Post") h.withdrawals(async () => ({ ...receipt, revision: 1, verifiedAt: 1234 }));
+    const started = deferred<void>();
+    h.authority(async () => {
+      const answer = new Promise(resolve => setTimeout(resolve, 8_000));
+      started.resolve();
+      await answer;
+      return structuredClone(next);
+    });
+    const request = h.request();
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(8_000);
+    h.advance(1_000);
+    const response = (await request)!;
+    expect(response.status).toBe(200);
+    expect(response.headers.has("x-njpbs-publication-refresh")).toBe(false);
     await h.drain();
-    for (const wait of [0, 1_000]) {
-      // Within the stored catalog failure, then on the next catalog timeout.
-      h.advance(wait);
-      const request = h.request();
-      await vi.advanceTimersByTimeAsync(3_000);
-      const response = (await request)!;
-      expect(response.status).toBe(200);
-      expect(response.headers.get("x-njpbs-source-version")).toBe("8");
-      expect(response.headers.get("x-njpbs-publication-refresh")).toBeNull();
-      expect(await response.text()).toContain("New published version");
-      await h.drain();
-    }
+    const reads = h.calls.length;
+    expect((await h.request())!.status).toBe(200);
+    expect(h.calls.length).toBe(reads);
+    await h.drain();
   });
 
-  it("bounds unavailable route authority without discarding the warm catalog", async () => {
+  it("gives the second read its full time after a publication purges the first", async () => {
+    const h = harness();
+    h.assets(404);
+    let reads = 0;
+    const started = [deferred<void>(), deferred<void>()];
+    h.authority(async () => {
+      const read = reads++;
+      const answer = new Promise(resolve => setTimeout(resolve, 2_000));
+      started[read].resolve();
+      await answer;
+      if (read === 0) h.cache.purge(publicationPostCacheTag(publicationTarget("production"), "background"));
+      return structuredClone(post);
+    });
+    const request = h.request();
+    for (const { promise } of started) {
+      await promise;
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    const response = (await request)!;
+    expect(response.status).toBe(200);
+    expect(response.headers.has("x-njpbs-publication-refresh")).toBe(false);
+    expect(reads).toBe(2);
+    await h.drain();
+  });
+
+  // #1061: after a release switch the whole-site catalog read failed for minutes.
+  it("serves a Post, and says that an address has none, without a catalog read", async () => {
+    const h = harness();
+    h.assets(404);
+    const next = nextVersion().post;
+    h.authority(async route => {
+      if (route === "/_publication.json") throw new Error("Catalog outage");
+      return route === path ? structuredClone(next) : { kind: "pass" };
+    });
+    const response = (await h.request())!;
+    expect(await response.text()).toContain("New published version");
+    expect(response.headers.get("x-njpbs-publication-refresh")).toBeNull();
+    expect((await h.request(h.worker(), "/posts/never-there/"))!.status).toBe(404);
+    expect(h.calls.map(call => call.path)).toEqual([path, "/posts/never-there/"]);
+    await h.drain();
+  });
+
+  it("bounds unavailable route authority", async () => {
     const h = harness();
     h.assets(404);
     h.authority(async route => {
@@ -1053,8 +1104,9 @@ describe("transitional public Post authority", () => {
     });
     expect((await h.request())!.status).toBe(503);
     for (let index = 0; index < 3; index++) expect((await h.request())!.status).toBe(503);
-    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
+    expect(h.calls.map(call => call.path)).toEqual([path]);
     for (const entry of h.cache.values()) expect(await entry.text()).not.toContain("Private route outage");
+    h.catalog(catalog);
     h.authority(undefined);
     h.advance(1_000);
     expect((await h.request())!.status).toBe(200);
@@ -1213,21 +1265,15 @@ describe("transitional public Post authority", () => {
     const h = harness();
     await warm(h);
     h.assets(404);
-    const heldCatalog = deferred<NoBuildPostReply>();
     const heldRoute = deferred<NoBuildPostReply>();
-    const catalogStarted = deferred<void>();
     const routeStarted = deferred<void>();
-    h.authority(async pathname => {
-      if (pathname === "/_publication.json") {
-        catalogStarted.resolve();
-        return heldCatalog.promise;
-      }
+    h.authority(async () => {
       routeStarted.resolve();
       return heldRoute.promise;
     });
     h.advance(10_000);
     expect((await h.request())!.status).toBe(200);
-    await Promise.all([catalogStarted.promise, routeStarted.promise]);
+    await routeStarted.promise;
 
     const next = nextVersion();
     const gone = { ...receipt, visible: false, operationId: "C1b2C3d4E5f6G7h8I9j0" };
@@ -1237,7 +1283,6 @@ describe("transitional public Post authority", () => {
     h.cache.purge("njpbs-post-background");
     let first: Response | null;
     if (completion === "completed") {
-      heldCatalog.resolve(catalog);
       heldRoute.resolve(post);
       await h.drain();
       first = await h.request(h.worker());
@@ -1246,8 +1291,7 @@ describe("transitional public Post authority", () => {
         // The fresh response is the barrier; old refreshes stay unresolved.
         first = await h.request(h.worker());
       } finally {
-        heldCatalog.resolve(catalog);
-        heldRoute.resolve(post);
+          heldRoute.resolve(post);
         await h.drain();
       }
     }
@@ -1270,21 +1314,19 @@ describe("transitional public Post authority", () => {
     await warm(h);
     h.assets(404);
     const held = deferred<void>();
-    const catalogPut = deferred<void>();
     const routePut = deferred<void>();
     const put = h.cache.put;
     h.cache.put = async (key, response) => {
       const url = new URL(key instanceof Request ? key.url : String(key));
       if (response.headers.get("content-type") === "application/json" && url.searchParams.has("kind")) {
-        if (url.searchParams.get("kind") === "catalog") catalogPut.resolve();
-        else routePut.resolve();
+        routePut.resolve();
         await held.promise;
       }
       await put(key, response);
     };
     h.advance(10_000);
     expect((await h.request())!.status).toBe(200);
-    await Promise.all([catalogPut.promise, routePut.promise]);
+    await routePut.promise;
 
     const next = nextVersion();
     const gone = { ...receipt, visible: false, operationId: "C1b2C3d4E5f6G7h8I9j0" };
@@ -1446,7 +1488,7 @@ describe("transitional public Post authority", () => {
     for (const pathname of ["/posts/%73hadow-fixture/", "/posts/shadow-fixture/index.html", "/posts/shadow-fixture"]) {
       expect((await h.request(h.worker(), pathname))!.status).toBe(200);
     }
-    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
+    expect(h.calls.map(call => call.path)).toEqual([path]);
     expect((await h.request(h.worker(), "/posts/%255cshadow-fixture/"))!.status).toBe(404);
     await h.drain();
   });
@@ -1465,9 +1507,11 @@ describe("transitional public Post authority", () => {
     // Native Web Crypto digests must settle while the lookup deadlines elapse.
     vi.useRealTimers();
     const cache = cacheBoundary();
-    cache.match = async () => {
+    const match = cache.match;
+    cache.match = async key => {
       if (mode === "failed") throw new Error("Cache lookup unavailable");
-      return new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 200));
+      await new Promise(resolve => setTimeout(resolve, 120));
+      return match(key);
     };
     const h = harness(cache);
     h.catalog(catalog);
@@ -1477,7 +1521,12 @@ describe("transitional public Post authority", () => {
     expect(response!.headers.has("x-njpbs-publication-refresh")).toBe(false);
     expect(await response!.text()).toContain("A published fixture");
     await h.drain();
-    for (const entry of cache.values()) expect(entry.headers.has("x-njpbs-authority-expires-at")).toBe(false);
+    // A slow lookup still proves the stored answer, so the next reader uses it.
+    const reads = h.calls.length;
+    expect((await h.request())!.status).toBe(200);
+    expect(h.calls.length > reads).toBe(mode === "failed");
+    await h.drain();
+    expect(cache.values().some(entry => entry.headers.has("x-njpbs-authority-expires-at"))).toBe(mode === "slow");
   });
 
   it("keeps concurrent uncached Post reads within three seconds during a cache write outage", async () => {
@@ -1523,11 +1572,11 @@ describe("transitional public Post authority", () => {
     const dev = h.worker(publicationTarget("development"));
     const response = await dev.fetch(new Request("https://dev-public.example.org/_publication.json"));
     expect(response!.headers.get("x-njpbs-publication-origin")).toBe("template-dev-public");
-    expect(h.calls).toHaveLength(3);
+    expect(h.calls).toHaveLength(2);
     expect(await dev.fetch(new Request(`${origin}${path}`))).toBeNull();
     const sealed = h.worker(publicationTarget("development"), false);
     expect(await (await sealed.fetch(new Request(`https://dev-public.example.org${path}`)))!.text()).toBe("Full-build Assets");
-    expect(h.calls).toHaveLength(3);
+    expect(h.calls).toHaveLength(2);
     await h.drain();
   });
 
@@ -1568,6 +1617,24 @@ it.each(["GET", "HEAD"])("keeps a republished custom-link Post visible through i
   cache.purge("njpbs-post-background");
   const restored = (await worker.fetch(new Request(origin + path, { method })))!;
   expect(restored.status).toBe(200); expect(restored.headers.has("location")).toBe(false);
+});
+
+it.each([["withdrawn", 404], ["public", 200], ["failed", 200]])("lets a late %s answer about a profile decide its kept author page", async (answer, status) => {
+  const asked = deferred<void>();
+  const worker = createTransitionalPostReadWorker({ rendererSha, cache: cacheBoundary(), waitUntil: () => {}, authorityScope: {},
+    getDecision: async () => { throw new Error("Page outage"); }, render: async () => "",
+    fetchAsset: async () => new Response("Kept author page", { headers: { "content-type": "text/html" } }),
+    readAbsence: async () => {
+      const wait = new Promise(resolve => setTimeout(resolve, 8_000));
+      asked.resolve();
+      await wait;
+      if (answer === "failed") throw new Error("CMS outage");
+      return answer === "withdrawn";
+    } });
+  const pending = worker.fetch(new Request(`${origin}/authors/ada/`));
+  await asked.promise;
+  await vi.advanceTimersByTimeAsync(8_000);
+  expect((await pending)!.status).toBe(status);
 });
 
 describe("a catalog that only a publication changes", () => {
@@ -1614,18 +1681,6 @@ describe("a catalog that only a publication changes", () => {
     await status();
     h.advance(10_000);
     await status();
-    expect(catalogReads(h)).toBe(2);
-  });
-
-  it("reads again for an address that it does not list, but not for one that it lists", async () => {
-    const { h, worker, current } = site();
-    expect((await h.request(worker))?.status).toBe(200);
-    h.advance(60 * 60_000);
-    expect((await h.request(worker))?.status).toBe(200);
-    expect(catalogReads(h)).toBe(1);
-    // The purge of this publication has not come yet.
-    current.reply = { ...lasting, catalog: { ...catalog.catalog!, posts: [{ ...receipt, ownedSlugs: [...receipt.ownedSlugs, "new-address"] }] } };
-    expect((await h.request(worker, "/posts/new-address/"))?.status).not.toBe(404);
     expect(catalogReads(h)).toBe(2);
   });
 

@@ -1,6 +1,6 @@
 {
   "story page, first view": {
-    "cmsGetPublicPage": 89
+    "cmsGetPublicPage": 54
   },
   "story page, repeat view": {},
   "homepage, first view": {
@@ -13,7 +13,7 @@
     "publisher check": 11
   },
   "publish": {
-    "cmsGetPublicPage": 157,
+    "cmsGetPublicPage": 141,
     "cmsSave": 75,
     "onNoBuildCloudState": 2,
     "onNoBuildPostConfirmation": 196,
@@ -21,7 +21,7 @@
     "publisher container": 307
   },
   "update": {
-    "cmsGetPublicPage": 157,
+    "cmsGetPublicPage": 141,
     "cmsSave": 81,
     "onNoBuildCloudState": 2,
     "onNoBuildPostConfirmation": 196,

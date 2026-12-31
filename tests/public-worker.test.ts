@@ -30,7 +30,7 @@ describe("page of a story that cannot be shown", () => {
   const shell = () => new Response('<!doctype html><html lang="en"><head><title>Page not found</title></head><body><header>NJ PBS navigation</header><main id="main"><h1>Page not found</h1></main><footer>NJ PBS footer</footer></body></html>',
     { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
   const failed = () => new Response("Content is being updated.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8",
-    "cache-control": "no-store", "retry-after": "1", "x-njpbs-unavailable-reason": "post-refused", "x-njpbs-withdrawal-state": "unknown" } });
+    "cache-control": "no-store", "retry-after": "1", "x-njpbs-unavailable-reason": "post-decision-pending", "x-njpbs-withdrawal-state": "unknown" } });
 
   it.each([
     ["/posts/broken-story/", "GET", "en", "This story cannot be shown right now."],
@@ -42,7 +42,7 @@ describe("page of a story that cannot be shown", () => {
     const result = await storyUnavailableResponse(new Request(`https://njpbs.org${path}`, { method }), failed(), fetchAsset);
     expect([result.status, result.headers.get("cache-control"), result.headers.get("retry-after"),
       result.headers.get("x-njpbs-unavailable-reason"), result.headers.get("x-njpbs-withdrawal-state"), result.headers.get("x-robots-tag")])
-      .toEqual([503, "no-store", "1", "post-refused", "unknown", "noindex, nofollow"]);
+      .toEqual([503, "no-store", "1", "post-decision-pending", "unknown", "noindex, nofollow"]);
     expect(result.headers.get("content-type")).toBe("text/html; charset=utf-8");
     const html = await result.text();
     if (method === "HEAD") return expect(html).toBe("");
