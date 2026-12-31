@@ -3,7 +3,7 @@
 `node scripts/deploy-cms.mjs <development|production>` deploys the CMS of the checked-out commit. Run it in a
 fresh clone, because it renders the target's names into tracked files. Name steps after the target to run only those.
 
-On development every step runs, also after a failed one, except `functions-retirement`, which runs only after
+On development every step runs, also after a failed one, with two exceptions. `admin-shell` does not run after a failed `admin-build` or `admin-deploy`. `functions-retirement` runs only after
 successful `functions-build`, `firebase`, `cms-api`, `admin-build` and `admin-deploy` steps in the same run. On production a step that depends on a failed one is not run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
 failed steps and the provider's error, and exits 1 when the list is not empty.
 

@@ -33,9 +33,13 @@ describe("CMS deploy step order", () => {
   it("holds the production Admin back until the Functions behind it answer", () => {
     expect(blockedBy("functions-smoke", ["cms-api"], false)).toEqual(["cms-api"]);
     expect(blockedBy("admin-deploy", ["functions-smoke"], false)).toEqual(["functions-smoke"]);
-    const steps = [...readFileSync("scripts/deploy-cms.mjs", "utf8").matchAll(/^  async "?([\w-]+)"?\(/gm)].map(([, name]) => name);
+    const steps = [...readFileSync("scripts/deploy-cms.mjs", "utf8").matchAll(/^ {2}async "?([\w-]+)"?\(/gm)].map(([, name]) => name);
     expect(steps.indexOf("functions-smoke")).toBeGreaterThan(steps.indexOf("cms-api"));
     expect(steps.indexOf("functions-smoke")).toBeLessThan(steps.indexOf("admin-deploy"));
+  });
+  it.each(["admin-build", "admin-deploy"])("does not wait for the live Admin after a failed %s", (failed) => {
+    for (const dev of [true, false]) expect(blockedBy("admin-shell", [failed], dev)).toEqual([failed]);
+    expect(blockedBy("admin-shell", ["firebase", "renderer"], true)).toEqual([]);
   });
   it("always runs the smoke", () => {
     expect(blockedBy("smoke", ["firebase", "renderer"], false)).toEqual([]);

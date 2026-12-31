@@ -14,14 +14,20 @@ export const after = {
   studio: ["install", "firebase"],
   "admin-build": ["install", "render"],
   "admin-deploy": ["admin-build", "firebase", "media-discovery", "cms-api", "functions-smoke"],
-  "admin-shell": ["install", "admin-deploy"],
+  "admin-shell": ["install", "admin-build", "admin-deploy"],
   "functions-retirement": ["firebase", "cms-api", "admin-deploy"],
   smoke: ["firebase", "cms-api", "renderer", "admin-deploy", "seed"],
 };
 
-/** The failed steps that stop `name` from running. The smoke always runs: it reports what it meets. */
+/**
+ * The failed steps that stop `name` from running. The smoke always runs: it reports what it meets.
+ * admin-shell waits until the live Admin names this commit. After a failed Admin build or deploy that wait has no
+ * end, so development does not run it either.
+ */
 export function blockedBy(name, failed, dev) {
-  return dev || name === "smoke" ? [] : (after[name] ?? []).filter((step) => failed.includes(step));
+  return (dev && name !== "admin-shell") || name === "smoke"
+    ? []
+    : (after[name] ?? []).filter((step) => failed.includes(step));
 }
 
 // A step that deletes runs only after these steps succeeded in the same run, also on development and when selected alone:
