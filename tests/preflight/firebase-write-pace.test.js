@@ -4,31 +4,15 @@ import { paceFunctionWrites, writePace } from "../../scripts/lib/firebase-write-
 
 const require = createRequire(import.meta.url);
 
-async function startsOf(count, nextWrite = () => 0) {
-  let clock = 0;
-  const waits = [], starts = [];
-  const turn = writePace({ now: () => clock, wait: async ms => { waits.push(ms); } });
-  for (let at = 0; at < count; at++) {
-    clock += nextWrite(at);
-    const before = waits.length;
-    await turn();
-    starts.push(clock + (waits.length > before ? waits.at(-1) : 0));
-  }
-  return { starts, waits };
-}
-const busiestMinute = starts => Math.max(...starts.map(from => starts.filter(at => at >= from && at < from + 60_000).length));
-
 describe("function write pace", () => {
-  it.each([["all at once", () => 0], ["one each 300 ms", () => 300], ["in bursts", at => at % 40 ? 0 : 25_000]])(
-    "starts 197 writes %s with at most 55 in any minute", async (_, nextWrite) => {
-      const { starts } = await startsOf(197, nextWrite);
-      expect(starts).toHaveLength(197);
-      expect(busiestMinute(starts)).toBe(55);
-    });
-
-  it("lets 55 writes start with no wait and holds the next one for the rest of the minute", async () => {
-    expect((await startsOf(55, () => 100)).waits).toEqual([]);
-    expect((await startsOf(56, () => 100)).waits).toEqual([60_000 - 55 * 100]);
+  it("starts 10 writes at once, spaces the rest, and stays below 60 a minute when requests arrive 6 s late", async () => {
+    const starts = [];
+    const turn = writePace({ now: () => 0, wait: async ms => { starts.push(ms); } });
+    for (let write = 0; write < 197; write++) await turn();
+    expect(starts).toEqual(Array.from({ length: 187 }, (_, at) => (at + 1) * 1_250));
+    const arrivals = [...Array(10).fill(0), ...starts].map((at, write) => at + (write * 2_377) % 6_000);
+    const busiest = Math.max(...arrivals.map(from => arrivals.filter(at => at >= from && at < from + 60_000).length));
+    expect(busiest).toBeLessThan(60);
   });
 
   it("goes on without a pace when firebase-tools has no such functions", () => {

@@ -1,22 +1,19 @@
 // Google allows 60 function creates, updates and deletes a minute in each project and region: "Per project mutation
-// requests" of cloudfunctions.googleapis.com, as the live quota of both projects states.
-export const WRITES_PER_MINUTE = 55;
-const MINUTE = 60_000;
+// requests" of cloudfunctions.googleapis.com, as the live quota of both projects states. This many writes start at
+// once, and then one each GAP_MS: at most 57 in any minute. Even spacing holds when some requests reach Google late.
+const AT_ONCE = 10;
+const GAP_MS = 1_250;
 
-/**
- * Returns turn(), which resolves when the next write may start: at once, or a minute after the write that is
- * WRITES_PER_MINUTE places before it.
- */
+/** Returns turn(), which resolves when the next write may start. */
 export function writePace({
   now = () => performance.now(),
   wait = (ms) => new Promise((go) => setTimeout(go, ms)),
 } = {}) {
-  const starts = [];
+  let last = -Infinity;
   return async () => {
     const time = now();
-    const start = Math.max(time, (starts.at(-WRITES_PER_MINUTE) ?? -Infinity) + MINUTE);
-    starts.push(start);
-    if (start > time) await wait(start - time);
+    last = Math.max(last, time - AT_ONCE * GAP_MS) + GAP_MS;
+    if (last > time) await wait(last - time);
   };
 }
 

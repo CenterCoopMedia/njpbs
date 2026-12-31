@@ -19,7 +19,7 @@ const EXCEPTIONS = [
   [
     "scripts/lib/firebase-write-pace.mjs",
     "wait = (ms) => new Promise((go) => setTimeout(go, ms))",
-    "the rest of the provider's minute, computed from the starts of the writes",
+    "the gap to the write before it, from the provider's limit for each minute",
   ],
 ];
 
