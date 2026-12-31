@@ -51,7 +51,7 @@ function isTimersBinding({ defs }) {
 const rule = {
   meta: { type: "problem", schema: [] },
   create(context) {
-    const { sourceCode, cwd, filename, physicalFilename } = context;
+    const { sourceCode, cwd, physicalFilename } = context;
     const file = physicalFilename.slice(cwd.length + 1).replaceAll("\\", "/");
     const sites = new Set();
     const property = ({ computed, property: key }) => (computed ? key.value : key.name);
@@ -89,8 +89,8 @@ const rule = {
           if (exception >= 0) unused.splice(exception, 1);
           else context.report({ node, message: MESSAGE });
         }
-        // Each script of an Astro page is linted alone, so none of them can tell that an exception is unused.
-        if (filename !== physicalFilename) return;
+        // The parts of an Astro page are linted one by one, so no part can tell that an exception is unused.
+        if (file.endsWith(".astro")) return;
         for (const [, code] of unused)
           context.report({ node: program, message: `Remove the exception "${code}" from scripts/lib/raw-timers.mjs.` });
       },
@@ -100,7 +100,7 @@ const rule = {
 
 export const RAW_TIMER_RULE = "njpbs/raw-timer";
 export const rawTimers = {
-  files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+  files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,astro}"],
   ignores: ["**/{test,tests,tests-e2e,render-tests,browser-tests,e2e,fixtures,__tests__}/**", "**/*.{test,spec}.*"],
   plugins: { njpbs: { rules: { "raw-timer": rule } } },
   rules: { [RAW_TIMER_RULE]: "error" },

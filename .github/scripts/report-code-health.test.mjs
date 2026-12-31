@@ -245,14 +245,20 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     "export const local = (setTimeout: () => void) => setTimeout();",
     "",
   ].join("\n"));
-  write("eslint-suppressions.json", JSON.stringify({ "timers.mts": { "njpbs/raw-timer": { count: 6 } } }));
+  write("eslint-suppressions.json", JSON.stringify({
+    "page.astro": { "njpbs/raw-timer": { count: 2 } },
+    "timers.mts": { "njpbs/raw-timer": { count: 6 } },
+  }));
+  write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
   mkdirSync(join(candidate, "tests"));
   write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
   commit();
   assert.equal(report().status, 1);
   const { lint, timers } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
-  assert.deepEqual(lint.map(({ rule, line }) => [rule, line]).sort((a, b) => a[1] - b[1]),
-    [4, 5, 6, 7, 8, 10].map((line) => ["njpbs/raw-timer", line]));
+  assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
+    ...[2, 6].map((line) => `page.astro:${line} njpbs/raw-timer`),
+    ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
+  ]);
   assert.deepEqual(timers, []);
 });
 
