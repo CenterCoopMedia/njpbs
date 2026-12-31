@@ -1,4 +1,3 @@
-import { setTimeout as pause } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -251,7 +250,7 @@ export function planFirebaseFunctions({ project, codebase, targets, manifest, in
     .filter(({ names }) => names.length);
 }
 
-export async function requestBoundSecretVersion(client, projectId, secret, wait = pause) {
+export async function requestBoundSecretVersion(client, projectId, secret, wait) {
   const url = `https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`;
   const response = await providerCall("bound secret version metadata", () => client.request({ url, retry: false }), {
     wait,
@@ -259,7 +258,7 @@ export async function requestBoundSecretVersion(client, projectId, secret, wait 
   return response.data;
 }
 
-export async function requestDeploymentInventory(client, url, pageToken, wait = pause) {
+export async function requestDeploymentInventory(client, url, pageToken, wait) {
   try {
     // Bound retries here instead of multiplying them with the HTTP client's.
     return (

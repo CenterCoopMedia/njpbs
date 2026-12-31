@@ -664,11 +664,6 @@
       "count": 1
     }
   },
-  "scripts/lib/functions-deploy-inventory.mjs": {
-    "njpbs/raw-timer": {
-      "count": 1
-    }
-  },
   "scripts/lib/network-fault.mjs": {
     "njpbs/raw-timer": {
       "count": 1
