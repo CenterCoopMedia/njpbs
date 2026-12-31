@@ -3,6 +3,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { ADMIN_E2E_PROJECT_ID } from "./admin-e2e-guard.mjs";
+import { readBackWrite } from "./provider-call.mjs";
 
 const require = createRequire(import.meta.url);
 const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment-pointer.js");
@@ -375,16 +376,14 @@ export function editorLockReleased(lock) {
   return lock?.releasedAt != null;
 }
 
-export async function waitForEditorLockRelease({ firestore, timeoutMs = 30_000 }) {
+export async function waitForEditorLockRelease({ firestore, ...options }) {
   const fixture = ADMIN_E2E_POST_FIXTURE;
   const lock = firestore.collection("cmsEditorLocks").doc(`${fixture.collection}:${fixture.documentId}`);
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const snapshot = await lock.get();
-    if (editorLockReleased(snapshot.exists ? snapshot.data() : null)) return;
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error("Admin E2E editor lock was not released.");
+  await readBackWrite(
+    "Admin E2E editor lock release",
+    async () => editorLockReleased((await lock.get()).data()) || undefined,
+    options,
+  );
 }
 
 export async function proveFixtureProjectEmpty({ auth, firestore }) {
