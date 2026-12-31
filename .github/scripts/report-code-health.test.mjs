@@ -257,10 +257,10 @@ test("the report exits nonzero for a new lint or type error and saves the findin
   ].join("\n"));
   write("eslint-suppressions.json", JSON.stringify({
     "alias.cts": { "njpbs/raw-timer": { count: 1 } },
-    "page.astro": { "njpbs/raw-timer": { count: 2 } },
+    "page.astro": { "njpbs/raw-timer": { count: 2 }, "njpbs/history-comment": { count: 1 } },
     "timers.mts": { "njpbs/raw-timer": { count: 6 } },
   }));
-  write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
+  write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<!-- Issue #1234 --><script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
   mkdirSync(join(candidate, "tests"));
   write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
   commit();
@@ -269,7 +269,9 @@ test("the report exits nonzero for a new lint or type error and saves the findin
   assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
     ...[1, 3].map((line) => `alias.cts:${line} @typescript-eslint/no-require-imports`),
     "alias.cts:4 njpbs/raw-timer",
-    ...[2, 6].map((line) => `page.astro:${line} njpbs/raw-timer`),
+    "page.astro:2 njpbs/raw-timer",
+    "page.astro:4 njpbs/history-comment",
+    "page.astro:6 njpbs/raw-timer",
     ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
   ]);
   assert.deepEqual(counts, []);

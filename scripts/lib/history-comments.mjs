@@ -36,22 +36,25 @@ function commentBlocks(sourceCode) {
 
 export const historyComment = {
   meta: { type: "suggestion", schema: [] },
-  create: ({ sourceCode, report }) => ({
-    Program() {
-      for (const [start, end] of commentBlocks(sourceCode)) {
-        // The marker at the start of a line becomes spaces, so each position stays the same.
-        const text = sourceCode.text
-          .slice(start, end)
-          .replace(/\n\s*(?:\/\/|\*(?!\/))/g, (marker) => marker.replace(/\S/g, " "));
-        for (const { 0: match, index } of text.matchAll(HISTORY))
-          report({
-            loc: {
-              start: sourceCode.getLocFromIndex(start + index),
-              end: sourceCode.getLocFromIndex(start + index + match.length),
-            },
-            message: message(match.replace(/\s+/g, " ")),
-          });
-      }
-    },
-  }),
+  create({ sourceCode, report }) {
+    const check = ([start, end]) => {
+      // The marker at the start of a line becomes spaces, so each position stays the same.
+      const text = sourceCode.text
+        .slice(start, end)
+        .replace(/\n\s*(?:\/\/|\*(?!\/))/g, (marker) => marker.replace(/\S/g, " "));
+      for (const { 0: match, index } of text.matchAll(HISTORY))
+        report({
+          loc: {
+            start: sourceCode.getLocFromIndex(start + index),
+            end: sourceCode.getLocFromIndex(start + index + match.length),
+          },
+          message: message(match.replace(/\s+/g, " ")),
+        });
+    };
+    return {
+      Program: () => commentBlocks(sourceCode).forEach(check),
+      // The Astro parser keeps the comments of a template in the tree.
+      AstroHTMLComment: ({ range }) => check(range),
+    };
+  },
 };
