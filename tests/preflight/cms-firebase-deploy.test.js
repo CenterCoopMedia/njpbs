@@ -213,7 +213,7 @@ describe("CMS Firebase deploy", () => {
     await expect(release("development", [{ ok: true }, outside], retrying, ["onTranscriptAudioOwnerWrite"])).rejects.toBe(error);
   });
 
-  it.each(["secret_versions_unread", "function_graph_unavailable", "selection_unavailable"])("refuses to plan when %s", all => {
+  it.each(["secret_versions_unread", "function_graph_unavailable"])("refuses to plan when %s", all => {
     expect(() => requireFunctionTargets({ all, targets: ["health"] })).toThrow(`Cannot plan Functions deployment: ${all}`);
   });
 

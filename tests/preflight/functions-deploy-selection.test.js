@@ -31,6 +31,12 @@ describe("Functions deploy selection", () => {
     expect(reasons.health).toEqual(["unchanged"]);
   });
 
+  it("requires bound secret metadata even when all Functions use new render inputs", async () => {
+    const selection = await select({ secretChanges: null, env: { ...expected, CMS_FUNCTIONS_RENDER_INPUTS: "r2" },
+      live: names.map(name => fn(name, older, { CMS_FUNCTIONS_RENDER_INPUTS: "r1" })) });
+    expect(selection.all).toBe("secret_versions_unread");
+  });
+
   it("deploys a Function whose module closure changed since its own deploy commit", async () => {
     const live = [fn("cmsPreview", older), fn("cmsSaveContent", oldest), fn("health", older), fn("onBugReportGithubSync", head)];
     const { targets, reasons } = await select({ live, graphs: {

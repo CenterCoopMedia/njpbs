@@ -11,7 +11,7 @@ import { PRIVATE_INPUTS } from "./functions-configuration.mjs";
  * Each live Function carries the commit that deployed it in CMS_ADMIN_BUILD_REVISION. Its code is current
  * when its module closure in the function graph (fingerprintFunctionGraph) has the same fingerprint at that commit
  * and at the source; of functions/index.js, the fingerprint holds the startup code and the Function's own
- * registration line. Every Function deploys when the graph cannot be built; when the inputs shared by all Functions
+ * registration line. Every Function deploys when the inputs shared by all Functions
  * (startup modules, the Functions lockfile, the contract compiler, build configuration, that startup code) or a
  * Functions file that no export reaches differ; when a deploy entry changed since that commit; or when
  * CMS_FUNCTIONS_RENDER_INPUTS differs from the live one. That variable is the hash of the deployment input values,
@@ -133,13 +133,13 @@ export async function selectFunctionDeploy({
     targets: sorted,
     reasons: Object.fromEntries(sorted.map((name) => [name, [reason]])),
   });
+  if (!secretChanges) return all("secret_versions_unread");
   const byName = new Map(live.map((fn) => [shortName(fn), fn]));
   const present = sorted.filter((name) => byName.get(name)?.state === "ACTIVE").map((name) => byName.get(name));
   // A managed parameter that left the environment must leave the live Functions too.
   const config = [...new Set([...Object.keys(expected), ...managed])].filter((key) => !STAMP_KEYS.includes(key));
   const differ = new Set(present.flatMap((fn) => config.filter((key) => vars(fn)[key] !== expected[key])));
   if (differ.has("CMS_FUNCTIONS_RENDER_INPUTS")) return all("render_inputs_changed");
-  if (!secretChanges) return all("secret_versions_unread");
   const closure = await closureChanges({
     head,
     graphAt,
@@ -192,12 +192,8 @@ export async function selectFunctionDeploy({
   return { all: null, targets: sorted.filter((name) => reasons[name][0] !== "unchanged"), reasons };
 }
 
-// A whole deploy for one of these says the selection could not run, not that every Function changed.
-export const FALLBACK_REASONS = Object.freeze([
-  "function_graph_unavailable",
-  "secret_versions_unread",
-  "selection_unavailable",
-]);
+// The deploy needs a complete selection before it can write.
+export const FALLBACK_REASONS = Object.freeze(["function_graph_unavailable", "secret_versions_unread"]);
 
 export function requireFunctionTargets(selection) {
   if (FALLBACK_REASONS.includes(selection.all)) throw new Error(`Cannot plan Functions deployment: ${selection.all}`);

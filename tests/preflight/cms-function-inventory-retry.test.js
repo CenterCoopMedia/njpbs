@@ -1,11 +1,34 @@
 import { describe, expect, it, vi } from "vitest";
 import { deployFunctionTargets, requestDeploymentInventory } from "../../scripts/deploy-cms-function-batches.mjs";
-import { readFunctionsDeployInventory } from "../../scripts/lib/functions-deploy-inventory.mjs";
+import { readFunctionsDeployInventory, requestBoundSecretVersion } from "../../scripts/lib/functions-deploy-inventory.mjs";
 
 const functionsUrl = "https://cloudfunctions.googleapis.com/v2/projects/njpbs-site/locations/-/functions";
 const providerError = status => Object.assign(new Error("private provider diagnostic"), {
   ...(status === undefined ? { code: "ECONNRESET" } : { response: { status, data: { private: "provider body" } } }),
   config: { headers: { authorization: "synthetic credential" } },
+});
+
+describe("Bound secret version metadata reads", () => {
+  const resource = "projects/njpbs-site/secrets/fixture/versions";
+
+  it("retries a transient refusal of the version metadata", async () => {
+    const version = { name: `${resource}/2`, state: "ENABLED" };
+    const client = { request: vi.fn().mockRejectedValueOnce(providerError(503)).mockResolvedValueOnce({ data: version }) };
+    const wait = vi.fn().mockResolvedValue();
+    await expect(requestBoundSecretVersion(client, "njpbs-site", "fixture", wait)).resolves.toEqual(version);
+    expect(client.request.mock.calls).toEqual(Array.from({ length: 2 }, () => [{
+      url: `https://secretmanager.googleapis.com/v1/${resource}/latest`, retry: false,
+    }]));
+    expect(wait).toHaveBeenCalledOnce();
+  });
+
+  it("stops after a permission refusal", async () => {
+    const client = { request: vi.fn().mockRejectedValue(providerError(403)) };
+    const wait = vi.fn();
+    await expect(requestBoundSecretVersion(client, "njpbs-site", "fixture", wait)).rejects.toMatchObject({ providerAttempts: 1 });
+    expect(client.request).toHaveBeenCalledOnce();
+    expect(wait).not.toHaveBeenCalled();
+  });
 });
 
 describe("CMS function inventory request retries", () => {

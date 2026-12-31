@@ -156,9 +156,9 @@ async function functionSource() {
 async function selectFunctions(client, codebase, exported, inventory) {
   const { gitSelectionSource, selectFunctionDeploy } = await import("./lib/functions-deploy-selection.mjs");
   const { boundSecretVersionChanges } = await import("./lib/cms-release-plan.mjs");
+  const { requestBoundSecretVersion } = await import("./lib/functions-deploy-inventory.mjs");
   const { RUNTIME_PARAMETERS, servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
   const { loadUserEnvs } = require("firebase-tools/lib/functions/env");
-  const call = async (url) => (await client.request({ url })).data;
   const live = inventory.filter(
     (fn) =>
       fn.inventoryApiVersion === "v2" &&
@@ -173,8 +173,7 @@ async function selectFunctions(client, codebase, exported, inventory) {
   const secretChanges = active.length
     ? await boundSecretVersionChanges(
         active,
-        (projectId, secret) =>
-          call(`https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`),
+        (projectId, secret) => requestBoundSecretVersion(client, projectId, secret),
         new Map(),
         project,
       )
