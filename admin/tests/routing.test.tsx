@@ -1017,7 +1017,7 @@ describe("admin routing shell", () => {
     const status = header?.querySelector<HTMLElement>(".workspace-status");
     expect(status).toBeTruthy();
     expect(await within(status as HTMLElement).findByText("Draft saved")).toBeVisible();
-    expect(within(status as HTMLElement).getByText(/Checking public site…|Public status unavailable/)).toBeVisible();
+    expect(await within(status as HTMLElement).findByText("Not live")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     fireEvent.click(await within(header as HTMLElement).findByRole("button", { name: "Review & publish" }));
     expect(screen.getByRole("button", { name: "Publish" })).toHaveClass("ui-menu-item");

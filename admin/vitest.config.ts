@@ -16,7 +16,7 @@ export default defineConfig({
     // Runaway guard, not an expected duration. CI slots share a host, and a few
     // editor tests take 5 to 9 s when four slots run at once (#2669).
     testTimeout: 20_000,
-    setupFiles: "./tests/setup.ts",
+    setupFiles: ["../tests/setup/stay-local.js", "./tests/setup.ts"],
     // Playwright runs the visual, boot and layout-shift suites.
     exclude: [...configDefaults.exclude, "tests/visual/**", "tests/boot/**", "tests/layout-shift/**"],
   },

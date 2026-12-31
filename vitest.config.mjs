@@ -7,6 +7,6 @@ export default defineConfig({
   },
   test: {
     testTimeout: 20_000,
-    setupFiles: ["./tests/setup/cms-edge-fetch.js", "./tests/setup/firestore-index-enforcement.js"],
+    setupFiles: ["./tests/setup/stay-local.js", "./tests/setup/cms-edge-fetch.js", "./tests/setup/firestore-index-enforcement.js"],
   },
 });

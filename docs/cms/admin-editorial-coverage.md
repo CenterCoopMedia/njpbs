@@ -9,6 +9,10 @@ create an explicit browser context install the same proof-font handler before
 navigation.
 Runtime PBS Sans availability is separate from this deterministic UI proof.
 
+The suite reads nothing outside this machine. `admin/tests/visual/fixtures.ts` answers
+the public status files and brand images from the repository, and a test that makes
+another outside request fails.
+
 Use the default headless Chromium shell installed by locked Playwright 1.65.0:
 **Chromium 158.0.8127.18, revision 1254**, with the browser sandbox enabled.
 Root, Admin and Site lockfiles pin the approved Playwright release; the MCP
