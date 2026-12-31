@@ -133,11 +133,10 @@ function publicContextDigestInRange(digest, currentRevision, { floorRevision = 1
 async function readPublicContextInTransaction(transaction, firestore) {
   return publicContextDigest(await readPublicContextRevisionInTransaction(transaction, firestore));
 }
-async function readPublicBackgroundContextInTransaction(transaction, firestore) {
-  const [snapshot, deployment] = await transaction.getAll(
-    firestore.doc(PUBLIC_CONTEXT_PATH),
-    firestore.doc("system/publicDeployment"),
-  );
+async function readPublicBackgroundContextInTransaction(transaction, firestore, snapshots) {
+  const [snapshot, deployment] =
+    snapshots ??
+    (await transaction.getAll(firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc("system/publicDeployment")));
   const state = snapshot.data();
   if (state?.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(deployment.data()?.activeCommitSha ?? ""))
     throw new Error("Public context is unavailable");

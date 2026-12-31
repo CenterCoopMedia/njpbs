@@ -72,6 +72,8 @@ const read = async (path: string, encoding = "gzip", options = {}) => {
   });
   return { response, reply: await response.json() };
 };
+// A read of the fallback copy has no purge in the Worker, so the function checks its authority again after the file.
+const fallback = { retainedAggregate: true } as const;
 const takeDown = () =>
   db.runTransaction(async (transaction) => {
     const state = (await transaction.get(db.doc(context.PUBLIC_CONTEXT_PATH))).data()!;
@@ -174,7 +176,9 @@ it("names a withdrawal with a large file, and refuses one that is damaged or cha
   expect(reply.withdrawn).toMatchObject({ revision: 1, posts: [taken] });
   expect(Buffer.from(reply.bytes, "base64").equals(large)).toBe(true);
   race = () => db.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
-  expect((await read(meaning)).response.status).toBe(503);
+  expect((await read(meaning)).response.status).toBe(200);
+  expect(decisions).toBe(1);
+  expect((await read(meaning, "gzip", fallback)).response.status).toBe(503);
   await db.doc("system/publicDeployment").update({ activeCommitSha: release });
   race = null;
   const [key] = [...objects].find(([, bytes]) => bytes.length === large.length)!;
@@ -189,13 +193,13 @@ it("names a withdrawal with a large file, and refuses one that is damaged or cha
 
 it("reads a search file again when a publish or a withdrawal comes during the read", async () => {
   race = () => db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 2, homeRevision: 1 });
-  const published = await read(meaning);
+  const published = await read(meaning, "gzip", fallback);
   expect(published.response.status).toBe(200);
   expect(Buffer.from(published.reply.bytes, "base64").equals(large)).toBe(true);
   expect(decisions).toBe(4);
   // The second read names the withdrawal, so the Worker takes the Post out of the file.
   race = takeDown;
-  const withdrawn = await read(meaning);
+  const withdrawn = await read(meaning, "gzip", fallback);
   expect(withdrawn.reply).toMatchObject({ status: 200, withdrawn: { posts: [taken] } });
   expect(decisions).toBe(4);
   expect(errors).toEqual([]);
@@ -262,6 +266,6 @@ it("asks the function before each use of the edge copy, also after a withdrawal 
 
   // Another release during the read: the function refuses, and the copy stays unused.
   race = () => db.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
-  await expect(edge(meaning, "GET")).rejects.toThrow("unavailable");
+  await expect(edge(meaning, "GET", fallback)).rejects.toThrow("unavailable");
   expect(asked.at(-1)!.held).toBe(digest);
 });

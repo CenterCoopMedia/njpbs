@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { gunzipSync } from "node:zlib";
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import type { Transaction } from "firebase-admin/firestore";
@@ -9,6 +9,9 @@ import background from "../../functions/lib/post-background-outputs.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import listMemory from "../../functions/lib/post-list-memory.js";
 import publicContent from "../../functions/public-content.js";
+import { publicationTarget } from "../../functions/lib/publication-target.js";
+import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
+import type { NoBuildPostReply } from "../../cms-api/src/index";
 
 const release = "a".repeat(40), runtime = { owner: "cloudflare" as const, release };
 const taken = { postId: "taken-post", slugs: ["taken-story"] };
@@ -108,22 +111,46 @@ it.each(listFiles)("never returns %s from memory as current after a Post in it i
   expect(after.text).not.toContain("taken-story");
 });
 
-it("refuses bytes from memory when a Post is taken down after they are chosen", async () => {
-  await publish("A", "taken-story");
-  const post = (await import("../../functions/lib/no-build-post-publication.js")).default;
-  let decisions = 0, race = false;
-  const read = reader({ readNoBuildPostFn: async (fields: Parameters<typeof post.readNoBuildPostDecision>[0]) => {
-    // The second decision of a request follows the choice of its bytes.
-    if (++decisions % 2 === 0 && race) await takeDown();
-    return post.readNoBuildPostDecision(fields);
-  } });
-  expect((await read("/posts/", { withdrawnAddresses: true })).status).toBe(200);
-  race = true;
-  const raced = await read("/posts/", { withdrawnAddresses: true });
-  expect(fileReads).toHaveLength(1);
-  expect(raced).toMatchObject({ status: 503, text: null });
-  // A change in each of the three reads ends the attempts.
-  expect(decisions).toBe(2 + 6);
+it.each(["purge", "renewal"])("omits a Post that is taken down during the file read after the Worker %s", async event => {
+  await publish("A", '<ol><li><article><a href="/posts/taken-story/">Taken story</a></article></li></ol>');
+  const read = reader(), target = publicationTarget("production");
+  const entries = new Map<string, Response>(), pending: Promise<unknown>[] = [];
+  onFileRead = async () => {
+    await takeDown();
+    if (event === "purge") for (const [url, entry] of entries) if (entry.headers.has("cache-tag")) entries.delete(url);
+  };
+  const worker = createTransitionalPostReadWorker({ target, rendererSha: release, now: () => Date.now(), authorityScope: {},
+    cache: {
+      match: async (key: Request) => entries.get(key.url)?.clone(),
+      put: async (key: Request, response: Response) => void entries.set(key.url, response),
+      delete: async (key: Request) => entries.delete(key.url),
+    },
+    waitUntil: task => { pending.push(task); },
+    fetchAsset: async () => new Response(null, { status: 404 }),
+    render: async () => { throw new Error("The Worker should use the prepared list"); },
+    getDecision: async (path, method, options) => (await read(path, { ...options, method })).reply as NoBuildPostReply,
+  });
+  const visit = async () => {
+    const text = await (await worker.fetch(new Request(`${target.origin}/posts/`)))!.text();
+    while (pending.length) await Promise.all(pending.splice(0));
+    return text;
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const first = await visit();
+    if (event === "purge") expect(first).not.toContain("Taken story");
+    else {
+      expect(first).toContain("Taken story");
+      vi.setSystemTime(Date.now() + 10_001);
+      await visit();
+    }
+    const last = await visit();
+    expect(last).toContain("<ol>");
+    expect(last).not.toContain("Taken story");
+    expect(fileReads).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("does not keep the style and script files of a list page", async () => {
