@@ -110,8 +110,9 @@ describe("shared publication owner", () => {
 
   it.each([
     ["Spanish alias", "cmsPosts", "story", { type: "post", slug: "es/story" }, [], /Spanish editions need/],
-    ["Post figure", "cmsPosts", "story", { type: "post", slug: "story" }, [{ id: "figure", type: "data_figure", visible: true, order: 0 }], /compiled Post publication owner/],
-    ["Home", "cmsPages", "home", {}, [], /Version 2 Home requires the Page publication owner/],
+    ["Post figure", "cmsPosts", "story", { type: "post", slug: "story" }, [{ id: "figure", type: "data_figure", visible: true, order: 0 }], /The public site cannot show the data figures in this Post yet\. Remove the figures, or ask an administrator\./],
+    ["Page figure", "cmsPages", "about", {}, [{ id: "figure", type: "data_figure", visible: true, order: 0 }], /The public site cannot show the data figures in this Page yet\. Remove the figures, or ask an administrator\./],
+    ["Home", "cmsPages", "home", {}, [], /Home cannot be published right now\. Keep this tab open and ask an administrator\./],
     ["unselected Page", "cmsPages", "about", {}, [], /This Page has no build-free publication path/],
   ])("refuses a schedule without an owner for %s", async (_label, collection, documentId, metadata, blocks, message) => {
     const nextDocument = { type: metadata.type, published: { sourceVersion: 2, metadata, blocks } };

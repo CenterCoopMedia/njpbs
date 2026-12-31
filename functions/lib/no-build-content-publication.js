@@ -113,19 +113,23 @@ async function prepareNoBuildContentPublication(input) {
   }
   if (require("./dataset-dependencies").figureBlocks(nextDocument?.published).length) {
     const noun = collection === "cmsPages" ? "Page" : "Post";
-    throw new SaveRejection(409, `Data figures require the compiled ${noun} publication owner.`);
+    throw new SaveRejection(
+      409,
+      `The public site cannot show the data figures in this ${noun} yet. Remove the figures, or ask an administrator.`,
+    );
   }
   if (collection === "cmsPages" && documentId === "home") {
     await require("./no-build-post-publication").prepareNoBuildPostPublication(input);
   }
-  if (requirePageOwner) throw new SaveRejection(409, "Version 2 Home requires the Page publication owner.");
+  if (requirePageOwner)
+    throw new SaveRejection(409, "Home cannot be published right now. Keep this tab open and ask an administrator.");
   if (required || schedule) {
     throw new SaveRejection(
       409,
       buildFreeRefusalMessage({
         collection,
         document: nextDocument,
-        fallbackReason: input.fallback?.reason ?? refusal,
+        fallbackReason: refusal,
         withdrawal: input.withdrawal,
       }),
     );

@@ -154,11 +154,6 @@ function unsupportedSnapshotReason(document) {
 function supportedSnapshot(document) {
   return unsupportedSnapshotReason(document) === null;
 }
-/** The reason is the answer staff see instead of a generic unavailability message. */
-function refuseWithReason({ owned, fallback, reason }) {
-  if (!owned && fallback) fallback.reason = reason;
-  throw refusal(reason);
-}
 // Owners can share media in a catalog. Keep the paired snapshots and the
 // replacement fence inside this transaction, including reads still in flight.
 function createPostMediaReader(firestore, transaction) {
@@ -297,7 +292,6 @@ async function prepareNoBuildPostPublication({
   queueRef,
   actor,
   config,
-  fallback,
   target,
   electionResultsRefresh,
   videoReplacementRefresh,
@@ -380,9 +374,7 @@ async function prepareNoBuildPostPublication({
       ((await supportsPostMediaInTransaction(transaction, firestore, nextDocument, { accepting: true }))
         ? null
         : MEDIA_LIMIT_REASON);
-    if (reason) {
-      refuseWithReason({ owned, fallback, reason });
-    }
+    if (reason) throw refusal(reason);
   }
   const pointerRef = firestore.doc("system/publicDeployment");
   const pointer = assertPublicDeploymentPointer((await transaction.get(pointerRef)).data());
@@ -488,7 +480,7 @@ async function prepareNoBuildPostPublication({
   // A copied legacy Home card has no build-free refresh. An owned route cannot
   // silently switch transports or leave those copies stale.
   if (affectedHomeSections.some((section) => !section.refreshable)) {
-    refuseWithReason({ owned, fallback, reason: LEGACY_HOME_CARD_REASON });
+    refuse(LEGACY_HOME_CARD_REASON);
   }
   // An initialized complete context is a release prerequisite, not a constant
   // synthesized by the pilot. Every relevant producer advances it atomically.
