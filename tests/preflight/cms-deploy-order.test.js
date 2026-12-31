@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blockedBy, missingInRun } from "../../scripts/lib/cms-deploy-order.mjs";
 
@@ -28,6 +29,13 @@ describe("CMS deploy step order", () => {
   it("repairs media discovery after the Firebase deploy and before the production Admin", () => {
     expect(blockedBy("media-discovery", ["firebase"], false)).toEqual(["firebase"]);
     expect(blockedBy("admin-deploy", ["media-discovery"], false)).toEqual(["media-discovery"]);
+  });
+  it("holds the production Admin back until the Functions behind it answer", () => {
+    expect(blockedBy("functions-smoke", ["cms-api"], false)).toEqual(["cms-api"]);
+    expect(blockedBy("admin-deploy", ["functions-smoke"], false)).toEqual(["functions-smoke"]);
+    const steps = [...readFileSync("scripts/deploy-cms.mjs", "utf8").matchAll(/^  async "?([\w-]+)"?\(/gm)].map(([, name]) => name);
+    expect(steps.indexOf("functions-smoke")).toBeGreaterThan(steps.indexOf("cms-api"));
+    expect(steps.indexOf("functions-smoke")).toBeLessThan(steps.indexOf("admin-deploy"));
   });
   it("always runs the smoke", () => {
     expect(blockedBy("smoke", ["firebase", "renderer"], false)).toEqual([]);
