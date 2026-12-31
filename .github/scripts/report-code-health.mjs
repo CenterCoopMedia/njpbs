@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { COUNTED_RULES } from "../../scripts/lib/counted-rules.mjs";
+import { HEALTH_RULES } from "../../scripts/lib/health-rules.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = join(root, "functions/tsconfig.checkjs.json");
@@ -85,8 +85,8 @@ async function capture(cwd, ESLint, ts) {
   const eslint = new ESLint({ cwd, overrideConfigFile: join(root, "eslint.config.mjs") });
   const results = await eslint.lintFiles(lintFiles);
   const lint = results.flatMap(({ filePath, messages: reported, suppressedMessages }) => {
-    // An inline disable comment does not hide a finding of a counted rule.
-    const messages = [...reported, ...suppressedMessages.filter(({ ruleId }) => COUNTED_RULES.includes(ruleId))];
+    // An inline disable comment does not hide a finding of a health rule.
+    const messages = [...reported, ...suppressedMessages.filter(({ ruleId }) => HEALTH_RULES.includes(ruleId))];
     const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
     return messages.map(({ ruleId, severity, line, endLine, message }) => ({
       file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
@@ -233,22 +233,6 @@ export function compare(baseline, current, changes = new Map()) {
   };
 }
 
-// The findings of each counted rule against the number eslint-suppressions.json records for
-// each file. A new finding is already a new lint problem, so a raised number does not admit one.
-export function countFindings(lint, recorded) {
-  const findings = Map.groupBy(lint, ({ file }) => file);
-  return [...new Set([...Object.keys(recorded), ...findings.keys()])].flatMap((file) =>
-    COUNTED_RULES.flatMap((rule) => {
-      const count = findings.get(file)?.filter((finding) => finding.rule === rule).length ?? 0;
-      const limit = recorded[file]?.[rule]?.count ?? 0;
-      if (count === limit) return [];
-      const message = count < limit
-        ? `${count} found, ${limit} recorded. Run npx eslint --prune-suppressions ${file}, or remove the entry of a deleted file.`
-        : `${count} found, ${limit} recorded. Remove the new one. If the code only moved here, move its number too.`;
-      return [{ file: "eslint-suppressions.json", line: null, rule, message: `${file}: ${message}` }];
-    }));
-}
-
 function lintSuppressions(lint) {
   const files = new Map();
   for (const finding of lint) {
@@ -285,11 +269,7 @@ async function main(output, candidate, base) {
   save("eslint-suppressions", lintSuppressions(baseline.lint));
   console.log("Baseline code health:", summarize(baseline));
 
-  const recorded = JSON.parse(readFileSync(join(candidate, "eslint-suppressions.json"), "utf8"));
-  const findings = {
-    ...compare(baseline, current, base ? changedFiles(candidate, baseline.sha) : new Map()),
-    counts: countFindings(current.lint, recorded),
-  };
+  const findings = compare(baseline, current, base ? changedFiles(candidate, baseline.sha) : new Map());
   save("new-findings", findings);
   console.log("New problems:", Object.fromEntries(
     Object.entries(findings).map(([check, entries]) => [check, entries.length])));

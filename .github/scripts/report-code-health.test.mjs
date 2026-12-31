@@ -6,8 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { countedRules } from "../../scripts/lib/counted-rules.mjs";
-import { compare, countFindings, newFindingLines, sourceLines } from "./report-code-health.mjs";
+import { healthRules } from "../../scripts/lib/health-rules.mjs";
+import { compare, newFindingLines, sourceLines } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -189,7 +189,6 @@ test("the report exits nonzero for a new lint or type error and saves the findin
 
   mkdirSync(join(candidate, "functions"), { recursive: true });
   git("init", "-q");
-  write("eslint-suppressions.json", "{}\n");
   write("existing.cjs", "exports.kept = 1;\nmodule.exports = existingUndefinedName;\n");
   const pair = (call) => `/**\n * @param {number} a\n * @param {number} b\n */\nconst f = (a, b) => a + b;\nconst x = "s";\nmodule.exports = ${call};\n`;
   write("functions/pair.js", pair("[f(1, x), f(1, 1)]"));
@@ -231,7 +230,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     git("reset", "--hard", "HEAD^1");
   }
 
-  // Each line marked "raw" is one timer. A disable comment and a raised number do not admit it.
+  // Each line marked "raw" is one timer. A disable comment does not admit it.
   write("timers.mts", [
     'import { setTimeout as pause } from "node:timers/promises";',
     "type Handle = ReturnType<typeof setTimeout>;",
@@ -255,17 +254,12 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     "export type Result = Parsed;",
     "",
   ].join("\n"));
-  write("eslint-suppressions.json", JSON.stringify({
-    "alias.cts": { "njpbs/raw-timer": { count: 1 } },
-    "page.astro": { "njpbs/raw-timer": { count: 2 }, "njpbs/history-comment": { count: 1 } },
-    "timers.mts": { "njpbs/raw-timer": { count: 6 } },
-  }));
   write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<!-- Issue #1234 --><script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
   mkdirSync(join(candidate, "tests"));
   write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
   commit();
   assert.equal(report().status, 1);
-  const { lint, counts } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
+  const { lint } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
   assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
     ...[1, 3].map((line) => `alias.cts:${line} @typescript-eslint/no-require-imports`),
     "alias.cts:4 njpbs/raw-timer",
@@ -274,23 +268,32 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     "page.astro:6 njpbs/raw-timer",
     ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
   ]);
-  assert.deepEqual(counts, []);
-});
+  git("reset", "--hard", "HEAD^1");
 
-test("the recorded number of a counted rule follows each file down", () => {
-  const timer = { file: "a.ts", rule: "njpbs/raw-timer" };
-  const messages = (lint, count) =>
-    countFindings(lint, { "a.ts": { "njpbs/raw-timer": { count } } }).map(({ message }) => message);
-  assert.deepEqual(messages([timer], 1), []);
-  assert.match(messages([timer], 2)[0], /^a\.ts: 1 found, 2 recorded\. Run npx eslint --prune-suppressions a\.ts/);
-  assert.match(messages([timer, timer], 1)[0], /^a\.ts: 2 found, 1 recorded\. Remove the new one\./);
-  assert.match(messages([], 1)[0], /^a\.ts: 0 found, 1 recorded\./);
+  // An old timer can go or move. A new one fails, also when the change removes an old one from the same file.
+  const timers = (...calls) => write("wait.cjs", `${calls.join("\n")}\n`);
+  timers("setTimeout(exports.one, 5);", "exports.a = 1;", "setTimeout(exports.two, 5);");
+  write("package.json", "{}\n");
+  commit();
+  execFileSync("git", ["checkout", "-q", "--detach", git("rev-parse", "HEAD").toString().trim()], { cwd: baseline });
+  for (const [calls, added] of [
+    [["exports.a = 1;", "setTimeout(exports.two, 5);"], []],
+    [["setTimeout(exports.two, 5);", "exports.a = 1;", "exports.b = 2;", "  setTimeout(exports.one, 5);"], []],
+    [["exports.a = 1;", "setTimeout(exports.two, 5);", "exports.b = 2;", "setTimeout(exports.three, 5);"], [4]],
+  ]) {
+    timers(...calls);
+    commit();
+    assert.equal(report().status, added.length ? 1 : 0);
+    const found = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8")).lint;
+    assert.deepEqual(found.filter(({ rule }) => rule === "njpbs/raw-timer").map(({ line }) => line), added);
+    git("reset", "--hard", "HEAD^1");
+  }
 });
 
 test("a comment that records history is a finding, and a fact or an example is not", () => {
   const { Linter } = createRequire(new URL("../../site/package.json", import.meta.url))("eslint");
   const found = (code) =>
-    new Linter().verify(code, countedRules, "a.js").map(({ line, message }) => [line, message.split('" in a')[0].slice(1)]);
+    new Linter().verify(code, healthRules, "a.js").map(({ line, message }) => [line, message.split('" in a')[0].slice(1)]);
   assert.deepEqual(found("// Waits for the lock (#1234).\nrun(); /* Coordinator ruling */"),
     [[1, "#1234"], [2, "Coordinator ruling"]]);
   assert.deepEqual(found("/**\n * The dev release stopped on Dec.\n * 1, 2026.\n */\n// Checked 2026-12-01\n"),

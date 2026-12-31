@@ -1,7 +1,5 @@
 // ESLint rule: a new raw timer fails the code health check. It stops a guessed wait that acts too early
-// or too late and is then copied. eslint-suppressions.json records the timers each file still has, and
-// .github/scripts/report-code-health.mjs keeps those numbers going down. Delete the file when it is empty, and
-// this rule on the owner's word.
+// or too late and is then copied. An old timer can stay until its line changes.
 //
 // The rule counts each use of setTimeout, setInterval or an import of the timers modules, and each call of a
 // function named sleep or delay. It does not see a local wrapper with another name, a shell sleep, or
@@ -20,8 +18,8 @@ const EXCEPTIONS = [
   ],
 ];
 
-const MESSAGE = [
-  "Raw timer. Wait on a signal instead: readBackWrite (scripts/lib/provider-call.mjs) in scripts,",
+const ADVICE = [
+  "is a raw timer. Wait on a signal instead: readBackWrite (scripts/lib/provider-call.mjs) in scripts,",
   "onSnapshot, whenItsTurn or focusAfterReply (admin/src/lib) in Admin, a document trigger in Functions.",
   "Only a typing debounce, a pause between two checks in a helper or a time that a person chose can stay:",
   "add one line to EXCEPTIONS in scripts/lib/raw-timers.mjs.",
@@ -90,7 +88,7 @@ export const rawTimer = {
           const line = sourceCode.lines[node.loc.start.line - 1];
           const exception = unused.findIndex(([, code]) => line.includes(code));
           if (exception >= 0) unused.splice(exception, 1);
-          else context.report({ node, message: MESSAGE });
+          else context.report({ node, message: `"${line.trim()}" ${ADVICE}` });
         }
         // The parts of an Astro page are linted one by one, so no part can tell that an exception is unused.
         if (file.endsWith(".astro")) return;
