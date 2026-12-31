@@ -78,7 +78,7 @@ describe("isolated development smoke target", () => {
     const result = await runCmsFunctionSmoke({ environment: "development", request });
     expect(result.checked).toBe(calls.length);
     // The release runs this before the Admin deploys, so a broken live Admin cannot stop its own repair.
-    expect(calls.filter(url => url.startsWith("https://dev-admin.example.org"))).toEqual([]);
+    expect(calls.map(url => new URL(url).origin)).not.toContain("https://dev-admin.example.org");
     for (const url of calls) expect(url).not.toMatch(/https:\/\/(?:cms-api|admin)\.njpbs\.org|njpbs-site\.cloudfunctions/);
     const endpoints = new Set(calls.map(url => new URL(url).pathname.slice(1)));
     for (const name of DEVELOPMENT_SMOKE_FUNCTION_NAMES.filter(name => !name.startsWith("on"))) expect(endpoints.has(name), name).toBe(true);
