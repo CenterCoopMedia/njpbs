@@ -2,7 +2,7 @@ import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import artifactModule from "../../functions/lib/cms-publish-artifact.js";
+import { bindQueueArtifact } from "../helpers/queue-artifact.js";
 import writebackModule from
   "../../functions/lib/cms-public-deployment-writeback.js";
 import coordinatorModule from
@@ -33,7 +33,6 @@ const DEPLOYMENT_ID = "44444444-4444-4444-8444-444444444444";
 const ARTIFACT_DIGEST = "b".repeat(64);
 const PUBLICATION_RECEIPT_DIGEST = "c".repeat(64);
 
-const { reserveCmsPublishArtifact } = artifactModule;
 const {
   recordCmsPublishArtifactInclusion,
   settleCmsPublishQueueFromPublicDeployment,
@@ -113,13 +112,12 @@ describe("CMS publication Firebase runtime composition", () => {
         claimedAt: firebaseAdminRuntime.Timestamp.fromMillis(1_787_000_001_000),
       },
     });
-    const artifactBuild = await reserveCmsPublishArtifact({
+    await bindQueueArtifact({
       firestore: db,
       queueId: QUEUE_ID,
       buildBatchId: BUILD_BATCH_ID,
       commitSha: COMMIT_SHA,
     });
-    expect(artifactBuild).not.toBeNull();
     const { batch } = await reservePublicBuildBatch({
       firestore: db,
       buildBatchId: BUILD_BATCH_ID,

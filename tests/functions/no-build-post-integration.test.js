@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import coordinator from "../../functions/lib/public-deployment-coordinator.js";
-import artifactOwner from "../../functions/lib/cms-publish-artifact.js";
+import { bindQueueArtifact } from "../helpers/queue-artifact.js";
 import writeback from "../../functions/lib/cms-public-deployment-writeback.js";
 import staticReturn from "../../functions/lib/no-build-post-static-return.js";
 import { createPublicArtifactInventoryReceipt } from "../../site/src/lib/public-artifact-inventory";
@@ -1985,7 +1985,7 @@ async function prepareStaticReturn({ queueId = "11111111111111111111", returnPos
   ordinary = false, workerVersionId = "33333333-3333-4333-8333-333333333333" } = {}) {
   const buildBatchId = `cms-${queueId}`;
   if (enqueue) await seedRetainedBaselineQueue({ queueId, commitSha, returnPostId: ordinary ? undefined : returnPostId });
-  await artifactOwner.reserveCmsPublishArtifact({ firestore: db, queueId, buildBatchId, commitSha });
+  await bindQueueArtifact({ firestore: db, queueId, buildBatchId, commitSha });
   const batchRef = db.doc(`system/publicDeployment/buildBatches/${buildBatchId}`);
   const batch = (await batchRef.get()).data();
   const document = await current();

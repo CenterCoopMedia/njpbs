@@ -1,12 +1,12 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
+import { bindQueueArtifact } from "../helpers/queue-artifact.js";
 import artifactModule from "../../functions/lib/cms-publish-artifact.js";
 
 const admin = adminPkg;
 const {
   queueIncludesArtifact,
-  reserveCmsPublishArtifact,
   timestampParts,
 } = artifactModule;
 const PROJECT = "demo-njpbs";
@@ -53,7 +53,7 @@ function receipt(artifact, artifacts = [
   };
 }
 
-describe("CMS publish artifact reservation", () => {
+describe("CMS publish artifact cutoff", () => {
   it("preserves the reservation's sub-millisecond cutoff precision", () => {
     const cutoff = new admin.firestore.Timestamp(1_755_792_000, 456_789_000);
 
@@ -61,82 +61,6 @@ describe("CMS publish artifact reservation", () => {
       seconds: 1_755_792_000,
       nanoseconds: 456_789_000,
     });
-  });
-
-  it("binds one queue to one monotonic cutoff and source", async () => {
-    const queueRef = db.collection("cmsPublishQueue").doc(QUEUE_ID);
-    await queueRef.set({
-      status: "publishing",
-      changes: [{ collection: "cmsPages", id: "watch", sourceVersion: 4 }],
-    });
-
-    const first = await reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      commitSha: COMMIT_SHA,
-    });
-    const second = await reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      commitSha: COMMIT_SHA,
-    });
-
-    expect(second).toEqual(first);
-    expect((await queueRef.get()).data().artifactBuild).toEqual(first);
-    expect(
-      (
-        await db
-          .collection("system/publicDeployment/buildBatches")
-          .doc(QUEUE_ID)
-          .get()
-      ).data(),
-    ).toMatchObject({
-      status: "reserved",
-      buildBatchId: QUEUE_ID,
-      generation: 1,
-      commitSha: COMMIT_SHA,
-    });
-  });
-
-  it("treats an already successful queue as an idempotent no-op", async () => {
-    const queueRef = db.collection("cmsPublishQueue").doc(QUEUE_ID);
-    await queueRef.set({ status: "success", changes: [] });
-    await expect(reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      buildBatchId: `${QUEUE_ID}-2`,
-      commitSha: COMMIT_SHA,
-    })).resolves.toBeNull();
-    expect(
-      await db
-        .collection("system/publicDeployment/buildBatches")
-        .doc(`${QUEUE_ID}-2`)
-        .get(),
-    ).toMatchObject({ exists: false });
-  });
-
-  it("refuses a concurrent artifact or unknown queue state", async () => {
-    const queueRef = db.collection("cmsPublishQueue").doc(QUEUE_ID);
-    await queueRef.set({ status: "publishing", changes: [] });
-    await reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      buildBatchId: `${QUEUE_ID}-1`,
-      commitSha: COMMIT_SHA,
-    });
-    await expect(reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      buildBatchId: `${QUEUE_ID}-2`,
-      commitSha: COMMIT_SHA,
-    })).rejects.toThrow(/another artifact/);
-    await queueRef.update({ status: "unknown" });
-    await expect(reserveCmsPublishArtifact({
-      firestore: db,
-      queueId: QUEUE_ID,
-      buildBatchId: `${QUEUE_ID}-3`,
-      commitSha: COMMIT_SHA,
-    })).rejects.toThrow(/already unknown/);
   });
 });
 
@@ -147,7 +71,7 @@ describe("queue-to-artifact receipt binding", () => {
       status: "publishing",
       changes: [{ collection: "cmsPages", id: "watch", sourceVersion: 4 }],
     });
-    const artifact = await reserveCmsPublishArtifact({
+    const artifact = await bindQueueArtifact({
       firestore: db,
       queueId: QUEUE_ID,
       commitSha: COMMIT_SHA,

@@ -1,7 +1,5 @@
 "use strict";
 
-const { assertPublicationOwner, assertRuntimeSource } = require("./publication-runtime-owner");
-const { reservePublicBuildBatch } = require("./public-deployment-coordinator");
 const { addressedPublishChanges } = require("./publish-build-state");
 
 function timestampParts(value) {
@@ -19,105 +17,6 @@ function timestampParts(value) {
     seconds: value.seconds,
     nanoseconds: value.nanoseconds,
   };
-}
-
-function sameTimestamp(left, right) {
-  const leftParts = timestampParts(left);
-  const rightParts = timestampParts(right);
-  return Boolean(
-    leftParts &&
-    rightParts &&
-    leftParts.seconds === rightParts.seconds &&
-    leftParts.nanoseconds === rightParts.nanoseconds,
-  );
-}
-
-function queueArtifactBuild(batch) {
-  return Object.freeze({
-    buildBatchId: batch.buildBatchId,
-    generation: batch.generation,
-    commitSha: batch.commitSha,
-    cutoffAt: batch.cutoffAt,
-  });
-}
-
-function sameQueueArtifactBuild(left, right) {
-  return Boolean(
-    left &&
-    left.buildBatchId === right.buildBatchId &&
-    left.generation === right.generation &&
-    left.commitSha === right.commitSha &&
-    sameTimestamp(left.cutoffAt, right.cutoffAt),
-  );
-}
-
-async function reserveCmsPublishArtifact({ firestore, queueId, buildBatchId = queueId, commitSha, runtime, target }) {
-  const queueRef = firestore.collection("cmsPublishQueue").doc(queueId);
-  const initialQueue = await queueRef.get();
-  if (!initialQueue.exists) {
-    throw new Error(`Publish queue ${queueId} was not found`);
-  }
-  const executor = runtime ?? { owner: "node-compute", release: commitSha };
-  assertRuntimeSource(executor, commitSha);
-  assertPublicationOwner(initialQueue.data(), executor);
-  if (initialQueue.data().status === "success") return null;
-  if (!["pending", "publishing", "public_unconfirmed", "failed", "cancelled"].includes(initialQueue.data().status)) {
-    throw new Error(`Publish queue ${queueId} is already ${String(initialQueue.data().status)}`);
-  }
-
-  const { batch } = await reservePublicBuildBatch({
-    firestore,
-    buildBatchId,
-    commitSha,
-    staticPostQueueId: queueId,
-    runtime,
-    target,
-  });
-  const artifactBuild = queueArtifactBuild(batch);
-
-  const result = await firestore.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(queueRef);
-    if (!snapshot.exists) {
-      throw new Error(`Publish queue ${queueId} was not found`);
-    }
-    const queue = snapshot.data();
-    assertPublicationOwner(queue, executor);
-    if (queue.status === "success") return "settled";
-    if (!["pending", "publishing", "public_unconfirmed", "failed", "cancelled"].includes(queue.status)) {
-      throw new Error(`Publish queue ${queueId} is already ${String(queue.status)}`);
-    }
-    if (queue.artifactBuild !== undefined) {
-      if (sameQueueArtifactBuild(queue.artifactBuild, artifactBuild)) {
-        return "bound";
-      }
-      if (queue.status === "pending" || queue.status === "publishing") {
-        throw new Error(`Publish queue ${queueId} belongs to another artifact`);
-      }
-      if (queue.status === "public_unconfirmed") {
-        if (queue.artifactBuildRollback !== undefined) {
-          throw new Error(`Publish queue ${queueId} already has an artifact retry`);
-        }
-        transaction.update(queueRef, {
-          artifactBuild,
-          artifactBuildRollback: {
-            artifactBuild: queue.artifactBuild,
-            completedAt: queue.completedAt ?? null,
-            deploymentClaim: queue.deploymentClaim ?? null,
-          },
-          completedAt: null,
-          status: "publishing",
-        });
-        return "bound";
-      }
-    }
-    if (queue.status === "public_unconfirmed") {
-      throw new Error(`Publish queue ${queueId} has no deployed artifact to retry`);
-    }
-    transaction.update(queueRef, { artifactBuild });
-    return "bound";
-  });
-
-  return result === "settled" ? null : artifactBuild;
 }
 
 function receiptTimestamp(value) {
@@ -185,7 +84,5 @@ function queueIncludesArtifact(queue, receipt) {
 
 module.exports = {
   queueIncludesArtifact,
-  reserveCmsPublishArtifact,
-  sameQueueArtifactBuild,
   timestampParts,
 };

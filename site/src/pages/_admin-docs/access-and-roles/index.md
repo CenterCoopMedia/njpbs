@@ -101,7 +101,7 @@ includes everything in the level above it in this table.
 | Level | Adds | Cannot |
 | --- | --- | --- |
 | Viewer | Read the guide and staff content, browse shared media, comment, file problem reports and read their own reports. | Change content or upload media. |
-| Contributor | Draft, preview and submit their own work. Upload and manage media. | Publish, or edit another person's work. |
+| Contributor | Draft and preview their own work. Upload and manage media. | Publish, or edit another person's work. |
 | Editor | Edit anyone's content, including Home, and review submissions. | Publish, withdraw or delete content. |
 | Publisher | Publish, withdraw and delete content. Approve datasets that public pages use. | Change administrative settings or staff access. |
 | Admin | Manage settings, the schedule and staff profiles. Read the staff directory, member records, Analytics and Activity. | Give access, approve account requests or deactivate accounts. |
