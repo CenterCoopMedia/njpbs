@@ -285,4 +285,13 @@ describe("provider call rule", () => {
     expect(permanentFailure("gh: API rate limit exceeded (HTTP 403)")).toBeNull();
     expect(permanentFailure("gh: Resource not accessible by integration (HTTP 403)")).toBe("request");
   });
+
+  it.each([
+    ["build", "functions predeploy error: Command terminated with non-zero exit code 2"],
+    ["config", "Error: Failed to load function definition from source"],
+    ["config", "Request to https://cloudscheduler.googleapis.com/v1/projects/p/jobs/j had HTTP Error: 400, URL cannot be empty"],
+    ["permission", "had HTTP Error: 403, Permission denied"],
+  ])("ends on a permanent %s failure beside a transient one", (kind, line) => {
+    expect(permanentFailure(`had HTTP Error: 503, unavailable\n${line}\n`)).toBe(kind);
+  });
 });

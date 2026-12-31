@@ -85,7 +85,6 @@ export const RECEIPT_INPUT_PATHS = Object.freeze({
     "cms-api/package.json",
     "firebase.json",
     ".firebaserc",
-    "scripts/deploy-cms-function-batches.mjs",
     "scripts/lib/functions-deploy-inventory.mjs",
     "scripts/lib/provider-call.mjs",
     "scripts/lib/functions-base-image.mjs",
@@ -1713,6 +1712,21 @@ export async function readConsistentRendererApplication(fetchFn, account, token,
   }
 }
 
+export async function listPages(request, url, field) {
+  const values = [];
+  let pageToken;
+  const seen = new Set();
+  do {
+    const page = await request(url, pageToken);
+    if (!Array.isArray(page[field] ?? [])) fail("Invalid deployment inventory");
+    values.push(...(page[field] ?? []));
+    pageToken = page.nextPageToken;
+    if (pageToken && seen.has(pageToken)) fail("Repeated deployment inventory page");
+    seen.add(pageToken);
+  } while (pageToken);
+  return values;
+}
+
 export async function collectLiveIdentities(component, deps = {}) {
   requireComponent(component);
   if (component === "functions") {
@@ -1723,7 +1737,7 @@ export async function collectLiveIdentities(component, deps = {}) {
         const require = createRequire(import.meta.url);
         const { GoogleAuth } = require("google-auth-library");
         const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-        const { listPages, requestDeploymentInventory } = await import("../deploy-cms-function-batches.mjs");
+        const { requestDeploymentInventory } = await import("./functions-deploy-inventory.mjs");
         const request = async (url, pageToken) => {
           try {
             return await requestDeploymentInventory(client, url, pageToken);

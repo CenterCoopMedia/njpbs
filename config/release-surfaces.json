@@ -1058,7 +1058,6 @@
     {"id":"cms-deployment-candidate","kind":"deploy","sources":["scripts/lib/cms-component-receipt.mjs"],"states":["absent","candidate","verified","reader_committed"]},
     {"id":"cms-release-planner","kind":"deploy","sources":["scripts/lib/cms-release-plan.mjs"],"states":["abort","full","selective_functions","paired_renderer","unchanged"]},
     {"id":"cms-api-release-planner","kind":"deploy","sources":["scripts/lib/cms-release-plan.mjs"],"states":["abort","deploy","skip"]},
-    {"id":"cms-function-batch","kind":"deploy","sources":["scripts/deploy-cms-function-batches.mjs"],"states":["ready","deploying","retryable","confirmed","unconfirmed"]},
     {"id":"reports-status","kind":"app","sources":["functions/bug-report-delivery.js","functions/bug-report-triage.js","functions/lib/bug-report-contract.js"],"states":["open","acknowledged","in_progress","blocked","resolved","dismissed"]},
     {"id":"reports-delivery","kind":"app","sources":["functions/bug-report-delivery.js","functions/bug-report-triage.js"],"states":["pending","sending","delivered","unknown","terminal_failed","suppressed","blocked_unknown"]},
     {"id":"reports-delivery-run","kind":"app","sources":["functions/bug-report-delivery.js"],"states":["idle","running","wake_pending","expired"]},

@@ -314,22 +314,15 @@ lease, tier or lifecycle authority.
 
 ## Function deployment and retirement
 
-[deploy-cms-function-batches.mjs](../../scripts/deploy-cms-function-batches.mjs)
-deploys all selected exports in one Firebase invocation. The CLI updates up to
-40 functions at a time and retries quota (429) refusals itself. The script keeps
-no-deletion manifests before every attempt, complete intended export inventory
-and final scheduler/readiness smoke; the inventory and scheduler checks catch a
-run that reports success without updating every export. When the provider answers an update
-without its service ("please re-deploy your functions"), Cloud Scheduler's 400
-for the empty URL of a failed export is retried once for that export. Every other
-400 is final. Known Cloud Build
-`EXPIRED` failures and exact refused Cloud Run invoker-policy reads permit
-bounded retry of only the named failed exports after ten seconds, up to two
-retries. Require one allowed diagnostic per failed name with no other error
-class. Incomplete/unknown failure lists, other faults or missing Deploy complete
-confirmation fail the step after the CLI finishes the whole set. Exports that
-updated remain live, failed exports keep old revisions and the release stays
-mixed. A rerun recomputes the targets and deploys the full selection again.
+The `firebase` step of `deploy-cms.mjs` deploys the exports whose code or runtime
+inputs differ from their live deploy, by name, in one Firebase invocation
+([cms-firebase-deploy.mjs](../../scripts/lib/cms-firebase-deploy.mjs)). When a
+provider limit stops part of it, the step deploys only the Functions that are
+left. It never deletes a Function: before a deploy with `--force`, it compares the
+named exports with the live inventory. After the deploy, each export must be
+`ACTIVE` with an on-deploy base image. Exports that updated stay live when another
+export fails, and a rerun selects again what still differs. No step checks the
+Cloud Scheduler jobs that Firebase writes.
 
 Function deletion is never simply live-minus-target. The retirement table admits
 only reviewed predecessor exports from the completed receipt that the current

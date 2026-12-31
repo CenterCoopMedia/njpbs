@@ -143,10 +143,6 @@ export function loadFunctionSource(projectId, root = new URL("../../", import.me
   return createRequire(import.meta.url)(fileURLToPath(new URL(`functions/${entry}`, root)));
 }
 
-export function loadFunctionDeployManifest(names, projectId, root = new URL("../../", import.meta.url)) {
-  return functionDeployManifest(names, loadFunctionSource(projectId, root));
-}
-
 function assertSameFunctionTrigger(source, live, projectId) {
   if (source.eventType !== live.eventType)
     throw new FunctionsDeployInventoryError("Functions deployment would change a live trigger type");
