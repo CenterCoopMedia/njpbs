@@ -182,7 +182,7 @@ export async function readIndexInventory(read) {
 const indexName = ({ collectionGroup, queryScope = "COLLECTION", fields }) =>
   `${collectionGroup} (${fields.map(({ fieldPath, order, arrayConfig }) => `${fieldPath} ${order ?? arrayConfig}`).join(", ")}) ${queryScope}`;
 
-/** A query that only this index can answer: its ordered fields, and its array field as a filter. */
+/** A query that needs this index: its ordered fields, and its array field as a filter. */
 export function indexQuery({ collectionGroup, queryScope = "COLLECTION", fields }) {
   const ordered = fields.filter(({ order }) => order);
   const arrays = fields.filter(({ arrayConfig }) => arrayConfig === "CONTAINS");
