@@ -73,18 +73,15 @@ describe("isolated development smoke target", () => {
     const calls = [];
     const request = async (url, init = {}) => {
       calls.push(url);
-      // The caller's Access service token admits the dev Admin shell.
-      return new URL(url).origin === "https://dev-admin.example.org" ? new Response(null, { status: 200 }) : devResponse(url, init);
+      return devResponse(url, init);
     };
     const result = await runCmsFunctionSmoke({ environment: "development", request });
     expect(result.checked).toBe(calls.length);
-    expect(calls.at(-1)).toBe("https://dev-admin.example.org");
+    // The release runs this before the Admin deploys, so a broken live Admin cannot stop its own repair.
+    expect(calls.filter(url => url.startsWith("https://dev-admin.example.org"))).toEqual([]);
     for (const url of calls) expect(url).not.toMatch(/https:\/\/(?:cms-api|admin)\.njpbs\.org|njpbs-site\.cloudfunctions/);
     const endpoints = new Set(calls.map(url => new URL(url).pathname.slice(1)));
     for (const name of DEVELOPMENT_SMOKE_FUNCTION_NAMES.filter(name => !name.startsWith("on"))) expect(endpoints.has(name), name).toBe(true);
-  });
-  it("fails the development entry when the dev Admin is not admitted", async () => {
-    await expect(runCmsFunctionSmoke({ environment: "development", request: devResponse })).rejects.toThrow("Admin authentication shell");
   });
   it.each([
     { baseUrl: "https://api.example.org" },
