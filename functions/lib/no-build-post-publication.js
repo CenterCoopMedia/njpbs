@@ -154,11 +154,6 @@ function unsupportedSnapshotReason(document) {
 function supportedSnapshot(document) {
   return unsupportedSnapshotReason(document) === null;
 }
-/** The reason is the answer staff see instead of a generic unavailability message. */
-function refuseWithReason({ owned, fallback, reason }) {
-  if (!owned && fallback) fallback.reason = reason;
-  throw refusal(reason);
-}
 // Owners can share media in a catalog. Keep the paired snapshots and the
 // replacement fence inside this transaction, including reads still in flight.
 function createPostMediaReader(firestore, transaction) {
@@ -297,7 +292,6 @@ async function prepareNoBuildPostPublication({
   queueRef,
   actor,
   config,
-  fallback,
   target,
   electionResultsRefresh,
   videoReplacementRefresh,
@@ -380,9 +374,7 @@ async function prepareNoBuildPostPublication({
       ((await supportsPostMediaInTransaction(transaction, firestore, nextDocument, { accepting: true }))
         ? null
         : MEDIA_LIMIT_REASON);
-    if (reason) {
-      refuseWithReason({ owned, fallback, reason });
-    }
+    if (reason) throw refusal(reason);
   }
   const pointerRef = firestore.doc("system/publicDeployment");
   const pointer = assertPublicDeploymentPointer((await transaction.get(pointerRef)).data());
@@ -488,7 +480,7 @@ async function prepareNoBuildPostPublication({
   // A copied legacy Home card has no build-free refresh. An owned route cannot
   // silently switch transports or leave those copies stale.
   if (affectedHomeSections.some((section) => !section.refreshable)) {
-    refuseWithReason({ owned, fallback, reason: LEGACY_HOME_CARD_REASON });
+    refuse(LEGACY_HOME_CARD_REASON);
   }
   // An initialized complete context is a release prerequisite, not a constant
   // synthesized by the pilot. Every relevant producer advances it atomically.
@@ -1278,70 +1270,7 @@ function writeNoBuildCandidateActivation(
   }
 }
 
-async function assertNoBuildScheduleInTransaction({
-  firestore,
-  transaction,
-  collection,
-  documentId,
-  nextDocument,
-  firing = false,
-}) {
-  if (collection !== "cmsPosts" && !(collection === "cmsPages" && documentId === "home")) return;
-  if (collection === "cmsPages") {
-    for (const { state } of await listNoBuildPostOwners({ firestore, transaction })) {
-      await assertHomePilotExclusion(transaction, firestore, state, nextDocument?.published);
-    }
-    return;
-  }
-  const { state } = await readNoBuildPostOwner({ firestore, transaction, postId: documentId });
-  if (state?.mode === "static" && state.postId === documentId) {
-    if (firing) {
-      const pointer = assertPublicDeploymentPointer(
-        (await transaction.get(firestore.doc("system/publicDeployment"))).data(),
-      );
-      if (pointer.state !== "idle") {
-        // A lease is transient. Retain the due request for the next tick.
-        throw Object.assign(new Error("A public code release is in progress. Scheduled publication will retry."), {
-          status: 503,
-          scheduleDeferred: true,
-        });
-      }
-    }
-    return;
-  }
-  const config = await readNoBuildFamilyAdmission({ firestore, transaction });
-  if (!state?.operationId && !selectsNoBuildPost(config, documentId)) return;
-  if (nextDocument?.published?.metadata?.type !== "post") {
-    if (state?.operationId) refuse("A saved Post snapshot is required for instant scheduling.");
-    return;
-  }
-  if (!config.valid || !config.enabled) {
-    if (state?.operationId)
-      refuse("Build-free scheduling is unavailable. Keep this draft and try again when publication is ready.");
-    return;
-  }
-  // Prepare only. Scheduling must pass the same admission and dependency checks
-  // as immediate publication, without writing a public operation before it is due.
-  const prepared = await prepareNoBuildPostPublication({
-    firestore,
-    transaction,
-    collection,
-    documentId,
-    nextDocument: {
-      ...nextDocument,
-      version: nextDocument.published.sourceVersion,
-      status: "published",
-      publiclyVisible: true,
-    },
-    config,
-    queueRef: firestore.collection("cmsPublishQueue").doc(),
-    actor: { uid: "system:scheduler" },
-    validationOnly: true,
-  });
-  return prepared?.transport;
-}
 module.exports = {
-  assertNoBuildScheduleInTransaction,
   STATE_PATH,
   TRANSPORT,
   noBuildPostStateRef,

@@ -1,60 +1,144 @@
 "use strict";
-const { isSpanishPostSlug } = require("./post-slug-contract");
 
-function assertSpanishPostTransport(input, prepared) {
-  if (!prepared && isSpanishPostSlug(input.nextDocument?.published?.metadata?.slug)) {
-    throw Object.assign(new Error("Spanish editions need a public Post renderer that supports their routes."), {
-      status: 409,
-    });
+// Saves, scheduling, and withdrawals use one owner decision so each path
+// uses the same publication contract for an item. Each family owner keeps
+// its own record format and handles preparation and delivery for that format.
+
+const { buildFreeRefusalMessage } = require("./build-free-refusal");
+const admission = require("./no-build-family-admission");
+const { isSpanishPostSlug } = require("./post-slug-contract");
+const { publicPageDefinition } = require("./public-page-contract");
+const { SaveRejection } = require("./save-rejection");
+
+function publicationFamily({ collection, documentId, nextDocument }) {
+  if (collection === "cmsPages" && publicPageDefinition(documentId)) return "pages";
+  if (collection !== "cmsPosts") return null;
+  if (nextDocument?.type === "post") return "posts";
+  return require("./no-build-record-publication").recordFamily(nextDocument);
+}
+
+function publicationContract(input) {
+  const family = publicationFamily(input);
+  if (!family) return null;
+  if (family === "pages") {
+    const page = require("./no-build-page-publication");
+    return {
+      family,
+      transport: page.TRANSPORT,
+      read: require("./no-build-page-ownership").readNoBuildPageOwner,
+      selects: admission.selectsNoBuildPage,
+      prepare: page.prepareNoBuildPagePublication,
+    };
   }
+  if (family === "posts") {
+    const post = require("./no-build-post-publication");
+    return {
+      family,
+      transport: post.TRANSPORT,
+      read: require("./no-build-post-ownership").readNoBuildPostOwner,
+      selects: admission.selectsNoBuildPost,
+      prepare: post.prepareNoBuildPostPublication,
+    };
+  }
+  return {
+    family,
+    transport: require("./public-context-publication").TRANSPORT,
+    read: require("./no-build-record-ownership").readNoBuildRecordOwner,
+    selects: (config, id) => admission.selectsNoBuildRecord(config, family, id),
+    prepare: require("./no-build-record-publication").prepareNoBuildRecordPublication,
+  };
+}
+
+async function readScheduledPublicationOwner(input) {
+  const contract = publicationContract(input);
+  const refusal = () => buildFreeRefusalMessage({ collection: input.collection, document: input.nextDocument });
+  if (!contract) return { refusal: refusal() };
+  const { documentId, nextDocument } = input;
+  const [{ state }, config] = await Promise.all([
+    contract.read({ ...input, pageId: documentId, postId: documentId }),
+    admission.readNoBuildFamilyAdmission(input),
+  ]);
+  const retained = Boolean(contract.family === "posts" ? state?.operationId && state.mode !== "static" : state);
+  const accepted = nextDocument.scheduledPublicationTransport === contract.transport;
+  const selected = state?.mode !== "static" && contract.selects(config, documentId);
+  const requested = accepted || retained || (config.enabled && selected);
+  return {
+    family: contract.family,
+    transport: contract.transport,
+    config,
+    retained,
+    accepted,
+    selected,
+    requested,
+    refusal: requested ? undefined : refusal(),
+  };
 }
 
 async function prepareNoBuildContentPublication(input) {
-  await require("./content-link-directory").assertContentLinkCapacityInTransaction(input);
-  if (input.collection === "cmsPages") {
-    const page = await require("./no-build-page-publication").prepareNoBuildPagePublication(input);
-    // Unselected Home retains the existing Post placement exclusion. An owned
-    // Page never falls through to the serializer or a different family owner.
-    if (page) return page;
-    if (require("./dataset-dependencies").figureBlocks(input.nextDocument?.published).length) {
-      throw Object.assign(new Error("Data figures require the compiled Page publication owner."), { status: 409 });
-    }
+  const { collection, documentId, schedule = false, required = false, requirePageOwner, refusal } = input;
+  if (input.firing && (!input.config?.valid || !input.config.enabled)) {
+    throw Object.assign(new Error("Instant publication admission is unavailable. Scheduled publication will retry."), {
+      scheduleDeferred: true,
+    });
   }
-  const record = await require("./no-build-record-publication").prepareNoBuildRecordPublication(input);
-  if (record) return record;
-  const post = await require("./no-build-post-publication").prepareNoBuildPostPublication(input);
-  assertSpanishPostTransport(input, post);
-  if (!post && require("./dataset-dependencies").figureBlocks(input.nextDocument?.published).length) {
-    throw Object.assign(new Error("Data figures require the compiled Post publication owner."), { status: 409 });
-  }
-  return post;
-}
-async function assertNoBuildContentScheduleInTransaction(input) {
-  await require("./content-link-directory").assertContentLinkCapacityInTransaction({
-    ...input,
-    nextDocument: { ...input.nextDocument, status: "published", publiclyVisible: true },
-  });
-  if (input.collection === "cmsPages") {
-    const page = await require("./no-build-page-publication").assertNoBuildPageScheduleInTransaction(input);
-    if (page) return page;
-  }
-  if (input.collection === "cmsPosts" && require("./no-build-record-publication").recordFamily(input.nextDocument)) {
-    const record = await require("./no-build-record-publication").prepareNoBuildRecordPublication({
-      ...input,
-      nextDocument: {
+  const nextDocument = schedule
+    ? {
         ...input.nextDocument,
         version: input.nextDocument.published?.sourceVersion,
         status: "published",
         publiclyVisible: true,
-        publishAt: input.nextDocument.published?.publishedAt,
-      },
-      queueRef: input.firestore.collection("cmsPublishQueue").doc(),
-      actor: { uid: "system:scheduler" },
-    });
-    return record?.transport;
+      }
+    : input.nextDocument;
+  await require("./content-link-directory").assertContentLinkCapacityInTransaction({ ...input, nextDocument });
+  const contract = publicationContract(input);
+  if (schedule && contract?.family === "posts" && nextDocument.published?.metadata?.type !== "post") {
+    throw new SaveRejection(409, "A saved Post snapshot is required for instant scheduling.");
   }
-  const transport = await require("./no-build-post-publication").assertNoBuildScheduleInTransaction(input);
-  assertSpanishPostTransport(input, transport);
-  return transport;
+  if (collection === "cmsPosts" && (!contract || contract.family === "posts")) {
+    const { state } = await require("./no-build-record-ownership").readNoBuildRecordOwner(input);
+    if (state)
+      throw Object.assign(new Error("The accepted record kind cannot change."), {
+        status: 409,
+        code: "record_publication_unavailable",
+      });
+  }
+  const pageSchedule =
+    schedule && contract?.family === "pages"
+      ? (input.scheduleOwner ?? (await readScheduledPublicationOwner(input)))
+      : null;
+  const prepared =
+    !pageSchedule || pageSchedule.retained || pageSchedule.selected
+      ? await contract?.prepare({ ...input, nextDocument, validationOnly: schedule || input.validationOnly })
+      : null;
+  if (prepared && (!input.withdrawal || prepared.requiresPrimaryAdmission === false)) return prepared;
+
+  if (isSpanishPostSlug(nextDocument?.published?.metadata?.slug)) {
+    throw new SaveRejection(409, "Spanish editions need a public Post renderer that supports their routes.");
+  }
+  if (require("./dataset-dependencies").figureBlocks(nextDocument?.published).length) {
+    const noun = collection === "cmsPages" ? "Page" : "Post";
+    throw new SaveRejection(
+      409,
+      `The public site cannot show the data figures in this ${noun} yet. Remove the figures, or ask an administrator.`,
+    );
+  }
+  if (collection === "cmsPages" && documentId === "home") {
+    await require("./no-build-post-publication").prepareNoBuildPostPublication(input);
+  }
+  if (requirePageOwner)
+    throw new SaveRejection(409, "Home cannot be published right now. Keep this tab open and ask an administrator.");
+  if (required || schedule) {
+    throw new SaveRejection(
+      409,
+      buildFreeRefusalMessage({
+        collection,
+        document: nextDocument,
+        fallbackReason: refusal,
+        withdrawal: input.withdrawal,
+      }),
+    );
+  }
+  return null;
 }
-module.exports = { prepareNoBuildContentPublication, assertNoBuildContentScheduleInTransaction };
+
+module.exports = { prepareNoBuildContentPublication, readScheduledPublicationOwner };

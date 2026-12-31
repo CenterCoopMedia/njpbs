@@ -256,7 +256,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
               archived.publishBuildPending = true;
               archived.publishBuildQueueId = null;
             }
-            const noBuildFallback = {};
             const cardPublication =
               await require("./lib/no-build-library-card-publication").prepareLibraryCardPublication({
                 firestore,
@@ -279,7 +278,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
                   actor: user,
                   source,
                   config: deps.noBuildConfig,
-                  fallback: noBuildFallback,
                 })
               : null;
             if (withdrawalVersion && noBuildPublication?.requiresPrimaryAdmission !== false) {
@@ -287,7 +285,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
                 buildFreeRefusalMessage({
                   collection: "cmsPosts",
                   document: archived,
-                  fallbackReason: noBuildFallback.reason,
                   withdrawal: true,
                 }),
               );
