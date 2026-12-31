@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "kind": "fixed",
+  "title": "Check publication when you schedule a draft",
+  "body": "Boardwalk checks that the public site can publish your draft when you choose a time. If the site cannot publish the draft, Boardwalk keeps your work and tells you why.",
+  "prs": []
+}

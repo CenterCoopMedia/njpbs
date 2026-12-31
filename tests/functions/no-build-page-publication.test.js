@@ -15,6 +15,7 @@ import restoreRevision from "../../functions/restore-revision.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import pagePublication from "../../functions/lib/no-build-page-publication.js";
+import contentPublication from "../../functions/lib/no-build-content-publication.js";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import admission from "../../functions/lib/no-build-family-admission.js";
 import reconcile from "../../functions/lib/publish-reconcile.js";
@@ -84,6 +85,40 @@ beforeEach(async () => {
   await db.doc(ownership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 1,
     terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: sha } });
   await seedOwner();
+});
+
+describe("shared publication owner", () => {
+  it.each([
+    ["Post", "cmsPosts", "story", { type: "post" }, "posts", "post-no-build-v1", true],
+    ["Program", "cmsPosts", "program", { type: "program" }, "programs", "public-context-no-build-v1", true],
+    ["Event", "cmsPosts", "event", { type: "event" }, "events", "public-context-no-build-v1", true],
+    ["Page", "cmsPages", "contact", {}, "pages", "page-no-build-v1", true],
+    ["Home", "cmsPages", "home", {}, "pages", "page-no-build-v1", true],
+    ["unselected Page", "cmsPages", "about", {}, "pages", "page-no-build-v1", false],
+    ["already scheduled unselected Page", "cmsPages", "about", { scheduledPublicationTransport: "page-no-build-v1" }, "pages", "page-no-build-v1", true],
+    ["unsupported record", "cmsPosts", "newsletter", { type: "newsletter" }, undefined, undefined, undefined],
+  ])("selects the owner for %s", async (_label, collection, documentId, nextDocument, family, transport, requested) => {
+    await db.doc("system/noBuildPostAdmission").set({ ...config(true), families: {
+      posts: { mode: "all" }, programs: { mode: "all" }, events: { mode: "all" },
+      pages: { mode: "ids", ids: ["contact", "home"] },
+    } });
+    const owner = await db.runTransaction(transaction => contentPublication.readScheduledPublicationOwner({
+      firestore, transaction, collection, documentId, nextDocument,
+    }));
+    expect([owner.family, owner.transport, owner.requested]).toEqual([family, transport, requested]);
+  });
+
+  it.each([
+    ["Spanish alias", "cmsPosts", "story", { type: "post", slug: "es/story" }, [], /Spanish editions need/],
+    ["Post figure", "cmsPosts", "story", { type: "post", slug: "story" }, [{ id: "figure", type: "data_figure", visible: true, order: 0 }], /compiled Post publication owner/],
+    ["Home", "cmsPages", "home", {}, [], /Version 2 Home requires the Page publication owner/],
+    ["unselected Page", "cmsPages", "about", {}, [], /This Page has no build-free publication path/],
+  ])("refuses a schedule without an owner for %s", async (_label, collection, documentId, metadata, blocks, message) => {
+    const nextDocument = { type: metadata.type, published: { sourceVersion: 2, metadata, blocks } };
+    await expect(db.runTransaction(transaction => contentPublication.prepareNoBuildContentPublication({
+      firestore, transaction, collection, documentId, nextDocument, schedule: true, requirePageOwner: documentId === "home",
+    }))).rejects.toThrow(message);
+  });
 });
 
 describe("Page withdrawal acceptance and protected transport", () => {

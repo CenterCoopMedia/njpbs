@@ -13,14 +13,10 @@ const { CMS_EDGE_ORIGIN_SECRET } = require("./lib/cms-edge");
 const { resolveDatasetFiguresInTransaction } = require("./lib/dataset-dependencies");
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { DatasetError } = require("./lib/datasets");
-const { prepareNoBuildContentPublication } = require("./lib/no-build-content-publication");
-const { TRANSPORT } = require("./lib/no-build-post-publication");
-const { readNoBuildPageOwner } = require("./lib/no-build-page-ownership");
-const { publicPageDefinition } = require("./lib/public-page-contract");
-const { selectsNoBuildPage } = require("./lib/no-build-family-admission");
-const PAGE_TRANSPORT = "page-no-build-v1";
-const { readNoBuildFamilyAdmission, selectsNoBuildPost } = require("./lib/no-build-family-admission");
-const { readNoBuildPostOwner } = require("./lib/no-build-post-ownership");
+const {
+  prepareNoBuildContentPublication,
+  readScheduledPublicationOwner,
+} = require("./lib/no-build-content-publication");
 
 const { contentVersion } = require("./lib/content-version");
 
@@ -47,7 +43,6 @@ const {
 const { PUBLISH_BUILD_PENDING_FIELD, PUBLISH_BUILD_QUEUE_FIELD } = require("./lib/publish-build-state");
 const { parsePublishInstant: canonicalInstant } = require("./lib/publish-instant");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
-const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 const { withFrozenCredits } = require("./lib/story-credit-directory");
 const { PublicVideoError, withPublicVideos } = require("./lib/public-video");
 
@@ -258,58 +253,16 @@ function createScheduledPublishRunner(deps = {}) {
             const snapshot = await transaction.get(candidate.ref);
             if (!snapshot.exists) return null;
             const before = snapshot.data();
-            const isPost = candidate.collection === "cmsPosts" && before.type === "post";
-            const isPage = candidate.collection === "cmsPages" && Boolean(publicPageDefinition(candidate.ref.id));
-            const recordFamily =
-              candidate.collection === "cmsPosts"
-                ? require("./lib/no-build-record-publication").recordFamily(before)
-                : null;
             const malformedSchedule =
               candidate.kind === "scheduled" &&
               before.status === "scheduled" &&
               !before.deleted &&
               samePublishAtValue(before.publishAt, candidate.observedPublishAt) &&
               canonicalInstant(before.publishAt) === null;
-            const [owner, admission] =
-              (isPost || isPage || recordFamily) && !malformedSchedule
-                ? await Promise.all([
-                    isPage
-                      ? readNoBuildPageOwner({ firestore, transaction, pageId: candidate.ref.id })
-                      : recordFamily
-                        ? require("./lib/no-build-record-ownership").readNoBuildRecordOwner({
-                            firestore,
-                            transaction,
-                            documentId: candidate.ref.id,
-                          })
-                        : readNoBuildPostOwner({ firestore, transaction, postId: candidate.ref.id }),
-                    readNoBuildFamilyAdmission({ firestore, transaction }),
-                  ])
-                : [null, null];
-            const ownedFastPost = isPost && Boolean(owner?.state?.operationId && owner.state.mode !== "static");
-            const ownedFastRecord = Boolean(recordFamily && owner?.state);
-            const ownedFastPage = isPage && Boolean(owner?.state);
-            const fastRequested =
-              (recordFamily &&
-                (before.scheduledPublicationTransport === "public-context-no-build-v1" ||
-                  ownedFastRecord ||
-                  (admission?.valid &&
-                    admission.enabled &&
-                    require("./lib/no-build-family-admission").selectsNoBuildRecord(
-                      admission,
-                      recordFamily,
-                      candidate.ref.id,
-                    )))) ||
-              (isPost &&
-                (before.scheduledPublicationTransport === TRANSPORT ||
-                  ownedFastPost ||
-                  (owner?.state?.mode !== "static" &&
-                    admission?.valid &&
-                    admission.enabled &&
-                    selectsNoBuildPost(admission, candidate.ref.id)))) ||
-              (isPage &&
-                (before.scheduledPublicationTransport === PAGE_TRANSPORT ||
-                  ownedFastPage ||
-                  (admission?.valid && admission.enabled && selectsNoBuildPage(admission, candidate.ref.id))));
+            const input = { firestore, transaction, collection: candidate.collection, documentId: candidate.ref.id };
+            const owner = malformedSchedule
+              ? {}
+              : await readScheduledPublicationOwner({ ...input, nextDocument: before });
             // A pending publication keeps its own confirmation retry owner.
             if (isPendingBuild(before)) return null;
             // Read the clock again for this candidate, and again on every transaction
@@ -421,7 +374,7 @@ function createScheduledPublishRunner(deps = {}) {
             }
             if (!isDue(before, nowMilliseconds)) return null;
             const frozenMessage =
-              recordFamily && fastRequested
+              (owner.family === "programs" || owner.family === "events") && owner.requested
                 ? null
                 : await readFrozenLibraryPublicationMessage({
                     firestore,
@@ -431,14 +384,7 @@ function createScheduledPublishRunner(deps = {}) {
                     document: before,
                   });
             if (frozenMessage) return disposition(frozenMessage);
-            if (!fastRequested) {
-              const refusal = buildFreeRefusalMessage({
-                collection: candidate.collection,
-                documentId: candidate.ref.id,
-                document: before,
-              });
-              return disposition(refusal, refusal);
-            }
+            if (!owner.requested) return disposition(owner.refusal);
 
             try {
               // cmsPosts stores several record kinds; only "post" has published-
@@ -607,36 +553,17 @@ function createScheduledPublishRunner(deps = {}) {
                 throw error;
               }
               let noBuildPublication;
-              if (candidate.collection === "cmsPages")
-                await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
-                  firestore,
-                  transaction,
-                  pageId: candidate.ref.id,
-                  blocks: after.published?.blocks,
-                  scheduleCopy: after.published?.metadata?.scheduleCopy,
-                  publishing: true,
-                });
-              if (!admission.valid || !admission.enabled) {
-                throw Object.assign(
-                  new Error("Instant publication admission is unavailable. Scheduled publication will retry."),
-                  {
-                    scheduleDeferred: true,
-                  },
-                );
-              }
-              const noBuildFallback = {};
               try {
                 noBuildPublication = await prepareNoBuildContentPublication({
-                  firestore,
-                  transaction,
-                  collection: candidate.collection,
-                  documentId: candidate.ref.id,
+                  ...input,
                   nextDocument: after,
                   queueRef: postQueueRef,
                   actor: { uid: SCHEDULER_ACTOR },
                   source: "scheduler",
-                  config: admission,
-                  fallback: noBuildFallback,
+                  config: owner.config,
+                  required: true,
+                  firing: true,
+                  refusal: owner.accepted || owner.retained ? SCHEDULED_FAILURE_REASONS.noBuild : undefined,
                   pageScheduleCapture,
                 });
               } catch (error) {
@@ -650,27 +577,6 @@ function createScheduledPublishRunner(deps = {}) {
                 // The acceptance refusal already names the cause in staff words.
                 if (error.status === 409) throw new ScheduledCandidateRejection(error.message, error.message);
                 throw error;
-              }
-              if (!noBuildPublication) {
-                if (
-                  [TRANSPORT, PAGE_TRANSPORT, "public-context-no-build-v1"].includes(
-                    before.scheduledPublicationTransport,
-                  ) ||
-                  ownedFastPost ||
-                  ownedFastPage ||
-                  ownedFastRecord
-                ) {
-                  const reason = noBuildFallback.reason ?? SCHEDULED_FAILURE_REASONS.noBuild;
-                  throw new ScheduledCandidateRejection(reason, reason);
-                }
-                // No fast operation was accepted for this legacy schedule. Without
-                // the retired full build it has no path; say why in the failure.
-                const refusal = buildFreeRefusalMessage({
-                  collection: candidate.collection,
-                  document: after,
-                  fallbackReason: noBuildFallback.reason,
-                });
-                throw new ScheduledCandidateRejection(refusal, refusal);
               }
               after[PUBLISH_BUILD_QUEUE_FIELD] = noBuildPublication.contentQueueId;
               delete after.scheduledPublicationTransport;

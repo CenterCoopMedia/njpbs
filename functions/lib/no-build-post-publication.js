@@ -1278,70 +1278,7 @@ function writeNoBuildCandidateActivation(
   }
 }
 
-async function assertNoBuildScheduleInTransaction({
-  firestore,
-  transaction,
-  collection,
-  documentId,
-  nextDocument,
-  firing = false,
-}) {
-  if (collection !== "cmsPosts" && !(collection === "cmsPages" && documentId === "home")) return;
-  if (collection === "cmsPages") {
-    for (const { state } of await listNoBuildPostOwners({ firestore, transaction })) {
-      await assertHomePilotExclusion(transaction, firestore, state, nextDocument?.published);
-    }
-    return;
-  }
-  const { state } = await readNoBuildPostOwner({ firestore, transaction, postId: documentId });
-  if (state?.mode === "static" && state.postId === documentId) {
-    if (firing) {
-      const pointer = assertPublicDeploymentPointer(
-        (await transaction.get(firestore.doc("system/publicDeployment"))).data(),
-      );
-      if (pointer.state !== "idle") {
-        // A lease is transient. Retain the due request for the next tick.
-        throw Object.assign(new Error("A public code release is in progress. Scheduled publication will retry."), {
-          status: 503,
-          scheduleDeferred: true,
-        });
-      }
-    }
-    return;
-  }
-  const config = await readNoBuildFamilyAdmission({ firestore, transaction });
-  if (!state?.operationId && !selectsNoBuildPost(config, documentId)) return;
-  if (nextDocument?.published?.metadata?.type !== "post") {
-    if (state?.operationId) refuse("A saved Post snapshot is required for instant scheduling.");
-    return;
-  }
-  if (!config.valid || !config.enabled) {
-    if (state?.operationId)
-      refuse("Build-free scheduling is unavailable. Keep this draft and try again when publication is ready.");
-    return;
-  }
-  // Prepare only. Scheduling must pass the same admission and dependency checks
-  // as immediate publication, without writing a public operation before it is due.
-  const prepared = await prepareNoBuildPostPublication({
-    firestore,
-    transaction,
-    collection,
-    documentId,
-    nextDocument: {
-      ...nextDocument,
-      version: nextDocument.published.sourceVersion,
-      status: "published",
-      publiclyVisible: true,
-    },
-    config,
-    queueRef: firestore.collection("cmsPublishQueue").doc(),
-    actor: { uid: "system:scheduler" },
-    validationOnly: true,
-  });
-  return prepared?.transport;
-}
 module.exports = {
-  assertNoBuildScheduleInTransaction,
   STATE_PATH,
   TRANSPORT,
   noBuildPostStateRef,
