@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
 import { changedRules, deployFirebase, indexesAnswer, indexesUnchanged, indexQuery, newlyRetried, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { discoveryQueries } from "../../functions/lib/media-discovery-query.js";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -249,7 +250,7 @@ describe("Firestore index queries", () => {
     expect(waits).toEqual([5_000, 5_000]);
     expect(said).toEqual(["Firestore still builds 1 of 2 indexes: posts (tags CONTAINS, date DESCENDING) COLLECTION_GROUP", "Firestore answered a query on each of 2 indexes"]);
     expect(asked[0].orderBy).toEqual([{ field: { fieldPath: "state" }, direction: "ASCENDING" }, { field: { fieldPath: "expiresAt" }, direction: "DESCENDING" }]);
-    expect(asked[1]).toMatchObject({ from: [{ collectionId: "posts", allDescendants: true }], where: { fieldFilter: { field: { fieldPath: "tags" }, op: "ARRAY_CONTAINS" } } });
+    expect(asked[1]).toMatchObject({ from: [{ collectionId: "posts", allDescendants: true }], where: { compositeFilter: { filters: [{ fieldFilter: { field: { fieldPath: "tags" }, op: "ARRAY_CONTAINS" } }] } } });
   });
 
   it.each([
@@ -269,8 +270,24 @@ describe("Firestore index queries", () => {
     expect(waits).toEqual([2_000]);
   });
 
-  it("has a query for each index of the repository", async () => {
+  it("asks an index with an array field in the middle as the live media search does", () => {
+    const filters = [], sorted = [];
+    const recorder = { collection: () => recorder, select: () => recorder, limit: () => recorder,
+      where: (field, op) => { filters.push([field, { "==": "EQUAL", "array-contains": "ARRAY_CONTAINS" }[op]]); return recorder; },
+      orderBy: (field, direction) => { sorted.push([typeof field === "string" ? field : "__name__", direction === "asc" ? "ASCENDING" : "DESCENDING"]); return recorder; } };
+    discoveryQueries(recorder, { owners: null, kinds: null, terms: null, sort: "name", direction: "asc", limit: 1 });
     const { indexes: declared } = JSON.parse(readFileSync("firestore.indexes.json", "utf8"));
-    expect(declared.map(indexQuery).every(query => query.orderBy.length > 0)).toBe(true);
+    const search = declared.map(indexQuery).find(query => query.from[0].collectionId === "media_assets" &&
+      JSON.stringify(query.orderBy.map(row => [row.field.fieldPath, row.direction])) === JSON.stringify(sorted));
+    expect(search.where.compositeFilter.filters.map(({ fieldFilter }) => [fieldFilter.field.fieldPath, fieldFilter.op])).toEqual(filters);
+  });
+
+  it("has a query for each index of the repository, with no sort field before the array field", () => {
+    const { indexes: declared } = JSON.parse(readFileSync("firestore.indexes.json", "utf8"));
+    for (const entry of declared) {
+      const { where, orderBy } = indexQuery(entry), array = entry.fields.findIndex(field => field.arrayConfig);
+      expect(where?.compositeFilter.filters.length ?? 0).toBe(array + 1);
+      expect(orderBy).toHaveLength(entry.fields.length - array - 1);
+    }
   });
 });

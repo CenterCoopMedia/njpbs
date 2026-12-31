@@ -182,25 +182,26 @@ export async function readIndexInventory(read) {
 const indexName = ({ collectionGroup, queryScope = "COLLECTION", fields }) =>
   `${collectionGroup} (${fields.map(({ fieldPath, order, arrayConfig }) => `${fieldPath} ${order ?? arrayConfig}`).join(", ")}) ${queryScope}`;
 
-/** A query that needs this index: its ordered fields, and its array field as a filter. */
+/**
+ * A query for this index. Firestore uses an index with an array field only when each field before the array field
+ * is an equality filter; the fields after it are the sort order. An index without an array field is a sort order.
+ */
 export function indexQuery({ collectionGroup, queryScope = "COLLECTION", fields }) {
-  const ordered = fields.filter(({ order }) => order);
-  const arrays = fields.filter(({ arrayConfig }) => arrayConfig === "CONTAINS");
-  if (ordered.length + arrays.length !== fields.length || arrays.length > 1)
-    throw new Error("unsupported index fields");
+  const sortFrom = fields.findIndex(({ arrayConfig }) => arrayConfig) + 1;
+  const sorted = fields.slice(sortFrom);
+  if (sorted.some(({ order }) => !order)) throw new Error("unsupported index fields");
+  const filters = fields.slice(0, sortFrom).map(({ fieldPath, arrayConfig }) => ({
+    fieldFilter: {
+      field: { fieldPath },
+      op: arrayConfig ? "ARRAY_CONTAINS" : "EQUAL",
+      value: { stringValue: "__index_readiness__" },
+    },
+  }));
   return {
     from: [{ collectionId: collectionGroup, allDescendants: queryScope === "COLLECTION_GROUP" }],
     select: { fields: [{ fieldPath: "__name__" }] },
-    ...(arrays.length && {
-      where: {
-        fieldFilter: {
-          field: { fieldPath: arrays[0].fieldPath },
-          op: "ARRAY_CONTAINS",
-          value: { stringValue: "__index_readiness__" },
-        },
-      },
-    }),
-    orderBy: ordered.map(({ fieldPath, order }) => ({ field: { fieldPath }, direction: order })),
+    ...(filters.length && { where: { compositeFilter: { op: "AND", filters } } }),
+    orderBy: sorted.map(({ fieldPath, order }) => ({ field: { fieldPath }, direction: order })),
     limit: 1,
   };
 }
