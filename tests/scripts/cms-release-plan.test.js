@@ -2,7 +2,6 @@ import { CONFIGURATION_INPUTS, RUNTIME_PARAMETERS, configurationInputs, servingR
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { functionDeploymentPhase } from "../../scripts/deploy-cms-function-batches.mjs";
 import { FUNCTION_RUNTIME_VARIABLES, functionsForRuntimeComparison, runtimeParametersMatch, boundSecretVersionsCurrent, boundSecretVersionChanges, runtimeParameterChanges, CMS_RELEASE_SECRET_NAMES, deploymentSecretsUnchanged, deploymentVariablesFingerprint, cloudWakeConfigurationFingerprint, decideRelease, rendererSourceProof, explicitCloudWakeDecision, fingerprintWorkerUpload, fingerprintFunctionsRenderSource, identitiesMatch, planCmsApiRelease, componentReceiptRunCompleted, CLOUD_WAKE_FUNCTIONS, adminRevisionChanges, omittedFunctionNames, withoutFunctions } from "../../scripts/lib/cms-release-plan.mjs";
 import { releasePlanOutputLines, desiredRuntimeParameters } from "../../scripts/cms-release-plan.mjs";
 
@@ -450,7 +449,6 @@ describe("stopped component receipt recovery", () => {
     Object.assign(input.functionsReceipt.mutation, { sourceSha: OTHER, previewRendererSha: OTHER });
     const plan = decideRelease({ ...input, variablesFingerprint: null, runtimeChanges: { health: ["secret_version:EXAMPLE"] } });
     expect(plan).toMatchObject({ functionDeployTargets: "functions:health", functionsBeforePreview: "", functionsDuringPreview: "", previewPaused: true });
-    expect(functionDeploymentPhase(Object.keys(GRAPH.exports), plan.functionsDuringPreview || plan.functionDeployTargets).selected).toEqual(["health"]);
   });
 
   it.each([

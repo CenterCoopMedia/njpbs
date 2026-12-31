@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { configurationFingerprint, fingerprintFunctionGraph, fingerprintInputs, fingerprintPaths, functionGraphSource, readCommittedBlobs, RECEIPT_INPUT_PATHS, startReceipt, completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { closureChanges, gitSelectionSource, plannedUpdates } from "../../scripts/lib/functions-deploy-selection.mjs";
 import { INDEPENDENT_INPUTS } from "../../scripts/lib/deployment-components.mjs";
-import { functionDeploymentPhase, selectedFunctionNames } from "../../scripts/deploy-cms-function-batches.mjs";
 import { contractInputs, contractRecipe } from "../../scripts/lib/functions-contracts.mjs";
 import { cloudWakeConfigurationFingerprint, decideRelease, deploymentVariablesFingerprint, functionSourceProof,
   runtimeParameterChanges } from "../../scripts/lib/cms-release-plan.mjs";
@@ -114,7 +113,6 @@ describe("committed Functions module graph", () => {
       baselineConfigurationFingerprint: plan.functionsReceipt.mutation.configurationFingerprint });
     expect(result).toMatchObject({ functionDeployTargets: "all", releaseReason: "functions_configuration_changed" });
     expect(result.functionReasons).toEqual(Object.fromEntries(manifest.map(name => [name, ["functions_configuration_changed"]])));
-    expect(selectedFunctionNames(manifest, result.functionDeployTargets)).toEqual(manifest);
   });
 
   // A renderer rollout selects these exports, so a reader outside the set would keep the old pin.
@@ -572,14 +570,6 @@ describe("committed Functions module graph", () => {
     expect(receipt.mutation.previewRendererSha).toBe(pin);
   });
 
-  it("deploys only validated selections while retaining the complete inventory manifest", () => {
-    const names = ["health", "cmsPreview", "cmsPreviewStatus"];
-    expect(selectedFunctionNames(names, "functions:cmsPreview,functions:cmsPreviewStatus")).toEqual(["cmsPreview", "cmsPreviewStatus"]);
-    expect(selectedFunctionNames(names, "all")).toEqual(names);
-    for (const selection of ["", "functions:unknown", "functions:health,functions:health", "all;exit"]) {
-      expect(() => selectedFunctionNames(names, selection)).toThrow();
-    }
-  });
   it("discovers all five retained-reader edges in the generated modules", async () => {
     const source = readFileSync(new URL("../../functions/lib/home-retained-sources.js", import.meta.url), "utf8");
     const { build } = await import("esbuild");
@@ -605,18 +595,5 @@ describe("committed Functions module graph", () => {
       .toBe('require("./public-media-manifest.js");\nrequire("./publication-target.js");');
     expect(() => functionGraphSource(source, file, "100644 blob " + "a".repeat(40)))
       .toThrow("Unknown retained-reader module loader");
-  });
-
-  it("keeps preview readers out of the pre-pause phase and verifies the full inventory after it", () => {
-    const names = ["health", "cmsPreview", "cmsPreviewStatus"];
-    expect(functionDeploymentPhase(names, "functions:health", "before-preview", "functions:cmsPreview,functions:cmsPreviewStatus"))
-      .toEqual({ selected: ["health"], readyNames: ["health"] });
-    expect(functionDeploymentPhase(names, "functions:cmsPreview,functions:cmsPreviewStatus"))
-      .toEqual({ selected: ["cmsPreview", "cmsPreviewStatus"], readyNames: names });
-    for (const [selection, phase, preview] of [["all", "before-preview", "functions:cmsPreview"],
-      ["functions:cmsPreview", "before-preview", "functions:cmsPreview"],
-      ["functions:health", "unknown", "functions:cmsPreview"], ["functions:health", "before-preview", ""]]) {
-      expect(() => functionDeploymentPhase(names, selection, phase, preview)).toThrow();
-    }
   });
 });

@@ -417,7 +417,7 @@ it.each(["deploying", "reconciling"])(
     ).rejects.toMatchObject({ code: "page_reader_contract_unavailable" });
   },
 );
-// The scheduler's validation (no-build-page-publication.js assertNoBuildPageScheduleInTransaction) and publication itself.
+// The installed reader must support the Page during schedule validation and publication.
 const prepare = (validationOnly: boolean) =>
   db
     .runTransaction((transaction) =>

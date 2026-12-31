@@ -487,36 +487,6 @@ async function prepareNoBuildPagePublication({
   };
 }
 
-async function assertNoBuildPageScheduleInTransaction({
-  firestore,
-  transaction,
-  collection,
-  documentId,
-  nextDocument,
-  target,
-  pageScheduleCapture,
-}) {
-  if (collection !== "cmsPages" || !publicPageDefinition(documentId)) return;
-  if (!(await pagePublicationSelected({ firestore, transaction, documentId }))) return;
-  const prepared = await prepareNoBuildPagePublication({
-    firestore,
-    transaction,
-    collection,
-    documentId,
-    nextDocument: {
-      ...nextDocument,
-      version: nextDocument.published?.sourceVersion,
-      status: "published",
-      publiclyVisible: true,
-    },
-    queueRef: firestore.collection("cmsPublishQueue").doc(),
-    actor: { uid: "system:scheduler" },
-    target,
-    pageScheduleCapture,
-    validationOnly: true,
-  });
-  return prepared?.transport;
-}
 /** Called by an authorized publish/schedule caller before its write transaction.
  * Selection is repeated at acceptance; a changed selection cannot mint work. */
 async function capturePageScheduleForPublication({
@@ -564,5 +534,4 @@ module.exports = {
   pageAggregateOperationId,
   pagePublicationSelected,
   prepareNoBuildPagePublication,
-  assertNoBuildPageScheduleInTransaction,
 };

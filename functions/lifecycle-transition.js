@@ -16,7 +16,6 @@ const {
   prepareLibraryCardPublication,
   prepareLibraryCardRetry,
 } = require("./lib/no-build-library-card-publication");
-const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 
 const { contentVersion } = require("./lib/content-version");
 const { isSpanishEdition } = require("./lib/spanish-edition");
@@ -623,52 +622,25 @@ function createCmsTransitionContentHandler(deps = {}) {
           });
           if (frozenMessage) throw new LifecycleTransitionRejection(409, frozenMessage);
         }
-        const noBuildFallback = {};
-        const pageWithdrawal =
-          withdrawal && collection === "cmsPages"
-            ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
-                firestore,
-                transaction: tx,
-                collection,
-                documentId: id,
-                nextDocument: changed,
-                queueRef: firestore.collection("cmsPublishQueue").doc(),
-                actor: user,
-                source,
-                config: deps.noBuildConfig,
-              })
-            : null;
         if (withdrawal) {
           changed.publishBuildPending = true;
           changed.publishBuildQueueId = null;
         }
-        const noBuildPublication =
-          pageWithdrawal ??
-          (withdrawal
-            ? await prepareNoBuildContentPublication({
-                firestore,
-                transaction: tx,
-                collection,
-                documentId: id,
-                nextDocument: changed,
-                queueRef: firestore.collection("cmsPublishQueue").doc(),
-                actor: user,
-                source,
-                config: deps.noBuildConfig,
-                fallback: noBuildFallback,
-              })
-            : null);
-        if (withdrawal && !pageWithdrawal && noBuildPublication?.requiresPrimaryAdmission !== false) {
-          throw new LifecycleTransitionRejection(
-            409,
-            buildFreeRefusalMessage({
+        const noBuildPublication = withdrawal
+          ? await prepareNoBuildContentPublication({
+              firestore,
+              transaction: tx,
               collection,
-              document: changed,
-              fallbackReason: noBuildFallback.reason,
+              documentId: id,
+              nextDocument: changed,
+              queueRef: firestore.collection("cmsPublishQueue").doc(),
+              actor: user,
+              source,
+              config: deps.noBuildConfig,
+              required: true,
               withdrawal: true,
-            }),
-          );
-        }
+            })
+          : null;
         if (noBuildPublication) {
           changed.publishBuildQueueId = noBuildPublication.contentQueueId;
           publication = {

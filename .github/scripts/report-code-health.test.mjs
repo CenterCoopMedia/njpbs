@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { compare, newFindingLines, sourceLines, timerCountFindings } from "./report-code-health.mjs";
+import { healthRules } from "../../scripts/lib/health-rules.mjs";
+import { compare, newFindingLines, sourceLines } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -187,7 +189,6 @@ test("the report exits nonzero for a new lint or type error and saves the findin
 
   mkdirSync(join(candidate, "functions"), { recursive: true });
   git("init", "-q");
-  write("eslint-suppressions.json", "{}\n");
   write("existing.cjs", "exports.kept = 1;\nmodule.exports = existingUndefinedName;\n");
   const pair = (call) => `/**\n * @param {number} a\n * @param {number} b\n */\nconst f = (a, b) => a + b;\nconst x = "s";\nmodule.exports = ${call};\n`;
   write("functions/pair.js", pair("[f(1, x), f(1, 1)]"));
@@ -229,7 +230,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     git("reset", "--hard", "HEAD^1");
   }
 
-  // Each line marked "raw" is one timer. A disable comment and a raised number do not admit it.
+  // Each line marked "raw" is one timer. A disable comment does not admit it.
   write("timers.mts", [
     'import { setTimeout as pause } from "node:timers/promises";',
     "type Handle = ReturnType<typeof setTimeout>;",
@@ -253,34 +254,57 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     "export type Result = Parsed;",
     "",
   ].join("\n"));
-  write("eslint-suppressions.json", JSON.stringify({
-    "alias.cts": { "njpbs/raw-timer": { count: 1 } },
-    "page.astro": { "njpbs/raw-timer": { count: 2 } },
-    "timers.mts": { "njpbs/raw-timer": { count: 6 } },
-  }));
-  write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
+  write("page.astro", "---\nsetTimeout(() => {}, 5);\n---\n<!-- Issue #1234 --><script>\n  const wait: number = 5;\n  setTimeout(() => {}, wait);\n</script>\n");
   mkdirSync(join(candidate, "tests"));
   write("tests/wait.cjs", "setTimeout(() => {}, 5);\n");
   commit();
   assert.equal(report().status, 1);
-  const { lint, timers } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
+  const { lint } = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8"));
   assert.deepEqual(lint.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort(), [
     ...[1, 3].map((line) => `alias.cts:${line} @typescript-eslint/no-require-imports`),
     "alias.cts:4 njpbs/raw-timer",
-    ...[2, 6].map((line) => `page.astro:${line} njpbs/raw-timer`),
+    "page.astro:2 njpbs/raw-timer",
+    "page.astro:4 njpbs/history-comment",
+    "page.astro:6 njpbs/raw-timer",
     ...[10, 4, 5, 6, 7, 8].map((line) => `timers.mts:${line} njpbs/raw-timer`),
   ]);
-  assert.deepEqual(timers, []);
+  git("reset", "--hard", "HEAD^1");
+
+  // An old timer can go or move. A new one fails, also when the change removes an old one from the same file.
+  const timers = (...calls) => write("wait.cjs", `${calls.join("\n")}\n`);
+  timers("setTimeout(exports.one, 5);", "exports.a = 1;", "setTimeout(exports.two, 5);");
+  write("package.json", "{}\n");
+  commit();
+  execFileSync("git", ["checkout", "-q", "--detach", git("rev-parse", "HEAD").toString().trim()], { cwd: baseline });
+  for (const [calls, added] of [
+    [["exports.a = 1;", "setTimeout(exports.two, 5);"], []],
+    [["setTimeout(exports.two, 5);", "exports.a = 1;", "exports.b = 2;", "  setTimeout(exports.one, 5);"], []],
+    [["exports.a = 1;", "setTimeout(exports.two, 5);", "exports.b = 2;", "setTimeout(exports.three, 5);"], [4]],
+  ]) {
+    timers(...calls);
+    commit();
+    assert.equal(report().status, added.length ? 1 : 0);
+    const found = JSON.parse(readFileSync(join(output, "new-findings.json"), "utf8")).lint;
+    assert.deepEqual(found.filter(({ rule }) => rule === "njpbs/raw-timer").map(({ line }) => line), added);
+    git("reset", "--hard", "HEAD^1");
+  }
 });
 
-test("the recorded number of raw timers follows each file down", () => {
-  const timer = { file: "a.ts", rule: "njpbs/raw-timer" };
-  const messages = (lint, count) =>
-    timerCountFindings(lint, { "a.ts": { "njpbs/raw-timer": { count } } }).map(({ message }) => message);
-  assert.deepEqual(messages([timer], 1), []);
-  assert.match(messages([timer], 2)[0], /^a\.ts: 1 raw timers, 2 recorded\. Run npx eslint --prune-suppressions a\.ts/);
-  assert.match(messages([timer, timer], 1)[0], /^a\.ts: 2 raw timers, 1 recorded\. Remove the new one\./);
-  assert.match(messages([], 1)[0], /^a\.ts: 0 raw timers, 1 recorded\./);
+test("a comment that records history is a finding, and a fact or an example is not", () => {
+  const { Linter } = createRequire(new URL("../../site/package.json", import.meta.url))("eslint");
+  const found = (code) =>
+    new Linter().verify(code, healthRules, "a.js").map(({ line, message }) => [line, message.split('" in a')[0].slice(1)]);
+  assert.deepEqual(found("// Waits for the lock (#1234).\nrun(); /* Coordinator ruling */"),
+    [[1, "#1234"], [2, "Coordinator ruling"]]);
+  assert.deepEqual(found("/**\n * The dev release stopped on Dec.\n * 1, 2026.\n */\n// Checked 2026-12-01\n"),
+    [[2, "Dec. 1, 2026"], [5, "2026-12-01"]]);
+  assert.deepEqual(found("// See github.com/a/b/pull/7 for the review finding."),
+    [[1, "github.com/a/b/pull/7"], [1, "review finding"]]);
+  assert.deepEqual(found([
+    '// Shows "Aug 21, 2026" for a day. WNET ran it until July 1, 2011. A non-leap Feb 29 fails.',
+    "// The staff request waits. The color is #123456, and the entity is &#8217;.",
+    'const text = "#1234, Dec. 1, 2026";',
+  ].join("\n")), []);
 });
 
 test("names each new finding in one log line", () => {

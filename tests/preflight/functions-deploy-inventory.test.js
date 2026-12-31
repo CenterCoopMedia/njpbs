@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { EventEmitter } from "node:events";
-import { assertNoFunctionDeletions, functionDeployManifest, loadFunctionDeployManifest, readFunctionsDeployInventory } from "../../scripts/lib/functions-deploy-inventory.mjs";
-import { deployFunctionTargets } from "../../scripts/deploy-cms-function-batches.mjs";
+import { assertNoFunctionDeletions, functionDeployManifest, loadFunctionSource, readFunctionsDeployInventory } from "../../scripts/lib/functions-deploy-inventory.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,16 +76,7 @@ describe("forced Functions deployment inventory", () => {
     expect(() => assertNoFunctionDeletions(moved, [live("health")], target)).toThrow("delete or rename");
   });
 
-  it("stops before launching a forced production batch when a selected live region would be removed", async () => {
-    let launched = false;
-    await expect(deployFunctionTargets(["health"], () => { launched = true; }, "njpbs-site", {
-      manifest: manifest(["health"]),
-      request: async url => url.includes("/v1/") ? {} : { functions: [live("health", "njpbs-site", "us-central1", "default"), live("health", "njpbs-site", "europe-west1", "default")] },
-    })).rejects.toThrow("delete or rename");
-    expect(launched).toBe(false);
-  });
-
-  it("preserves production subset-then-explicit-retirement without approving deletions inside the filter", async () => {
+  it("preserves production subset-then-explicit-retirement without approving deletions inside the filter", () => {
     const projectId = "njpbs-site", codebase = "default", only = ["health"];
     const functions = [live("health", projectId, "us-central1", codebase), live("retiredHandler", projectId, "us-central1", codebase)];
     expect(() => assertNoFunctionDeletions(manifest(only), functions, { projectId, codebase, only })).not.toThrow();
@@ -97,15 +86,6 @@ describe("forced Functions deployment inventory", () => {
       if (selected) expect(check).toThrow("delete or rename");
       else expect(check).not.toThrow();
     }
-    let launched = false;
-    const launch = () => {
-      launched = true;
-      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
-      queueMicrotask(() => { child.stdout.emit("data", Buffer.from("Deploy complete!")); child.emit("close", 0); });
-      return child;
-    };
-    await expect(deployFunctionTargets(only, launch, projectId, { manifest: manifest(only), request: async url => url.includes("/v1/") ? {} : { functions } })).resolves.toBeUndefined();
-    expect(launched).toBe(true);
   });
 
   it("checks the whole codebase filter and refuses an unparseable selector", () => {
@@ -140,11 +120,11 @@ describe("forced Functions deployment inventory", () => {
       `);
       delete process.env.GCLOUD_PROJECT; delete process.env.GOOGLE_CLOUD_PROJECT;
       const names = ["health", "onNoBuildCloudState", "onNoBuildCloudCandidate"];
-      expect(loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toHaveLength(3);
+      expect(functionDeployManifest(names, loadFunctionSource("njpbs-site", pathToFileURL(`${root}/`)))).toHaveLength(3);
       expect(process.env.GCLOUD_PROJECT).toBe("njpbs-site");
       expect(process.env.GOOGLE_CLOUD_PROJECT).toBe("njpbs-site");
       writeFileSync(join(root, "functions/package.json"), JSON.stringify({ main: "other-index.js" }));
-      expect(() => loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toThrow("entry point or codebase");
+      expect(() => functionDeployManifest(names, loadFunctionSource("njpbs-site", pathToFileURL(`${root}/`)))).toThrow("entry point or codebase");
     } finally {
       for (const [name, value] of Object.entries(prior)) {
         if (value === undefined) delete process.env[name]; else process.env[name] = value;

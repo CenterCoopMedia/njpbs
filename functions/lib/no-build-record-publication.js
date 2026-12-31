@@ -31,7 +31,11 @@ const {
 } = require("./public-context-revision");
 const { contextOutputs, readRecordNamespace } = require("./no-build-record-namespace");
 
-const recordFamily = (document) => ({ program: "programs", event: "events" })[document?.type] ?? null;
+const RECORD_FAMILIES = new Map([
+  ["program", "programs"],
+  ["event", "events"],
+]);
+const recordFamily = (document) => RECORD_FAMILIES.get(document?.type) ?? null;
 function refuse(message, scheduleDeferred = false) {
   throw Object.assign(new Error(message), {
     status: 409,
@@ -42,11 +46,6 @@ function refuse(message, scheduleDeferred = false) {
 function prerequisiteFailure(error) {
   if (error.status === 409 || error.code === "failed-precondition") error.scheduleDeferred = true;
   throw error;
-}
-async function recordPublicationSelected({ firestore, transaction, documentId, family, config }) {
-  const { state } = await readNoBuildRecordOwner({ firestore, transaction, documentId });
-  config ??= await readNoBuildFamilyAdmission({ firestore, transaction });
-  return Boolean(state || selectsNoBuildRecord(config, family, documentId));
 }
 async function readRecordWithdrawalPrerequisites({ firestore, transaction }) {
   const pointer = assertPublicDeploymentPointer(
@@ -431,7 +430,6 @@ async function readRecordPublication({ firestore, transaction = undefined, opera
 }
 module.exports = {
   recordFamily,
-  recordPublicationSelected,
   readRecordPublicationPrerequisites,
   prepareNoBuildRecordPublication,
   recordPublicationReceipt,

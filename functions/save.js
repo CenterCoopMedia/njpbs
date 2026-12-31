@@ -8,7 +8,7 @@ const { resolveDatasetFiguresInTransaction } = require("./lib/dataset-dependenci
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const {
   prepareNoBuildContentPublication,
-  assertNoBuildContentScheduleInTransaction,
+  readScheduledPublicationOwner,
 } = require("./lib/no-build-content-publication");
 const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/public-context-revision");
 const { contentVersion, hasContentChanges } = require("./lib/content-version");
@@ -82,7 +82,7 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
 const { withCmsSaveWarmup } = require("./lib/cms-save-warmup");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
-const { buildFreeRefusalMessage, fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
+const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const logger = require("firebase-functions/logger");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -2302,41 +2302,16 @@ function createCmsSaveHandler(deps = {}) {
             // A script account gets no notices, so its schedules name nobody and the creator is told.
             if (schedulesPublication && !automationAccount) composed.scheduledBy = user.uid;
             else if (!composed.scheduledPublishFailure) delete composed.scheduledBy;
-            if (schedulesPublication && collection === "cmsPosts" && composed.type === "post") {
-              const scheduleAdmission = await readNoBuildFamilyAdmission({ firestore, transaction: tx });
-              const { state: scheduleOwner } = await readNoBuildPostOwner({
-                firestore,
-                transaction: tx,
-                postId: docId,
-              });
-              if (
-                scheduleOwner?.mode !== "static" &&
-                (scheduleOwner?.operationId || selectsNoBuildPost(scheduleAdmission, docId))
-              ) {
-                composed.scheduledPublicationTransport = "post-no-build-v1";
-              }
-            }
-            if (
-              schedulesPublication &&
-              collection === "cmsPages" &&
-              (await require("./lib/no-build-page-publication").pagePublicationSelected({
-                firestore,
-                transaction: tx,
-                documentId: docId,
-              }))
-            ) {
-              composed.scheduledPublicationTransport = "page-no-build-v1";
-            }
-            if (schedulesPublication && collection === "cmsPosts") {
-              const { recordFamily, recordPublicationSelected } = require("./lib/no-build-record-publication");
-              const family = recordFamily(composed);
-              if (
-                family &&
-                (await recordPublicationSelected({ firestore, transaction: tx, documentId: docId, family }))
-              ) {
-                composed.scheduledPublicationTransport = "public-context-no-build-v1";
-              }
-            }
+            const scheduleOwner = schedulesPublication
+              ? await readScheduledPublicationOwner({
+                  firestore,
+                  transaction: tx,
+                  collection,
+                  documentId: docId,
+                  nextDocument: composed,
+                })
+              : null;
+            if (scheduleOwner?.requested) composed.scheduledPublicationTransport = scheduleOwner.transport;
             if (collection === "cmsPages" && docId === "kids") {
               const kidsBlocks = parseBlocksFn(composed.blocks, { complete: !incompleteDraftIsAllowed, pageId: docId });
               if (!kidsBlocks.ok) throw new SaveRejection(400, kidsBlocks.error);
@@ -2581,7 +2556,7 @@ function createCmsSaveHandler(deps = {}) {
               boundedLegacyBefore,
               documentPath,
               effectiveContentSizeError,
-              historyEntry: initialHistoryEntry,
+              historyEntry,
               historyPath,
               historyRef,
               historySizeError,
@@ -2602,8 +2577,6 @@ function createCmsSaveHandler(deps = {}) {
               versionHistoryEntryFn,
               documentSizeErrorFn,
             });
-            let historyEntry = initialHistoryEntry;
-
             // Scheduling is a publish decision taken in advance. For pages and post
             // records the scheduler supports, size the document and version-history
             // row it will create now, so the editor gets the actionable 413 while
@@ -2757,70 +2730,30 @@ function createCmsSaveHandler(deps = {}) {
               throw error;
             }
 
-            if (schedulesPublication) {
-              const scheduledTransport = await assertNoBuildContentScheduleInTransaction({
-                firestore,
-                transaction: tx,
-                collection,
-                documentId: docId,
-                nextDocument: { ...composed, published: scheduledPublishedSnapshot },
-                pageScheduleCapture,
-              });
-              if (requiresHomePagePublication && scheduledTransport !== "page-no-build-v1") {
-                throw new SaveRejection(409, "Version 2 Home requires the Page publication owner.");
-              }
-              if (
-                composed.scheduledPublicationTransport &&
-                scheduledTransport !== composed.scheduledPublicationTransport
-              ) {
-                // First admission can select the existing transport before acceptance.
-                // Removing the tentative field only reduces the sizes checked above.
-                delete composed.scheduledPublicationTransport;
-                historyEntry = { ...historyEntry, after: composed };
-              }
-              if (!scheduledTransport) {
-                // A schedule with no build-free owner can only fire through the
-                // retired full build. Refuse now, with the cause, not at fire time.
-                throw new SaveRejection(
-                  409,
-                  buildFreeRefusalMessage({
+            const preparedPublication =
+              publishesSnapshot || schedulesPublication
+                ? await prepareNoBuildContentPublication({
+                    firestore,
+                    transaction: tx,
                     collection,
-                    document: { ...composed, published: scheduledPublishedSnapshot },
-                  }),
-                );
-              }
-            }
-            const noBuildFallback = {};
-            const noBuildPublication = publishesSnapshot
-              ? await prepareNoBuildContentPublication({
-                  firestore,
-                  transaction: tx,
-                  collection,
-                  documentId: docId,
-                  nextDocument: composed,
-                  queueRef: publishQueueRef ?? firestore.collection("cmsPublishQueue").doc(),
-                  actor: user,
-                  source,
-                  config: deps.noBuildConfig,
-                  fallback: noBuildFallback,
-                  pageScheduleCapture,
-                })
-              : null;
-            if (
-              requiresHomePagePublication &&
-              publishesSnapshot &&
-              noBuildPublication?.transport !== "page-no-build-v1"
-            ) {
-              throw new SaveRejection(409, "Version 2 Home requires the Page publication owner.");
-            }
+                    documentId: docId,
+                    nextDocument: schedulesPublication
+                      ? { ...composed, published: scheduledPublishedSnapshot }
+                      : composed,
+                    queueRef: publishQueueRef ?? firestore.collection("cmsPublishQueue").doc(),
+                    actor: schedulesPublication ? { uid: "system:scheduler" } : user,
+                    source,
+                    config: schedulesPublication ? scheduleOwner?.config : deps.noBuildConfig,
+                    pageScheduleCapture,
+                    scheduleOwner,
+                    schedule: schedulesPublication,
+                    required: mayUseNoBuild,
+                    requirePageOwner: requiresHomePagePublication,
+                  })
+                : null;
+            const noBuildPublication = publishesSnapshot ? preparedPublication : null;
             if (noBuildPublication && (!publishQueueRef || !publishQueueAuditRef)) {
               throw new SaveRejection(409, "Publication admission changed. Retry this save.");
-            }
-            if (publishesSnapshot && mayUseNoBuild && !noBuildPublication) {
-              throw new SaveRejection(
-                409,
-                buildFreeRefusalMessage({ collection, document: composed, fallbackReason: noBuildFallback.reason }),
-              );
             }
             const datasetUsageWrite = publishesSnapshot
               ? await prepareDatasetUsageWrites({
@@ -2874,7 +2807,6 @@ function createCmsSaveHandler(deps = {}) {
                     after: {
                       status: "pending",
                       transport: publicationTransport,
-                      ...(noBuildFallback.reason ? { message: noBuildFallback.reason } : {}),
                       ...(noBuildPublication
                         ? {
                             affectedHomeSections: noBuildPublication.affectedHomeSections,
@@ -2954,7 +2886,6 @@ function createCmsSaveHandler(deps = {}) {
                     dispatched: false,
                     status: "pending",
                     transport: publicationTransport,
-                    ...(noBuildFallback.reason ? { message: noBuildFallback.reason } : {}),
                     ...(noBuildPublication
                       ? {
                           affectedHomeSections: noBuildPublication.affectedHomeSections,

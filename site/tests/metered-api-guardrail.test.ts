@@ -14,6 +14,7 @@ import {
   meteredOffenders,
   scanMarkdownlintConfigFiles,
   scanPackageManifestFiles,
+  scanRepositorySourceFiles,
   runSourceScan,
 } from "../../.github/scripts/metered-api-scan.mjs";
 
@@ -364,6 +365,21 @@ describe("historical target-root scan mode", () => {
 
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toMatch(/metered-api scan: \d+ files clean/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("finds a forbidden call in the selected tree while the bootstrap checkout is excluded", () => {
+    const root = mkdtempSync(join(tmpdir(), "metered-api-excluded-"));
+    try {
+      for (const folder of [".trusted-gate/scripts", "scripts"]) {
+        mkdirSync(join(root, folder), { recursive: true });
+        writeFileSync(join(root, folder, "bad.mjs"), 'fetch("https://api.openai.com/v1/responses");\n');
+      }
+      const scanned = scanRepositorySourceFiles(root, [".trusted-gate"]);
+      expect(scanned).toEqual(["scripts/bad.mjs"]);
+      expect(meteredOffenders(root, scanned)).toHaveLength(1);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

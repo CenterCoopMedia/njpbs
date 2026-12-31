@@ -29,6 +29,7 @@ import backgroundStorage from "../../functions/lib/post-background-storage.js";
 import admission from "../../functions/lib/no-build-post-admission.js";
 import familyAdmission from "../../functions/lib/no-build-family-admission.js";
 import publication from "../../functions/lib/no-build-post-publication.js";
+import contentPublication from "../../functions/lib/no-build-content-publication.js";
 import ownership from "../../functions/lib/no-build-post-ownership.js";
 import recovery from "../../functions/lib/no-build-post-recovery.js";
 import postAlerts from "../../functions/lib/post-background-alerts.js";
@@ -1417,8 +1418,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
   it("refuses a scheduled Home placement before it can publish an owned Post", async () => {
     expect((await publish()).code).toBe(200);
     const nextDocument = { published: { metadata: {}, blocks: [{ type: "prose", html: '<p><a href="/posts/pilot-story">Story</a></p>' }] } };
-    await expect(db.runTransaction(transaction => publication.assertNoBuildScheduleInTransaction({ firestore: db,
-      transaction, collection: "cmsPages", documentId: "home", nextDocument }))).rejects.toMatchObject({ status: 409 });
+    await expect(db.runTransaction(transaction => contentPublication.prepareNoBuildContentPublication({ firestore: db,
+      transaction, collection: "cmsPages", documentId: "home", nextDocument, schedule: true })))
+      .rejects.toMatchObject({ status: 409, message: LEGACY_HOME_CARD_REASON });
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
   it("changes matching Admin identities when a same-source release changes carried routes", async () => {
@@ -1905,8 +1907,9 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
   });
   it("refuses owned scheduling and publishes for the active renderer during a release lease", async () => {
     expect((await publish()).code).toBe(200);
-    await expect(db.runTransaction(transaction => publication.assertNoBuildScheduleInTransaction({ firestore: db,
-      transaction, collection: "cmsPosts", documentId: config.postId }))).rejects.toMatchObject({ status: 409 });
+    await expect(db.runTransaction(transaction => contentPublication.prepareNoBuildContentPublication({ firestore: db,
+      transaction, collection: "cmsPosts", documentId: config.postId, nextDocument: { type: "post", published: {} },
+      schedule: true }))).rejects.toMatchObject({ status: 409 });
     await db.doc("system/publicDeployment").set(leasedPointer());
     await savePublishedRevision({ title: "Published during the lease" });
     const republish = async () => invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
