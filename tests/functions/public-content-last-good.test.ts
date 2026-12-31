@@ -280,6 +280,27 @@ it.each(["unavailable", "malformed", "oversized"])("keeps Assets when its public
   expect(await (await worker.fetch(request()))!.text()).toBe("Assets copy");
 });
 
+it.each(["stalled", "slow"])("waits for a %s stored copy, and only a stall gives the older Assets", async mode => {
+  const { lastGood, store } = setup();
+  await lastGood.store(request(), response());
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const started = Promise.withResolvers<void>();
+  const get = store.get;
+  store.get = async key => {
+    const delay = new Promise<void>(resolve => { if (mode === "slow") setTimeout(resolve, 2_000); });
+    started.resolve();
+    await delay;
+    return get(key);
+  };
+  const pending = outageWorker(lastGood).fetch(request());
+  await started.promise;
+  await vi.advanceTimersByTimeAsync(mode === "slow" ? 2_000 : 3_000);
+  expect(await (await pending)!.text()).toBe(mode === "slow" ? html : "Assets copy");
+  expect(warn.mock.calls).toEqual(mode === "slow" ? [] : [["stored-content-read-stalled", { name: "last-good" }]]);
+  warn.mockRestore();
+});
+
 it("bounds a stalled artifact identity read before falling back to Assets", async () => {
   const { lastGood } = setup();
   await lastGood.store(request(), response());
@@ -291,7 +312,7 @@ it("bounds a stalled artifact identity read before falling back to Assets", asyn
   });
   const pending = worker.fetch(request());
   await barrier;
-  await vi.advanceTimersByTimeAsync(501);
+  await vi.advanceTimersByTimeAsync(3_000);
   expect(await (await pending)!.text()).toBe("Assets copy");
 });
 

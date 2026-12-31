@@ -1,7 +1,7 @@
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 // @vitest-environment node
 // Worker requests must retain Cookie headers, which happy-dom removes.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { servePublicRequest } from "../../workers/src/public-worker";
 import { createNoBuildPostWorker, type NoBuildPostConfig } from "../../workers/src/no-build-post-worker";
 import { createFakePublishedPostReader } from "../src/lib/published-post-shadow";
@@ -517,4 +517,25 @@ it("invalidates populated GET/HEAD cache on current image credit edits and refus
   h.reader.fail(new Error("reader_media_fence"));
   expect((await h.request()).status).toBe(503);
   expect((await h.request(url, "HEAD")).status).toBe(503);
+});
+
+it("falls back to the static Home only when the Home decision stalls", async () => {
+  vi.useFakeTimers();
+  try {
+    const worker = createNoBuildPostWorker({
+      rendererSha: "a".repeat(40),
+      cache: { match: async () => undefined, put: async () => {} },
+      render: async () => "",
+      fetchAsset: async () => new Response(null, { status: 404 }),
+      getDecision: () => new Promise(() => {}),
+    });
+    let answer: Response | null | undefined;
+    void worker.fetch(new Request("https://njpbs.org/")).then((response) => (answer = response));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

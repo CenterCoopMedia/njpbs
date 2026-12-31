@@ -18,6 +18,7 @@ import {
   type PublicPageContextContent,
 } from "../../site/src/lib/public-page-context-render";
 import type { PageWithdrawal } from "./durable-page-withdrawals";
+import { storedContentRead } from "./durable-post-withdrawals";
 import { readScheduleSourceSnapshot } from "../../packages/content-core/src/schedule-source-snapshot";
 import {
   createPublicPageResponseCache,
@@ -40,8 +41,6 @@ export const isPageScheduleExportPath = (path: string) =>
 // The real 38-day Schedule renders about 2.35 MiB. Keep HTML bounded with
 // room for its retained correction dates and normal provider text growth.
 export const PUBLIC_PAGE_HTML_MAX_BYTES = 4 * 1024 * 1024;
-// After the first authority read, public HTML shares one render/recheck budget.
-export const PUBLIC_PAGE_WAIT_MS = 2_000;
 const MAX_PAGE_RENDER_ATTEMPTS = 3;
 // The question reads six small documents. Past this time the full decision runs instead.
 const REUSE_CHECK_MS = 2_000;
@@ -273,8 +272,11 @@ export function createNoBuildPageWorker(deps: {
       if (deps.lastGood) {
         let retained: Response | null | undefined;
         try {
-          const generation = await bounded(readAssetCodeGeneration(deps.fetchAsset, target, deps.rendererSha), 500);
-          retained = await bounded(deps.lastGood.read(request, generation), 500);
+          const generation = await storedContentRead(
+            readAssetCodeGeneration(deps.fetchAsset, target, deps.rendererSha),
+            "code-generation",
+          );
+          retained = await storedContentRead(deps.lastGood.read(request, generation), "last-good");
         } catch {
           /* Last-good storage failure keeps the Assets copy. */
         }
@@ -509,30 +511,15 @@ export function createNoBuildPageWorker(deps: {
           goneSeen = reply.kind === "gone";
           return reply;
         };
-        let deadline = Infinity;
-        // Cache I/O runs outside the editorial render/recheck budget, and a
-        // failure is a miss that cannot revoke authority. Only the 10 s guard
-        // against a call that never returns bounds it: a 1.27 MB Schedule body
-        // can take more than 100 ms to read or write, and a shorter limit
-        // turned identical input into a full render (#1482).
+        // A cache failure is a miss that cannot revoke authority, so it does not end the request.
         async function cacheWork<T>(work: () => Promise<T>): Promise<T | undefined> {
-          if (Date.now() >= deadline) return;
-          const started = Date.now();
           try {
             return await bounded(work());
           } catch {
             return undefined;
-          } finally {
-            if (Number.isFinite(deadline)) deadline += Math.max(0, Date.now() - started);
           }
         }
-        function wait<T>(work: () => Promise<T>): Promise<T> {
-          checkBudget();
-          return bounded(work(), Math.min(10_000, deadline - Date.now()));
-        }
-        function checkBudget() {
-          if (Date.now() >= deadline) throw new Error("Page request budget exhausted");
-        }
+        const wait = <T>(work: () => Promise<T>): Promise<T> => bounded(work());
         let withdrawal: PageWithdrawal | null = null,
           withdrawalKnown = true;
         if (["GET", "HEAD"].includes(request.method) && deps.readWithdrawal) {
@@ -596,15 +583,11 @@ export function createNoBuildPageWorker(deps: {
               return candidate.response;
             }
           }
-          // Keep the first lookup's 10 s allowance for cold cmsGetPublicPage
-          // instances. Bound rendering and all later reads after it succeeds.
           let reply = await measure("decision", () => wait(readDecision));
-          if (publicPageRequest) deadline = Date.now() + PUBLIC_PAGE_WAIT_MS;
           // Continuous publishing is valid authority. After three renders, keep
           // the newest completed bytes rather than an older last-good/Assets copy.
           // A changed withdrawal/redirect may take one final terminal-only pass.
           for (let attempt = 0; attempt <= MAX_PAGE_RENDER_ATTEMPTS; attempt++) {
-            checkBudget();
             if (withdrawal && !outranksWithdrawal(reply, withdrawal, path)) return servingRefusal(reply);
             if (candidate && (await cacheWork(() => responseCache.matches(candidate, reply)))) {
               if ((reply.receipt || attempt > 0) && deps.readWithdrawal) {

@@ -31,7 +31,7 @@ it("keeps static Home during unavailable authority without caching an Asset pass
     } } }, dev: { outboundService: { type: "fetcher", handler: async request => {
       if (new URL(request.url).pathname === "/asset") { assetReads++; return new WorkerResponse("Full-build Home"); }
       calls++;
-      if (mode === "timeout") await new Promise(resolve => setTimeout(resolve, 1_600));
+      if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1_600));
       if (mode === "unknown") return new WorkerResponse("CMS unavailable", { status: 503 });
       if (mode === "pass") return WorkerResponse.json({ kind: "pass" });
       return WorkerResponse.json({ kind: "background", status: mode === "paused" ? 503 : 200,
@@ -56,15 +56,14 @@ it("keeps static Home during unavailable authority without caching an Asset pass
     await runtime.dispatchFetch("https://njpbs.org/?old-pass");
     expect((await runtime.dispatchFetch("https://njpbs.org/")).status).toBe(200);
     expect(assetReads).toBe(4);
-    for (mode of ["current", "paused", "pass", "timeout"]) {
+    for (mode of ["current", "paused", "pass", "slow"]) {
       const response = await runtime.dispatchFetch("https://njpbs.org/?cms-context=home");
       expect(response.status).toBe(200);
       const body = await response.text();
-      if (mode === "current") expect(body).toBe("Verified Home without withdrawn card");
-      else if (mode === "pass") expect(body).toBe("Full-build Home");
-      else expect(body).toBe("Full-build Home");
+      const answered = mode === "current" || mode === "slow";
+      expect(body).toBe(answered ? "Verified Home without withdrawn card" : "Full-build Home");
     }
-    expect(assetReads).toBe(7);
+    expect(assetReads).toBe(6);
   } finally { await runtime.dispose(); }
 });
 
