@@ -1419,7 +1419,8 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await publish()).code).toBe(200);
     const nextDocument = { published: { metadata: {}, blocks: [{ type: "prose", html: '<p><a href="/posts/pilot-story">Story</a></p>' }] } };
     await expect(db.runTransaction(transaction => contentPublication.prepareNoBuildContentPublication({ firestore: db,
-      transaction, collection: "cmsPages", documentId: "home", nextDocument, schedule: true }))).rejects.toMatchObject({ status: 409 });
+      transaction, collection: "cmsPages", documentId: "home", nextDocument, schedule: true })))
+      .rejects.toMatchObject({ status: 409, message: LEGACY_HOME_CARD_REASON });
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
   it("changes matching Admin identities when a same-source release changes carried routes", async () => {
