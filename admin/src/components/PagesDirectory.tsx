@@ -19,6 +19,7 @@ import { useBackdropClose } from "../hooks/useBackdropClose";
 import { listOriginState, type ListOriginState } from "../lib/editor-back";
 import { editPagePath, pageFigureChoice, parseFigureChoice } from "../lib/routes";
 import { ContentQuickEdit } from "./ContentQuickEdit";
+import { createReplayConflictRecordId, draftSaveError } from "../lib/functions";
 import { usePublicContentStatus } from "../context/PublicContentStatusContext";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
@@ -234,7 +235,7 @@ function PageCreateControl({
   const [slugCustomized, setSlugCustomized] = useState(false);
   const [section, setSection] = useState("");
   const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<{ message: string; savedId?: string | null } | null>(null);
 
   // Only Cancel and a created page clear the fields. The other ways to close can be an accident.
   function resetForm() {
@@ -267,7 +268,7 @@ function PageCreateControl({
     const cleanSlug = slug.trim();
     const cleanSection = section.trim();
     if (!cleanTitle || !cleanSlug || !cleanSection) {
-      setCreateError("Enter a page title, URL slug, and area.");
+      setCreateError({ message: "Enter a page title, URL slug, and area." });
       return;
     }
 
@@ -288,7 +289,13 @@ function PageCreateControl({
       resetForm();
       navigate(editPagePath(created.id as PublicPageId, figureChoice), { state: origin });
     } catch (error: unknown) {
-      setCreateError(pageError(error, "The page could not be created."));
+      const savedId = createReplayConflictRecordId(error);
+      setCreateError({
+        savedId,
+        message: savedId
+          ? "Someone saved a newer version of this page. Copy your title and URL before opening it."
+          : pageError(draftSaveError(error, api.sections), "The page could not be created."),
+      });
     } finally {
       createInFlightRef.current = false;
       setCreating(false);
@@ -396,8 +403,18 @@ function PageCreateControl({
             </div>
             <p className="editor-field-hint">The new page is saved as a draft. It does not change the public site.</p>
             {createError ? (
-              <InlineMessage tone="error" title="Page was not created">
-                {createError}
+              <InlineMessage
+                tone="error"
+                title={createError.savedId ? "This page already exists" : "Page was not created"}
+              >
+                {createError.message}
+                {createError.savedId ? (
+                  <p>
+                    <Link to={editPagePath(createError.savedId as PublicPageId, figureChoice)} state={origin}>
+                      Open the saved page
+                    </Link>
+                  </p>
+                ) : null}
               </InlineMessage>
             ) : null}
             <div className="button-row">

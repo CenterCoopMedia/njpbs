@@ -2076,6 +2076,11 @@ function createCmsSaveHandler(deps = {}) {
             } else if (!creating && !isUnassignedPostDraft(stored)) {
               recordSection = stored?.section;
               if (effectiveRequestedSection !== undefined && effectiveRequestedSection !== recordSection) {
+                if (pendingDraft && typeof recordSection === "string") {
+                  throw new SaveRejection(400, "Choose the draft's saved editorial area and try again.", {
+                    draftSection: recordSection,
+                  });
+                }
                 throw new SaveRejection(400, "A record's section is set when it is created and cannot be changed");
               }
             } else if (effectiveRequestedSection !== undefined) {

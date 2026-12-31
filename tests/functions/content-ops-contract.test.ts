@@ -499,7 +499,9 @@ describe("newer text after a first save that got no answer", () => {
     expect((await call(handler, pendingRecord("post", form, 2))).statusCode).toBe(200);
     expect((await call(handler, pendingRecord("post", { ...form, title: "Older text" }))).statusCode).toBe(409);
     expect((await call(handler, pendingRecord("post", { ...form, title: "Reused ID" }, 2))).statusCode).toBe(409);
-    expect((await call(handler, pendingRecord("post", { ...form, section: "news" }, 3))).statusCode).toBe(400);
+    const wrongArea = await call(handler, pendingRecord("post", { ...form, section: "news" }, 3));
+    expect(wrongArea.statusCode).toBe(400);
+    expect(wrongArea.body.draftSection).toBe("station");
     expect((await call(coworkerSave, pendingRecord("post", form, 3))).statusCode).toBe(409);
     const coworker = await call(coworkerSave, {
       collection: "cmsPosts", id: DRAFT, baseVersion: 1, document: { title: "Coworker's new text" },

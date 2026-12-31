@@ -3216,6 +3216,30 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(await screen.findByDisplayValue("budget")).toBeTruthy();
   });
 
+  it("shows the saved area and keeps the new text after an unanswered draft save", async () => {
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(400, "Choose the draft's saved editorial area and try again.", { draftSection: "watch" }))
+      .mockImplementationOnce(async (_token, { id, document }) => ({ document: { ...document, id, version: 2 } }));
+    render(<ContentTab principal={siteWideEditor} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor" }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Sample sponsor" } });
+    fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: "https://example.org/" } });
+    chooseRecordSection("watch");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "More sponsor text" } });
+    chooseRecordSection("station");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("This draft is saved in Watch. Choose that area to save your changes.");
+    chooseRecordSection("watch");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const [first, second, third] = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    expect(second).toMatchObject({ id: first.id, requestId: 2, section: "station" });
+    expect(third).toMatchObject({ id: first.id, requestId: 3, section: "watch", document: { name: "More sponsor text" } });
+  });
+
   it("saves a page's newer title to the page that an unanswered create made (#1921)", async () => {
     const id = "page-44444444444444444444444444444444";
     const answer = (version: number) => ({ success: true, collection: "cmsPages", id, created: version === 1, document: { id, version } });
@@ -3261,6 +3285,23 @@ describe("ContentTab records (cmsPosts)", () => {
     for (const [index, body] of bodies.entries()) {
       expect(body).toMatchObject({ id: bodies[0].id, requestId: index + 1, baseVersion: 0, document: { title: titles[index] } });
     }
+  });
+
+  it("keeps the typed title and offers the saved page after a coworker edits it", async () => {
+    const id = "page-44444444444444444444444444444444";
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(409, "This draft changed since you opened it.", { conflict: "create-replay-advanced", recordId: id }));
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "page-list" }} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add page" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: "Budget" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Area" }), { target: { value: "watch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByRole("textbox", { name: "Page title" }), { target: { value: "Budget discussion" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create page" }));
+    expect(await screen.findByRole("link", { name: "Open the saved page" })).toHaveAttribute("href", `/content/pages/${id}/edit`);
+    expect(screen.getByRole("textbox", { name: "Page title" })).toHaveValue("Budget discussion");
   });
 
   it("reviews a newer saved version after a draft edit loses its answer (#1921)", async () => {

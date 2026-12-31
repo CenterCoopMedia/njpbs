@@ -255,6 +255,12 @@ export function createReplayConflictRecordId(error: unknown): string | null {
   return conflict === "create-replay-advanced" && typeof recordId === "string" && recordId.length > 0 ? recordId : null;
 }
 
+export function draftSaveError(error: unknown, sections: ReadonlyArray<{ id: string; label: string }>): unknown {
+  const draftSection = error instanceof HttpError ? error.data.draftSection : undefined;
+  const area = sections.find((section) => section.id === draftSection);
+  return area ? new Error(`This draft is saved in ${area.label}. Choose that area to save your changes.`) : error;
+}
+
 function reportRequestNow(): number {
   try {
     return globalThis.performance?.now?.() ?? 0;

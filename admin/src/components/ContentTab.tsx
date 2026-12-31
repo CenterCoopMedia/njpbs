@@ -44,6 +44,7 @@ import {
   cmsSaveContent,
   cmsCapturePostTemplate,
   createReplayConflictRecordId,
+  draftSaveError,
   type CapturePostTemplateRequest,
   HttpError,
   type BulkArchiveItem,
@@ -1045,7 +1046,9 @@ export function ContentTab({
         pendingRecordDrafts.current.set(kind, draftSave);
       }
       const request = recordSaveRequest(kind, record, { idempotencyKey: options?.createNonce, draftSave });
-      const response = await cmsSaveContent(idToken, request);
+      const response = await cmsSaveContent(idToken, request).catch((error: unknown) => {
+        throw draftSaveError(error, contentSections);
+      });
       if (creating) pendingRecordDrafts.current.delete(kind);
       return {
         kind: "record-save-receipt",
@@ -1054,7 +1057,7 @@ export function ContentTab({
         warnings: response.warnings,
       };
     },
-    [getIdToken, reviewCurrentSaveVersion],
+    [contentSections, getIdToken, reviewCurrentSaveVersion],
   );
 
   const abandonRecordCreate = useCallback((kind: RecordKind) => {
