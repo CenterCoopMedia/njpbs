@@ -333,7 +333,7 @@ const steps = {
         const step = running.getStore();
         step.log = "";
         try {
-          await npx(args);
+          await node(["scripts/paced-firebase.mjs", ...args.slice(1)]);
           return { ok: true };
         } catch (error) {
           return { ok: false, log: step.log, error };

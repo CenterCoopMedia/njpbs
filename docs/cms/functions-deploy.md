@@ -316,7 +316,9 @@ lease, tier or lifecycle authority.
 
 The `firebase` step of `deploy-cms.mjs` deploys the exports whose code or runtime
 inputs differ from their live deploy, by name, in one Firebase invocation
-([cms-firebase-deploy.mjs](../../scripts/lib/cms-firebase-deploy.mjs)). When a
+([cms-firebase-deploy.mjs](../../scripts/lib/cms-firebase-deploy.mjs)). It starts
+10 function writes at once and then one each 1.25 seconds, because Google allows
+60 a minute ([firebase-write-pace.mjs](../../scripts/lib/firebase-write-pace.mjs)). When a
 provider limit stops part of it, the step deploys only the Functions that are
 left. It never deletes a Function: before a deploy with `--force`, it compares the
 named exports with the live inventory. After the deploy, each export must be
