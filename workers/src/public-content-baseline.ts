@@ -8,6 +8,7 @@ import {
   validateContentBaseline,
   type BaselineFile,
 } from "../../packages/content-core/src/public-content-baseline";
+import { storedContentRead } from "./durable-post-withdrawals";
 
 type BaselineObject = Pick<R2ObjectBody, "body" | "size" | "checksums">;
 export type BaselineStore = { get(key: string): Promise<BaselineObject | null> };
@@ -18,25 +19,12 @@ function invalid(): never {
 // A short negative cache lets an additive seed become visible without a deploy.
 let manifestCache: { key: string; files: ReadonlyMap<string, BaselineFile> | null; expiresAt: number } | undefined;
 
-async function within<T>(task: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      task,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("The retained baseline read timed out")), 500);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
 async function json(body: ReadableStream<Uint8Array>, maximum: number): Promise<unknown> {
   const reader = body.getReader(),
     chunks: Uint8Array[] = [];
   let size = 0;
   try {
-    return await within(
+    return await storedContentRead(
       (async () => {
         while (true) {
           const chunk = await reader.read();
@@ -53,6 +41,7 @@ async function json(body: ReadableStream<Uint8Array>, maximum: number): Promise<
         }
         return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
       })(),
+      "baseline-body",
     );
   } finally {
     void reader.cancel().catch(() => {});
@@ -143,7 +132,10 @@ export function createContentBaselineAssetReader({
   if (!/^[a-f0-9]{40}$/.test(rendererSha)) invalid();
   let snapshot: Promise<ReadonlyMap<string, BaselineFile> | null> | undefined;
   async function manifest() {
-    const response = await within(fetchAsset(new Request(`${target.origin}/_publication.json`)));
+    const response = await storedContentRead(
+      fetchAsset(new Request(`${target.origin}/_publication.json`)),
+      "baseline-identity",
+    );
     if (response.status !== 200 || !response.body) {
       void response.body?.cancel().catch(() => {});
       invalid();
@@ -153,7 +145,7 @@ export function createContentBaselineAssetReader({
     const key = baselineManifestKey(target, identity);
     if (manifestCache?.key === key && manifestCache.expiresAt > Date.now()) return manifestCache.files;
     try {
-      const stored = await within(store.get(key));
+      const stored = await storedContentRead(store.get(key), "baseline-manifest");
       if (!stored) throw new Error("The retained baseline is not seeded");
       if (stored.size < 1 || stored.size > BASELINE_MANIFEST_BYTES) {
         void stored.body.cancel().catch(() => {});
@@ -190,7 +182,7 @@ export function createContentBaselineAssetReader({
     const files = await (snapshot ??= manifest().catch(() => null));
     const file = files?.get(filePath);
     if (!file) return null;
-    const stored = await within(store.get(baselineObjectKey(target, file.digest)));
+    const stored = await storedContentRead(store.get(baselineObjectKey(target, file.digest)), "baseline-file");
     if (!stored) return null;
     const checksum = stored.checksums.sha256;
     const seal =

@@ -239,3 +239,21 @@ export async function readKnownDurableWithdrawal<T>(
     if (timer !== undefined) clearTimeout(timer);
   }
 }
+
+/** Waits for one R2 or Assets read of stored content. The guard ends and reports only a stalled read. */
+export async function storedContentRead<T>(read: Promise<T>, name: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          console.warn("stored-content-read-stalled", { name });
+          reject(new Error("Stored content read stalled"));
+        }, AUTHORITY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

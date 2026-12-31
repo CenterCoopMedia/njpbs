@@ -165,6 +165,13 @@ it("bounds missing-manifest caching so a later additive seed becomes readable", 
   expect(await (await input.reader()(new Request(target.origin + "/wiki/"))).text()).toBe(contents["wiki/index.html"]);
 });
 
+it("waits for slow storage reads instead of calling the retained file missing", async () => {
+  const input = await fixture(); await seedContentBaseline(input.plan, input.storage);
+  const read = createContentBaselineAssetReader({ target, rendererSha, fetchAsset: input.fetchAsset,
+    store: { async get(key) { await new Promise(resolve => setTimeout(resolve, 600)); return bucket.get(key); } } });
+  expect(await (await read(new Request(target.origin + "/wiki/"))).text()).toBe(contents["wiki/index.html"]);
+});
+
 it("keeps a verified table when an overlapping cold read fails", async () => {
   const input = await fixture(); await seedContentBaseline(input.plan, input.storage);
   let rejectRead!: (error: Error) => void, started!: () => void;

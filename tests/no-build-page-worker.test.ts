@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { loadScheduleSourceSnapshot } from "../admin/src/lib/schedule-source-snapshot";
 import { publicationTarget } from "../functions/lib/publication-target";
-import { createNoBuildPageWorker, PUBLIC_PAGE_WAIT_MS } from "../workers/src/no-build-page-worker";
+import { createNoBuildPageWorker } from "../workers/src/no-build-page-worker";
 import { readDurablePageWithdrawal, encodePageWithdrawalManifest, pageWithdrawalManifestKey } from "../workers/src/durable-page-withdrawals";
 import { publishedPageRead, fallbackPageRead, retainedHomeSources, now } from "../site/tests/fixtures/published-pages/fixtures";
 import type { NoBuildPageReply } from "../cms-api/src/index";
@@ -181,7 +181,7 @@ it.each(["receipt", "context"])(
       const reply = { ...(lane === "receipt" ? homeDecision(1) : contextDecision(1)),
         decisionCacheUntil: now.getTime() + 60_000 };
       const getDecision = vi.fn(async () => reply);
-      const render = async () => { vi.setSystemTime(Date.now() + PUBLIC_PAGE_WAIT_MS - 10);
+      const render = async () => { vi.setSystemTime(Date.now() + 5_000);
         return "<!doctype html><html>Fresh Home</html>"; };
       const fetchAsset = vi.fn(async () => new Response("Older Assets"));
       const worker = createNoBuildPageWorker({ target: publicationTarget("production"), rendererSha, rendererReady: true,
@@ -211,7 +211,7 @@ it.each(["receipt", "context"])(
       const entries = new Map<string, Response>();
       const getDecision = vi.fn(async () => reply);
       const render = vi.fn(async () => {
-        if (active) vi.setSystemTime(Date.now() + PUBLIC_PAGE_WAIT_MS - 10);
+        if (active) vi.setSystemTime(Date.now() + 5_000);
         return "<!doctype html><html>Fresh Home</html>";
       });
       const fetchAsset = vi.fn(async () => new Response("Older Assets"));
@@ -236,7 +236,7 @@ it.each(["receipt", "context"])(
     } finally { vi.useRealTimers(); }
   });
 
-it.each([false, true])("keeps stalled cache time outside the render budget while preserving withdrawal (%s)", async withdrawn => {
+it.each([false, true])("serves a slow render after a stalled cache write while preserving withdrawal (%s)", async withdrawn => {
   vi.useFakeTimers(); vi.setSystemTime(now);
   try {
     let waiting = false, reached!: () => void;
@@ -251,7 +251,7 @@ it.each([false, true])("keeps stalled cache time outside the render budget while
     });
     const worker = createNoBuildPageWorker({ target: publicationTarget("production"), rendererSha, rendererReady: true,
       getDecision, now: () => new Date(), readWithdrawal: async () => withdrawn && waiting ? marker : null,
-      render: async () => { vi.setSystemTime(Date.now() + PUBLIC_PAGE_WAIT_MS - 10); return "<!doctype html><html>Fresh Home</html>"; },
+      render: async () => { vi.setSystemTime(Date.now() + 5_000); return "<!doctype html><html>Fresh Home</html>"; },
       fetchAsset: async () => new Response("Older Assets"),
       cache: { async match(key) {
         if ((key as Request).url.includes("__public-page-response")) vi.setSystemTime(Date.now() + 80);
@@ -261,7 +261,7 @@ it.each([false, true])("keeps stalled cache time outside the render budget while
     await started;
     await vi.advanceTimersByTimeAsync(10_000);
     const response = (await pending)!;
-    expect(Date.now() - now.getTime()).toBe(PUBLIC_PAGE_WAIT_MS + 10_070);
+    expect(Date.now() - now.getTime()).toBe(5_000 + 80 + 10_000);
     expect(getDecision).toHaveBeenCalledTimes(2);
     expect(put).toHaveBeenCalledTimes(2); // Home witness, then the stalled response write.
     if (withdrawn) expect(response.status).toBe(410);
@@ -308,19 +308,19 @@ it.each(["receipt", "context"])("honors a final Live schedule refusal in the %s 
   expect(store).not.toHaveBeenCalled();
 });
 
-it("shares the total time budget across newer renders", async () => {
+it.each(["receipt", "context"])("serves the newest completed %s Page when renders and decisions are slow", async lane => {
   let time = now.getTime();
   const clock = vi.spyOn(Date, "now").mockImplementation(() => time);
-  const getDecision = vi.fn(async () => { time += 600; return homeDecision(getDecision.mock.calls.length); });
-  const render = vi.fn(async () => { time += 500; return "<!doctype html><html>In flight</html>"; });
+  const getDecision = vi.fn(async () => { time += 6_000;
+    return lane === "receipt" ? homeDecision(getDecision.mock.calls.length) : contextDecision(getDecision.mock.calls.length); });
+  const render = vi.fn(async () => { time += 5_000; return `<!doctype html><html>Render ${render.mock.calls.length}</html>`; });
   const fetchAsset = vi.fn(async () => new Response("Old Assets"));
-  const worker = createNoBuildPageWorker({ rendererSha, rendererReady: true, getDecision, render, fetchAsset,
+  const worker = createNoBuildPageWorker({ rendererSha, rendererReady: true, getDecision, render, renderContext: render, fetchAsset,
     now: () => new Date(time), cache: { async match() {}, async put() {} } });
   try {
-    expect((await worker.fetch(new Request("https://dev-public.example.org/")))!.headers.get("x-njpbs-content-source")).toBe("assets");
-    expect(render).toHaveBeenCalledTimes(2);
-    expect(getDecision).toHaveBeenCalledTimes(3);
-    expect(fetchAsset).toHaveBeenCalledTimes(1);
+    expect(await (await worker.fetch(new Request("https://dev-public.example.org/")))!.text()).toContain("Render 3");
+    expect(getDecision).toHaveBeenCalledTimes(4);
+    expect(fetchAsset).not.toHaveBeenCalled();
   } finally { clock.mockRestore(); }
 });
 
@@ -370,7 +370,7 @@ it.each([false, true])("renders fresh after a six-second cold decision (continue
   } finally { clock.mockRestore(); }
 });
 
-it("bounds a stalled homepage baseline without waiting ten seconds", async () => {
+it("ends a stalled homepage baseline at the ten-second guard", async () => {
   vi.useFakeTimers(); vi.setSystemTime(now);
   try {
     const reply = homeDecision(1); delete reply.homeSources; reply.needsBaseline = true;
@@ -380,13 +380,13 @@ it("bounds a stalled homepage baseline without waiting ten seconds", async () =>
     const worker = createNoBuildPageWorker({ rendererSha, rendererReady: true,
       getDecision: async () => reply, render, fetchAsset, cache: { async match() {}, async put() {} } });
     const pending = worker.fetch(new Request("https://dev-public.example.org/"));
-    await vi.advanceTimersByTimeAsync(PUBLIC_PAGE_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect((await pending)!.headers.get("x-njpbs-content-source")).toBe("assets");
     expect(render).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
 });
 
-it.each(["render", "second decision"])("keeps a stalled %s inside the original public Page deadline", async phase => {
+it.each(["render", "second decision"])("ends a stalled %s at its own ten-second guard", async phase => {
   vi.useFakeTimers(); vi.setSystemTime(now);
   try {
     let reached!: () => void;
@@ -406,9 +406,9 @@ it.each(["render", "second decision"])("keeps a stalled %s inside the original p
       fetchAsset: async () => new Response("Assets"), cache: { async match() {}, async put() {} } });
     const pending = worker.fetch(new Request("https://dev-public.example.org/"));
     await started;
-    await vi.advanceTimersByTimeAsync(PUBLIC_PAGE_WAIT_MS - 750);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect((await pending)!.headers.get("x-njpbs-content-source")).toBe("assets");
-    expect(Date.now() - now.getTime()).toBe(PUBLIC_PAGE_WAIT_MS);
+    expect(Date.now() - now.getTime()).toBe(750 + 10_000);
   } finally { vi.useRealTimers(); }
 });
 
@@ -420,9 +420,9 @@ it.each(["/_home-sources.json", "/_schedule-sources.json?cms-schedule=proof"])("
       getDecision: () => new Promise(() => {}), render: async () => "", fetchAsset: async () => new Response("Assets"),
       cache: { async match() {}, async put() {} } });
     const pending = worker.fetch(new Request(`https://dev-public.example.org${path}`)).then(response => { done = true; return response; });
-    await vi.advanceTimersByTimeAsync(PUBLIC_PAGE_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(10_000 - PUBLIC_PAGE_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(1);
     await pending;
     expect(done).toBe(true);
   } finally { vi.useRealTimers(); }
@@ -488,7 +488,7 @@ it("honors a gone decision received after the last allowed Page render", async (
   expect(fetchAsset).not.toHaveBeenCalled();
 });
 
-it.each(["receipt", "context"])("keeps a validated %s response when its final withdrawal read finishes past the render budget", async lane => {
+it.each(["receipt", "context"])("keeps a validated %s response when its final withdrawal read is slow", async lane => {
   let time = now.getTime(), reads = 0;
   const clock = vi.spyOn(Date, "now").mockImplementation(() => time);
   try {
@@ -497,7 +497,7 @@ it.each(["receipt", "context"])("keeps a validated %s response when its final wi
     const reply = lane === "receipt" ? homeDecision(1) : contextDecision(1);
     const worker = createNoBuildPageWorker({ rendererSha, rendererReady: true, getDecision: async () => reply,
       render, renderContext: render, fetchAsset, now: () => now,
-      readWithdrawal: async () => { if (++reads === 2) time += PUBLIC_PAGE_WAIT_MS + 100; return null; },
+      readWithdrawal: async () => { if (++reads === 2) time += 2_100; return null; },
       cache: { async match() {}, async put() {} } });
     expect(await (await worker.fetch(new Request("https://dev-public.example.org/")))!.text()).toContain("Current Home");
     expect(fetchAsset).not.toHaveBeenCalled();

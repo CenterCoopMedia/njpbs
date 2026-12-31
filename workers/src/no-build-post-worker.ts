@@ -640,6 +640,8 @@ async function renderRecordReply(
   };
 }
 
+/** Ends only a Home decision that never returns. */
+const HOME_DECISION_STALL_MS = 10_000;
 const LIVE_LIST_SECONDS = 3600;
 const LIVE_LIST_RETRY_MS = 5_000;
 const livePostsKey = (path: string, { target, rendererSha }: AuthoritativeDependencies) =>
@@ -745,7 +747,7 @@ async function serveBackground(
       ? Promise.race([
           decision,
           new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("Home decision timed out")), 1_500);
+            timer = setTimeout(() => reject(new Error("Home decision stalled")), HOME_DECISION_STALL_MS);
           }),
         ])
       : decision);

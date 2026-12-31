@@ -28,6 +28,7 @@ import type { PublishedPostIndexContent } from "../../site/src/lib/published-pos
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import {
   AUTHORITY_TIMEOUT_MS,
+  storedContentRead,
   WITHDRAWAL_UNKNOWN_HEADER,
   type Withdrawal,
   type WithdrawnSlugs,
@@ -48,7 +49,7 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
-/** Ends one CMS or edge cache call that never returns (#2624). */
+/** Ends one CMS or edge cache call that never returns. */
 const STALL_GUARD_MS = 10_000;
 /** An answer that only a publication changes stays until the purge of that publication. This limit
  * only bounds its storage: an address that it does not list, or a reader that names a newer change,
@@ -407,11 +408,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
   async function storedCopy(request: Request): Promise<Response | null> {
     if (!lastGoodPath(request) || !dependencies.lastGood) return null;
-    const generation = await timed(
+    const generation = await storedContentRead(
       readAssetCodeGeneration(dependencies.fetchAsset, target, dependencies.rendererSha),
-      500,
+      "code-generation",
     );
-    return timed(dependencies.lastGood.read(request, generation), 500);
+    return storedContentRead(dependencies.lastGood.read(request, generation), "last-good");
   }
   async function lastGoodFallback(request: Request): Promise<Response | null> {
     const path = lastGoodPath(request);
@@ -1626,6 +1627,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             withdrawnLinks: true,
             ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}),
           }),
+          STALL_GUARD_MS,
         );
         if (reply.withdrawn !== undefined) {
           const declared = declaredWithdrawals(
