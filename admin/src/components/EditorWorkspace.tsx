@@ -40,6 +40,7 @@ import { SavedPreview, type SavedPreviewProps } from "./SavedPreview";
 import { useSaveFlight } from "../hooks/useSaveFlight";
 import { editorSaveReceipt, type SavedEditorReceipt } from "../lib/editor-save-receipt";
 import { useDraftAutosave } from "../hooks/useDraftAutosave";
+import type { DraftSaveIdentity } from "../lib/content-save-request";
 import { HeldNewRecordArea } from "./HeldNewRecordArea";
 import { isRecordKind, RECORD_KINDS } from "../lib/content-vocab";
 import { deliberateSignOut, HOLD_NEW_RECORDS_EVENT } from "../lib/session-ended";
@@ -333,7 +334,13 @@ export function editorLockSurfaceKey(surface: Surface): string | null {
 // A page draft carries the version its blocks were composed against, because the two are one
 // claim and must travel together: restoring blocks while re-reading the version would echo a
 // base the person never saw and defeat the conflict guard (#530).
-type RestoredCreate = { id: string; savedAtMs: number; createNonce?: string; section?: string };
+type RestoredCreate = {
+  id: string;
+  savedAtMs: number;
+  createNonce?: string;
+  draftSave?: DraftSaveIdentity;
+  section?: string;
+};
 
 type Draft =
   | { kind: "record"; record: Record<string, unknown>; restoredCreate?: RestoredCreate }
@@ -426,7 +433,7 @@ interface EditorWorkspaceProps {
   saveRecord?: (
     kind: RecordKind,
     record: Record<string, unknown>,
-    options?: { force?: boolean; createNonce?: string },
+    options?: { force?: boolean; createNonce?: string; draftSave?: DraftSaveIdentity },
   ) => Promise<Record<string, unknown> | RecordSaveReceipt>;
   capturePostTemplate?: (request: CapturePostTemplateRequest) => Promise<PostTemplateReceipt>;
   duplicatePost?: (sourceId: string, sourceVersion: number, editionLocale?: "es") => Promise<Record<string, unknown>>;
@@ -434,7 +441,7 @@ interface EditorWorkspaceProps {
   // already-created record. This is separate from an ordinary failed save: only the person's
   // explicit decision to discard the draft may release its idempotency nonce.
   abandonRecordCreate?: (kind: RecordKind) => void;
-  pendingRecordCreateNonce?: (kind: RecordKind) => string | undefined;
+  pendingRecordDraft?: (kind: RecordKind) => DraftSaveIdentity | undefined;
   // Record assignment is a separate admin-only workflow mutation. The dedicated callback keeps
   // assignee out of the editable save payload and its staff loader keeps this component free of
   // Firestore/auth dependencies.
@@ -615,7 +622,7 @@ function EditorWorkspaceContent({
   capturePostTemplate,
   duplicatePost,
   abandonRecordCreate,
-  pendingRecordCreateNonce,
+  pendingRecordDraft,
   canAssignRecords = false,
   loadAssignableUsers,
   assignRecord,
@@ -1475,13 +1482,13 @@ function EditorWorkspaceContent({
   function restoreNewRecord(section?: string) {
     if (!heldCreate || !newRecordKind || !recoveryAreasReady) return;
     if (section ? !recoveryAreas.some((area) => area.id === section) : !recoveryAllowed) return;
-    const { id, record, savedAtMs, createNonce } = heldCreate;
+    const { id, record, savedAtMs, createNonce, draftSave } = heldCreate;
     const key = newRecordDraftKey(newRecordKind);
     if (drafts.current.has(key)) return;
     drafts.current.set(key, {
       kind: "record",
       record: section ? { ...record, section } : record,
-      restoredCreate: { id, savedAtMs, createNonce, section },
+      restoredCreate: { id, savedAtMs, createNonce, draftSave, section },
     });
     draftLabels.current.set(key, labelForSurface(surface));
     refreshDirty();
@@ -1509,14 +1516,15 @@ function EditorWorkspaceContent({
           actorId,
           kind,
           { ...draft.record, section },
-          pendingRecordCreateNonce?.(kind) ?? draft.restoredCreate?.createNonce,
+          draft.restoredCreate?.createNonce,
           draft.restoredCreate?.id,
+          pendingRecordDraft?.(kind) ?? draft.restoredCreate?.draftSave,
         );
       }
     }
     window.addEventListener(HOLD_NEW_RECORDS_EVENT, holdDrafts);
     return () => window.removeEventListener(HOLD_NEW_RECORDS_EVENT, holdDrafts);
-  }, [recoveryActorId, pendingRecordCreateNonce]);
+  }, [recoveryActorId, pendingRecordDraft]);
 
   function discardNewRecord() {
     const recovery = restoredCreate ?? heldCreate;
@@ -3096,7 +3104,9 @@ function EditorWorkspaceContent({
                   const saved = await saveRecord(
                     recordSurface.record,
                     record,
-                    restoredCreate?.createNonce ? { ...options, createNonce: restoredCreate.createNonce } : options,
+                    restoredCreate
+                      ? { ...options, createNonce: restoredCreate.createNonce, draftSave: restoredCreate.draftSave }
+                      : options,
                   );
                   const receipt = isRecordSaveReceipt(saved) ? saved : undefined;
                   const savedDocument: Record<string, unknown> = receipt

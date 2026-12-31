@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "kind": "fixed",
+  "title": "Keep editing the same new draft after a connection error",
+  "body": "If the first save loses its reply, you can keep typing and save again. Boardwalk saves the latest text to the same draft.",
+  "prs": []
+}

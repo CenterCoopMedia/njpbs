@@ -255,6 +255,12 @@ export function createReplayConflictRecordId(error: unknown): string | null {
   return conflict === "create-replay-advanced" && typeof recordId === "string" && recordId.length > 0 ? recordId : null;
 }
 
+export function draftSaveError(error: unknown, sections: ReadonlyArray<{ id: string; label: string }>): unknown {
+  const draftSection = error instanceof HttpError ? error.data.draftSection : undefined;
+  const area = sections.find((section) => section.id === draftSection);
+  return area ? new Error(`This draft is saved in ${area.label}. Choose that area to save your changes.`) : error;
+}
+
 function reportRequestNow(): number {
   try {
     return globalThis.performance?.now?.() ?? 0;
@@ -1253,15 +1259,15 @@ export interface SaveContentRequest {
   /** Requested local URL slug; the server reserves it and retains old redirects. */
   slug?: string;
   collection: SaveCollection;
-  // The doc key. A page requires its canonical public page id. A record omits this to create (the
-  // server mints the id) and sends the server id only to update an existing record (#515).
+  // The document key. New draft editors allocate it before their first request.
   id?: string;
   // The `version` of the document this edit was composed against (#530). The server takes
   // it as a claim about what the editor could see, and refuses the save with 409 when the
   // stored document has moved on -- so a second editor is told rather than silently
-  // overruled. Required for existing documents. True creates omit it; a never-created
-  // Page uses `createOnly` below instead (#567). A missing claim never permits an overwrite.
+  // overruled. New drafts use zero until a save returns their version.
   baseVersion?: number;
+  // The sequence of a save within the new draft, before the editor has its first receipt.
+  requestId?: number;
   saveGroupId?: string;
   // The page-id document did not exist when the editor loaded. The server turns this into an
   // insert-conflict guard: if another editor creates it first, this save receives 409 and must
@@ -1272,14 +1278,7 @@ export interface SaveContentRequest {
   // source is registry-validated and its version is checked when available; clients never send
   // the server-owned metadata itself.
   seedFromLegacyPage?: { id: string; version?: number };
-  // A nonce for one record-create attempt, reused across every retry of that same attempt
-  // (#542). The server derives the new record's id from it, so a retry sent after the first
-  // response was lost lands on the document that attempt already created instead of minting a
-  // second copy. Send it only when creating, alongside an omitted `id`, and mint a fresh one
-  // per create attempt rather than per save. The address is bound to the payload too, so a
-  // reused nonce over different fields creates its own record rather than replaying the first
-  // one; the case to avoid is a nonce reused over a payload that happens to be identical, where
-  // a second new record would come back as the first one.
+  // Older Admin tabs, Post duplicates, and template creates still send a create nonce.
   idempotencyKey?: string;
   // Explicit Home draft conversion, not an ordinary block save. Supply one stable
   // request key (8–200 characters), cmsPages/home, exact baseVersion, and only

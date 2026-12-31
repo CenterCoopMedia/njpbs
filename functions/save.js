@@ -648,6 +648,7 @@ function createCmsSaveHandler(deps = {}) {
         id: providedId,
         document,
         baseVersion,
+        requestId,
         saveGroupId,
         createOnly,
         seedFromLegacyPage,
@@ -746,6 +747,25 @@ function createCmsSaveHandler(deps = {}) {
         res.status(400).json({ error: "Document must be an object" });
         return;
       }
+      const pendingDraft = requestId !== undefined;
+      if (
+        pendingDraft &&
+        (!Number.isSafeInteger(requestId) ||
+          requestId < 1 ||
+          baseVersion !== 0 ||
+          typeof providedId !== "string" ||
+          !(collection === "cmsPages"
+            ? isCustomPageId(providedId) && isAvailablePageSlug(providedId, requestedSlug)
+            : /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(providedId)) ||
+          (document.status !== undefined && document.status !== "draft") ||
+          Object.keys(body).some(
+            (key) => !["collection", "id", "document", "baseVersion", "requestId", "section", "slug"].includes(key),
+          ))
+      ) {
+        res.status(400).json({ error: "A new draft save requires a draft ID, request ID, and baseVersion zero." });
+        return;
+      }
+      const draftFingerprint = pendingDraft ? createHash("sha256").update(canonicalJson(body)).digest("hex") : null;
       if (
         enableScheduleCopy !== undefined &&
         (enableScheduleCopy !== true ||
@@ -1086,10 +1106,6 @@ function createCmsSaveHandler(deps = {}) {
         publishQueueAuditRef = firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc();
       }
 
-      // Built-in pages retain their registry ids. New custom pages and records use
-      // server-owned canonical ids (#515): the
-      // client omits it to create and the server mints one; a provided record id only
-      // ever names an existing record to update, enforced against the read below.
       let docId;
       let recordIdWasProvided = false;
       let expectedPageTemplate = null;
@@ -1227,7 +1243,7 @@ function createCmsSaveHandler(deps = {}) {
               automationAccount,
               requestedDocument,
               requestedSection,
-              recordIdWasProvided,
+              recordIdWasProvided: recordIdWasProvided && !pendingDraft,
               seedFromLegacyPage,
               postSource,
               postTemplate,
@@ -1497,6 +1513,35 @@ function createCmsSaveHandler(deps = {}) {
               };
             }
 
+            if (pendingDraft && !creating) {
+              const receipt = stored.draftSaveReceipt;
+              if (
+                stored.createdBy !== user.uid ||
+                stored.status !== "draft" ||
+                !receipt ||
+                receipt.version !== stored.version ||
+                requestId < receipt.requestId ||
+                (requestId === receipt.requestId && draftFingerprint !== receipt.fingerprint)
+              ) {
+                throw new SaveRejection(
+                  409,
+                  "This draft changed since you opened it. Keep a copy of your changes before reloading.",
+                  {
+                    conflict: "create-replay-advanced",
+                    recordId: docId,
+                  },
+                );
+              }
+              if (requestId === receipt.requestId) {
+                return {
+                  persisted: stored,
+                  isCreate: stored.version === 1,
+                  mintedIds: receipt.mintedIds,
+                  replayed: true,
+                };
+              }
+            }
+
             // Replay only the exact authorized conversion while its result is still
             // current. A restored legacy draft keeps the receipt but has a newer
             // version, so an old request cannot repeat the conversion after restore.
@@ -1605,6 +1650,7 @@ function createCmsSaveHandler(deps = {}) {
             }
             if (
               echoesVersion &&
+              !pendingDraft &&
               (creating || (baseVersion === 0 ? stored.version !== undefined : baseVersion !== stored.version))
             ) {
               // Lets an editor tell a stale version apart from other 409 refusals.
@@ -2030,6 +2076,11 @@ function createCmsSaveHandler(deps = {}) {
             } else if (!creating && !isUnassignedPostDraft(stored)) {
               recordSection = stored?.section;
               if (effectiveRequestedSection !== undefined && effectiveRequestedSection !== recordSection) {
+                if (pendingDraft && typeof recordSection === "string") {
+                  throw new SaveRejection(400, "Choose the draft's saved editorial area and try again.", {
+                    draftSection: recordSection,
+                  });
+                }
                 throw new SaveRejection(400, "A record's section is set when it is created and cannot be changed");
               }
             } else if (effectiveRequestedSection !== undefined) {
@@ -2114,6 +2165,11 @@ function createCmsSaveHandler(deps = {}) {
                   }),
               ...(priorPublicSourceVersion === null ? {} : { [PUBLIC_SOURCE_VERSION_FIELD]: priorPublicSourceVersion }),
             };
+            if (pendingDraft) {
+              composed.draftSaveReceipt = { requestId, fingerprint: draftFingerprint, version: nextVersion, mintedIds };
+            } else {
+              delete composed.draftSaveReceipt;
+            }
             if (collection === "cmsPosts" && contentKind === "post") {
               if (document.liveBlog === null) delete composed.liveBlog;
               // Null is an explicit clear; omission preserves an existing assignment.

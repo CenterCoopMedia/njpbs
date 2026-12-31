@@ -63,6 +63,7 @@ const SERVER_MANAGED_CONTENT_FIELDS = Object.freeze([
   "version",
   "contentVersion",
   "contentSaveGroup",
+  "draftSaveReceipt",
   // The accepted future transport cannot be changed by an editor overlay.
   "scheduledPublicationTransport",
   "scheduledBy",

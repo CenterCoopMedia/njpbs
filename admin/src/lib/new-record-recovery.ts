@@ -1,5 +1,6 @@
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
+import type { DraftSaveIdentity } from "./content-save-request";
 import { RECORD_KINDS } from "./content-vocab";
 import {
   browserEditorWorkStorage,
@@ -15,6 +16,7 @@ export interface HeldNewRecord {
   id: string;
   record: Record<string, unknown>;
   createNonce?: string;
+  draftSave?: DraftSaveIdentity;
   savedAtMs: number;
 }
 
@@ -50,6 +52,7 @@ export function heldNewRecords(actorId: string, kind: RecordKind): HeldNewRecord
         record,
         savedAtMs: stored.savedAtMs,
         createNonce: typeof payload?.createNonce === "string" ? payload.createNonce : undefined,
+        draftSave: payload?.draftSave,
       });
     }
   } catch {
@@ -64,6 +67,7 @@ export function holdNewRecord(
   record: Record<string, unknown>,
   createNonce?: string,
   id: string = crypto.randomUUID(),
+  draftSave?: DraftSaveIdentity,
 ) {
   const storage = browserEditorWorkStorage();
   if (!storage) return;
@@ -73,7 +77,7 @@ export function holdNewRecord(
       surfaceKey: `${newRecordDraftKey(kind)}:${id}`,
       label: "",
       savedAtMs: Date.now(),
-      payload: { record, createNonce: createNonce ?? id },
+      payload: { record, createNonce, draftSave: draftSave ?? (createNonce ? undefined : { id, requestId: 0 }) },
     })
   )
     return;

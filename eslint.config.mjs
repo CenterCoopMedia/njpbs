@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { contractRecipe } from "./scripts/lib/functions-contracts.mjs";
+import { rawTimers } from "./scripts/lib/raw-timers.mjs";
 
 const fromFunctions = createRequire(new URL("./functions/package.json", import.meta.url));
 const fromSite = createRequire(new URL("./site/package.json", import.meta.url));
@@ -49,6 +50,14 @@ function reportConfig() {
     { files: typescriptFiles, extends: [ts.configs.recommended] },
     ...astro.configs["flat/recommended"],
     ...astroAccessibility(astro),
+    // Templates and their page scripts are TypeScript. Without this parser both are skipped as parse errors.
+    {
+      files: ["**/*.astro"],
+      processor: "astro/client-side-ts",
+      languageOptions: { parserOptions: { parser: ts.parser } },
+    },
+    // Inline page scripts run without a build and use var.
+    { files: ["**/*.astro/*.ts"], rules: { "no-var": "off" } },
     { files: scriptFiles, languageOptions: { globals: globals.node } },
     {
       files: ["**/*.{jsx,tsx}"],
@@ -75,6 +84,7 @@ function reportConfig() {
         complexity: ["warn", 20],
       },
     },
+    rawTimers,
   );
 }
 
