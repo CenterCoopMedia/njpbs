@@ -229,7 +229,9 @@ describe("deploy credential environments", () => {
       production: ["main"],
       "publisher-image": ["main"],
       development: ["main"],
+      "design-gate": ["main"],
     });
+    expect(environmentPolicy()["design-gate"].secrets).toEqual(["JAWN_OPS_READ_KEY"]);
     expect(environmentPolicy()["publisher-image"].secrets).toEqual(["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN"]);
     assertConfiguredAdmission(workflow("publisher-image").jobs.image, "publisher-image");
   });

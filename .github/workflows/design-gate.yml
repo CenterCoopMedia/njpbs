@@ -1,9 +1,10 @@
 # Fails a pull request that has a design stop without an answer. The source of
-# this file and its description are in jamditis/jawn-ops: docs/design.md.
+# this file and its description are in jamditis/jawn-ops: docs/design.md. Only
+# runs-on can differ between repositories.
 #
 # pull_request_target runs this file and the checker from the default branch, so
-# a pull request cannot change its own check. The code of the pull request is
-# only read as Git data. Nothing from it runs here.
+# a pull request cannot change its own check. The checker reads the change from
+# GitHub's list of changed files. No commit of the pull request comes here.
 name: Design gate
 
 on:
@@ -16,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   design-gate:
@@ -55,18 +57,16 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
           NUMBER: ${{ github.event.pull_request.number }}
           BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
-          git fetch --quiet --no-tags origin "refs/pull/$NUMBER/head"
           code=0
-          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/result.txt" 2>&1 || code=$?
+          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --pr "$NUMBER" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/result.txt" 2>&1 || code=$?
           if [ "$code" -gt 1 ]; then
             # A crash prints names from the private checker.
-            echo "::error title=Design gate::The checker stopped with exit $code. Run jawn-ops design check on this change to see why."
+            echo "::error title=Design gate::The checker stopped with exit $code. Run jawn-ops design check on this pull request to see why."
             exit 1
           fi
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/result.txt"

@@ -87,7 +87,7 @@
     },
     {
       "suppliers": ["github-secret"],
-      "names": ["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN", "CMS_PREVIEW_SMOKE_CREDENTIAL"]
+      "names": ["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN", "CMS_PREVIEW_SMOKE_CREDENTIAL", "JAWN_OPS_READ_KEY"]
     },
     {
       "suppliers": ["github-secret", "process-environment"],

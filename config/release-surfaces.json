@@ -7,6 +7,8 @@
     ".github/workflows/cms-deploy.yml",
     ".github/workflows/cms-dev-deploy.yml",
     ".github/workflows/code-health.yml",
+    ".github/workflows/design-gate-queue.yml",
+    ".github/workflows/design-gate.yml",
     ".github/workflows/dev-anonymous-refusal.yml",
     ".github/workflows/dev-machine-receipt-proof.yml",
     ".github/workflows/dev-staff-gateway-deploy.yml",
