@@ -87,5 +87,13 @@
     "secrets": [
       "CLOUDFLARE_PUBLISHER_IMAGE_TOKEN"
     ]
+  },
+  "design-gate": {
+    "branches": [
+      "main"
+    ],
+    "secrets": [
+      "JAWN_OPS_READ_KEY"
+    ]
   }
 }

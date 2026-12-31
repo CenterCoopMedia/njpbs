@@ -1,0 +1,82 @@
+# Fails a pull request that has a design stop without an answer. The
+# checker repository has the source of this file and its description in
+# docs/design.md. Only runs-on can differ between repositories.
+#
+# pull_request_target runs this file and the checker from the default branch, so
+# a pull request cannot change its own check. The checker reads the change from
+# GitHub's list of changed files. No commit of the pull request comes here.
+name: Design gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: design-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  design-gate:
+    runs-on: ubuntu-24.04
+    # The environment admits only the default branch, so a workflow on another
+    # branch cannot read the key.
+    environment:
+      name: design-gate
+      deployment: false
+    steps:
+      - name: Require the checker repository
+        env:
+          CHECKER: ${{ vars.DESIGN_CHECKER_REPOSITORY }}
+        run: |
+          # checkout reads an empty name as this repository.
+          if [ -z "$CHECKER" ]; then
+            echo "::error title=Design gate::The variable DESIGN_CHECKER_REPOSITORY of the environment design-gate is empty. Set it to the owner/name of the checker repository."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.DESIGN_CHECKER_REPOSITORY }}
+          ssh-key: ${{ secrets.JAWN_OPS_READ_KEY }}
+          path: checker
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: checker/go.mod
+          # Any pull request can restore a cache of the default branch, and the
+          # code of the checker is private.
+          cache: false
+      - name: Build the checker
+        working-directory: checker
+        run: |
+          # This log can be public, so it does not show compiler output.
+          if ! go build -o "$RUNNER_TEMP/jawn-ops" . > /dev/null 2>&1; then
+            echo "::error title=Design gate::The checker did not build. Build the default branch of jawn-ops to see why."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: change
+          fetch-depth: 0
+      - name: Check the design stops
+        working-directory: change
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
+          code=0
+          "$RUNNER_TEMP/jawn-ops" design check --base "$BASE" --pr "$NUMBER" --body-file "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/result.txt" 2>&1 || code=$?
+          if [ "$code" -gt 1 ]; then
+            # A crash prints names from the private checker.
+            echo "::error title=Design gate::The checker stopped with exit $code. Run jawn-ops design check on this pull request to see why."
+            exit 1
+          fi
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/result.txt"
+          exit "$code"

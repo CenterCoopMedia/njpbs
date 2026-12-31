@@ -1,0 +1,35 @@
+# Reports design-gate for a merge queue. The queue waits for each required check
+# on its own commit, and that commit cannot reach the key of the design-gate
+# environment. So this job reads the result that the pull request already has.
+#
+# It is a separate file because a job that is skipped by a condition counts as
+# passed.
+name: Design gate for the merge queue
+
+on:
+  merge_group:
+
+permissions:
+  checks: read
+  pull-requests: read
+
+jobs:
+  design-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Read the result of the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          number=${QUEUE_REF##*/pr-}
+          number=${number%%-*}
+          head=$(gh api "repos/$REPO/pulls/$number" --jq .head.sha)
+          result=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=design-gate&filter=latest" --jq '.check_runs | sort_by(.started_at) | last | .conclusion // "no result"')
+          echo "design-gate of pull request $number at $head: $result"
+          if [ "$result" != success ]; then
+            echo "::error title=Design gate::Pull request $number has no passed design-gate at its head $head ($result). Wait for that check on the pull request or fix it, then queue the pull request again."
+            exit 1
+          fi
