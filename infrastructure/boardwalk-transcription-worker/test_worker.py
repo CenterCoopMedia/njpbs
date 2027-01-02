@@ -400,7 +400,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
 
     def test_claims_as_busy_when_the_desktop_does_not_say_yes(self):
         for desk, body in ((self.desk(), {'names': True}), (self.desk(start=False), {'busy': True}),
-                           (self.desk(sampled_at=int(time.time()) - 60), {'busy': True}), (self.desk(sampled_at=None), {'busy': True}),
+                           (self.desk(sampled_at=int(time.time()) - 60), {'busy': True}), (self.desk(sampled_at=None), {'busy': True}), (self.desk(sampled_at=10 ** 400), {'busy': True}),
                            (patch.object(worker, 'DESK_FILE', '/missing/desk.json'), {'busy': True})):
             broker = Mock()
             broker.call.return_value = {'job': None}

@@ -1139,7 +1139,7 @@ def desk_says(field):
     try:
         answer = json.loads(Path(DESK_FILE).read_text())
         return answer[field] is True and abs(time.time() - answer['sampled_at']) <= DESK_FILE_SECONDS
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return False
 
 
