@@ -391,6 +391,39 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
                 worker.poll_jobs(broker, Mock(sounds=Mock(ids=[])), once=True)
             broker.call.assert_called_once_with('Claim', body)
 
+    def desk(self, **answer):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / 'desk.json'
+        path.write_text(json.dumps({'sampled_at': int(time.time()), 'start': True, 'step_aside': False, **answer}))
+        return patch.object(worker, 'DESK_FILE', str(path))
+
+    def test_claims_as_busy_when_the_desktop_does_not_say_yes(self):
+        for desk, body in ((self.desk(), {'names': True}), (self.desk(start=False), {'busy': True}),
+                           (self.desk(sampled_at=int(time.time()) - 60), {'busy': True}), (self.desk(sampled_at=None), {'busy': True}),
+                           (patch.object(worker, 'DESK_FILE', '/missing/desk.json'), {'busy': True})):
+            broker = Mock()
+            broker.call.return_value = {'job': None}
+            with self.subTest(body=body), desk:
+                worker.poll_jobs(broker, Mock(sounds=Mock(ids=[])), once=True)
+            broker.call.assert_called_once_with('Claim', body)
+
+    def test_gives_the_job_back_when_the_desktop_needs_the_computer(self):
+        for answer, outcome in (({'step_aside': True}, 'worker_busy'), ({'step_aside': True, 'sampled_at': 1}, None)):
+            child, receive = Mock(pid=5), Mock()
+            child.is_alive.side_effect = [True, False]
+            receive.poll.return_value, receive.recv.return_value = True, ('result', 'words')
+            context = Mock()
+            context.Pipe.return_value = (receive, Mock())
+            context.Process.return_value = child
+            with self.subTest(answer=answer), self.desk(**answer), patch.object(worker.multiprocessing, 'get_context', return_value=context):
+                if outcome:
+                    with self.assertRaisesRegex(ValueError, outcome):
+                        worker.supervise_child(None, (), Mock(), 'local_processing_failed')
+                    child.terminate.assert_called_once()
+                else:
+                    self.assertEqual(worker.supervise_child(None, (), Mock(), 'local_processing_failed'), 'words')
+
     def test_memory_limits_for_shared_and_separate_gpu_memory(self):
         gib = 1024 ** 3
         for system, gpu, shared, fits in (

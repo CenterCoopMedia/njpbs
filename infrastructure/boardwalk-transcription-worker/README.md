@@ -186,6 +186,16 @@ A broken connection does not end a job. No answer, half an answer, and the answe
 
 The worker needs one AMD GPU that shares memory with the CPU, or one NVIDIA GPU with 16 GB. A job needs 20 GiB of free shared memory, or 10 GiB of free NVIDIA memory and 10 GiB of free system memory. When other work leaves less, an idle worker reports that it is busy and takes no job. A worker that already holds a job gives it back, as it does for the lock. If another job takes the memory during a run, the worker logs `Worker ran out of GPU memory; starting the job again` and repeats the job when it still fits, or gives it back. The repeated runs use the job's time budget, so a job that never fits fails in the end.
 
+## A shared desktop
+
+A person can use the same computer. Set `BOARDWALK_DESK_FILE` in the worker's environment to a JSON file that a program on that computer writes every 2 seconds:
+
+```json
+{ "sampled_at": 1798879778, "start": true, "step_aside": false }
+```
+
+`sampled_at` is the time in seconds since 1970. When `start` is not true, or the file is missing or more than 10 seconds old, the worker reports that it is busy and takes no job. When `step_aside` becomes true during a job, the worker ends its GPU process and gives the job back with `worker_busy`, so another worker can take it. Without the variable, the worker asks nobody.
+
 ## Install
 
 `install.sh` builds a separate Python 3.12 environment from a list where every package has a version and a checksum. For AMD it uses `requirements.txt` and adds the AMD build of CTranslate2 from its GitHub release. For NVIDIA it uses `requirements-nvidia.txt`. PyTorch brings the ROCm or CUDA libraries. An AMD host needs only the kernel driver and a user in the `render` and `video` groups. An NVIDIA host needs only the driver, and can be the Linux guest of a Windows machine.

@@ -49,6 +49,10 @@ SYSTEM_MEMORY_BYTES = 10 * 1024 ** 3
 # Every GPU job on the computer holds an exclusive flock on this file while it uses the GPU: see the README. Two jobs at
 # once on the AMD host ruined each other's words, without an error.
 GPU_LOCK = Path('/run/lock/gpu.lock')
+# On a computer that a person also uses, a program there says whether heavy work may run: see "A shared desktop" in the
+# README. It writes this file every 2 seconds.
+DESK_FILE = os.environ.get('BOARDWALK_DESK_FILE', '')
+DESK_FILE_SECONDS = 10
 # A transcript that repeats one word this much is a failed attempt. A draft that another GPU job ruined had 71% repeated
 # words, and 22 good drafts had 0% to 0.2%. "Row, row, row your boat" and the refrain of Poe's "The Bells" have 28%.
 # The count keeps a short chant or "No, no, no". Boardwalk checks the same rule in
@@ -1130,6 +1134,20 @@ def job_fits():
     return gpu >= NVIDIA_MEMORY_BYTES and system >= SYSTEM_MEMORY_BYTES
 
 
+def desk_says(field):
+    """Whether a new answer of the desktop has this field set. Without one the worker starts nothing."""
+    try:
+        answer = json.loads(Path(DESK_FILE).read_text())
+        return answer[field] is True and abs(time.time() - answer['sampled_at']) <= DESK_FILE_SECONDS
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def may_start():
+    """Whether the person at this computer, if there is one, and other work leave room for a job."""
+    return (not DESK_FILE or desk_says('start')) and job_fits()
+
+
 def open_gpu_lock():
     try:
         # Without O_CREAT: Linux refuses that flag for the file of another user in this directory.
@@ -1500,6 +1518,8 @@ def supervise_child(target, arguments, lease, failure):
         send.close()
         while True:
             lease.check()
+            if DESK_FILE and desk_says('step_aside'):
+                raise ValueError('worker_busy')
             if receive.poll(1):
                 try:
                     kind, value = receive.recv()
@@ -1537,7 +1557,7 @@ def run_inference(target, arguments, lease, failure):
     the job. The error gives it back, and the next claim says whether this computer is still busy."""
     while True:
         with gpu_turn(lease) as lock:
-            if not job_fits():
+            if not may_start():
                 raise ValueError('worker_busy')
             result = supervise_child(target, (*arguments, lock), lease, failure)
         if result is not None:
@@ -1705,7 +1725,7 @@ def poll_jobs(broker, args, once=False, stop=STOP):
     while not stop.is_set():
         try:
             # A busy machine says that it is alive and takes no job. `names` says that this version can check names.
-            question = {'names': True} if gpu_is_free() and job_fits() else {'busy': True}
+            question = {'names': True} if gpu_is_free() and may_start() else {'busy': True}
             if args.sounds.ids:
                 question['sounds'] = args.sounds.ids
             response = broker.call('Claim', question)
